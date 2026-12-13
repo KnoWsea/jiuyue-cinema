@@ -432,11 +432,13 @@ public class ApkUpdaterPlugin extends Plugin {
         notifyListeners("downloadProgress", data);
     }
 
-    private JSObject triggerSystemInstall(File apkFile) {
+    private JSObject triggerSystemInstall(File apkFile) throws Exception {
         Context context = getContext();
         JSObject res = new JSObject();
         res.put("filePath", apkFile.getAbsolutePath());
 
+        // 部分安卓投影仪/电视 ROM 阉割了系统的 MANAGE_UNKNOWN_APP_SOURCES 设置页，
+        // 若直接 startActivity 会抛 ActivityNotFoundException；找不到时直接继续走安装器 Intent 由 TV 桌面自带安装器接管。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             && !context.getPackageManager().canRequestPackageInstalls()) {
             Intent settingsIntent = new Intent(
@@ -444,9 +446,15 @@ public class ApkUpdaterPlugin extends Plugin {
                 Uri.parse("package:" + context.getPackageName())
             );
             settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(settingsIntent);
-            res.put("status", "need_permission");
-            return res;
+            if (settingsIntent.resolveActivity(context.getPackageManager()) != null) {
+                try {
+                    context.startActivity(settingsIntent);
+                    res.put("status", "need_permission");
+                    return res;
+                } catch (Exception ignored) {
+                    // fallback to direct installer below
+                }
+            }
         }
 
         Uri apkUri = FileProvider.getUriForFile(
@@ -454,13 +462,27 @@ public class ApkUpdaterPlugin extends Plugin {
             context.getPackageName() + ".fileprovider",
             apkFile
         );
-        Intent installIntent = new Intent(Intent.ACTION_VIEW);
-        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(installIntent);
 
-        res.put("status", "installing");
-        return res;
+        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+        viewIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(viewIntent);
+            res.put("status", "installing");
+            return res;
+        } catch (Exception firstErr) {
+            Intent installIntent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            installIntent.setData(apkUri);
+            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                context.startActivity(installIntent);
+                res.put("status", "installing");
+                return res;
+            } catch (Exception secondErr) {
+                throw new Exception("当前投影仪系统未开放应用内自动安装，请用浏览器打开 knowsea.github.io 或 U 盘/投屏安装最新版 APK");
+            }
+        }
     }
 }
