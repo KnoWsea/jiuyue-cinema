@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "免重装热更 · 自动扫库 / 单排选集 / 演员置顶 / 默认登录页"
+        title = "免重装热更 · 切季居中定位 / 手机全宽片库 / 封面进度条"
         notes = [
-            "默认自动扫描天翼云盘 /我的备份 下所有视频文件夹；未登录默认先展示登录页；精简设置页与首页顶栏排版不再挤压",
-            "详情页演员移到分季上方，单集改为单排横滑并修复显示每集专属帧封面，看完 >=95% 右上角打绿勾，片库封面右下角显示共几季",
+            "切换分类自动将上次观看的那集定位到中间；继续观看每片只保留最新一条；未登录天翼云盘不展示片库与记录",
+            "手机版片库单列满宽更大气；所有看过或看了一半的视频封面下方均展示清晰进度条",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "免重装热更 · 自动扫库 / 单排横选 / 演员置顶 / 默认登录页"
+        title = "免重装热更 · 投影仪满底色光标 / 尺寸统一 / 切季定位"
         notes = [
-            "默认自动扫描 /我的备份 下视频目录；详情页演员置于季标签上方，剧集单排横向遥控器畅选，看完 >=95% 右上角显示小勾",
-            "片库封面右下角展示季数与集数，单集优先展示每集专属视频帧封面，移除冗余排序与显示设置",
+            "投影仪遥控器光标升级为醒目满底色高亮填充；继续观看与片库卡片统一为相同精致尺寸；每片只显示最新续播记录",
+            "切换分类自动将上次观看的那集定位到中间；看过的视频封面下方显示进度条；未登录网盘时不展示缓存片库",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

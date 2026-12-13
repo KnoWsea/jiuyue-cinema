@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -38,14 +38,63 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
 
+  const epRowRef = useRef<HTMLDivElement | null>(null);
+  const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
   const seasons = show?.seasons || [];
   const activeSeason = useMemo(() => {
     if (!seasons.length) return null;
     return seasons.find((s) => s.key === selectedSeasonKey) || seasons[0];
   }, [seasons, selectedSeasonKey]);
 
-  // 默认始终按日期正序展示，去掉冗余排序按钮
   const displayEpisodes = activeSeason?.episodes || [];
+
+  // 找出当前分类（季）中最近一次有观看记录的那一集
+  const lastWatchedInSeasonId = useMemo(() => {
+    if (!activeSeason) return null;
+    let bestId: string | null = null;
+    let bestUpdated = 0;
+    for (const ep of activeSeason.episodes) {
+      const p = progressMap[ep.fileId];
+      if (!p) continue;
+      if (p.finished || p.position >= 5) {
+        if ((p.updatedAt || 0) >= bestUpdated) {
+          bestUpdated = p.updatedAt || 0;
+          bestId = ep.fileId;
+        }
+      }
+    }
+    return bestId;
+  }, [activeSeason, progressMap]);
+
+  // 切换分类（季）或首次进入时：自动将该分类上次观看的那一集滚动到中间；
+  // 若是第一集或最后几集，clamp 到 [0, maxScroll]，保持自然贴边展示。
+  useEffect(() => {
+    if (!activeSeason) return;
+    const scrollToTarget = () => {
+      const row = epRowRef.current;
+      if (!row) return;
+      if (!lastWatchedInSeasonId) {
+        row.scrollLeft = 0;
+        return;
+      }
+      const card = epCardRefs.current[lastWatchedInSeasonId];
+      if (!card) {
+        row.scrollLeft = 0;
+        return;
+      }
+      const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
+      const centered = card.offsetLeft + card.offsetWidth / 2 - row.clientWidth / 2;
+      row.scrollLeft = Math.max(0, Math.min(maxScroll, centered));
+    };
+
+    const raf = window.requestAnimationFrame(scrollToTarget);
+    const t = window.setTimeout(scrollToTarget, 80);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [activeSeason?.key, lastWatchedInSeasonId]);
 
   // 找本节目最近一次未播完的播放记录，用来渲染主按钮「继续播放」
   const resumeTarget = useMemo(() => {
@@ -137,7 +186,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         <section className="space-y-3">
           <div className="flex items-end gap-4">
             {show?.posterFileId && (
-              <div className="hidden sm:block h-36 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white shadow-lg bg-[#2A1C15]">
+              <div className="hidden sm:block h-36 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white shadow-lg bg-white">
                 <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover" />
               </div>
             )}
@@ -150,7 +199,6 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 <div className="text-xs font-bold text-[#7D6354]">{meta.title}</div>
               )}
 
-              {/* 评分 | 首播日期 | 共 N 季 / M 集 | 类型 */}
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#6E5547] tabular-nums">
                 {ratingBadge && (
                   <span className="inline-flex items-center gap-1 font-extrabold text-[#217D53]">
@@ -242,7 +290,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </section>
         )}
 
-        {/* 季标签 + 单排横向剧集列表（可一直往右滑动/遥控器右选） */}
+        {/* 季标签 + 单排横向剧集列表（切季自动定位上次观看集到中间） */}
         {seasons.length > 0 && (
           <section className="space-y-3">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
@@ -269,16 +317,24 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               })}
             </div>
 
-            {/* 单排横向滚动剧集条 */}
-            <div className="flex gap-3.5 overflow-x-auto pb-3 pt-1 no-scrollbar">
+            <div ref={epRowRef} className="relative flex gap-3.5 overflow-x-auto pb-3 pt-1 no-scrollbar">
               {displayEpisodes.map((ep, idx) => {
                 const prog = progressMap[ep.fileId];
                 const watched = isEpisodeWatched(prog);
-                const pct =
-                  prog && prog.duration > 0 ? Math.min(100, Math.round((prog.position / prog.duration) * 100)) : 0;
+                const hasProgress = Boolean(prog && (watched || prog.position >= 5));
+                const pct = watched
+                  ? 100
+                  : prog && prog.duration > 0
+                    ? Math.min(100, Math.max(4, Math.round((prog.position / prog.duration) * 100)))
+                    : prog && prog.position >= 5
+                      ? 8
+                      : 0;
                 return (
                   <button
                     key={ep.fileId}
+                    ref={(el) => {
+                      epCardRefs.current[ep.fileId] = el;
+                    }}
                     type="button"
                     data-tv-focusable="true"
                     onClick={() =>
@@ -290,11 +346,10 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       })
                     }
                     className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer flex flex-col ${
-                      isTv ? 'w-64 lg:w-72' : 'w-52 sm:w-60 md:w-64'
+                      isTv ? 'w-64' : 'w-52 sm:w-60 md:w-64'
                     }`}
                   >
                     <div className="relative aspect-video w-full overflow-hidden bg-[#2A1C15]">
-                      {/* 单集优先用专属帧封面（ep.coverFileId -> ep.thumbUrl），绝不被整部剧 fanart 覆盖 */}
                       <CloudImage
                         fileId={ep.coverFileId}
                         directUrl={ep.thumbUrl}
@@ -320,20 +375,24 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                           <Check className="h-3.5 w-3.5" strokeWidth={3} />
                         </span>
                       ) : prog && prog.position >= 5 ? (
-                        <span className="absolute right-1.5 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                        <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
                           {formatDuration(prog.position)}
                           {prog.duration > 0 ? `/${formatDuration(prog.duration)}` : ''}
                         </span>
                       ) : null}
-
-                      {pct > 0 && !watched && (
-                        <div className="absolute inset-x-0 bottom-0 h-1 bg-white/30">
-                          <div className="h-full bg-[#D9534F]" style={{ width: `${Math.max(4, pct)}%` }} />
-                        </div>
-                      )}
                     </div>
 
-                    <div className="p-2.5 space-y-0.5 flex-1">
+                    {/* 看过的视频：封面正下方显示清晰进度条（未看完红条、已看完满格绿条） */}
+                    {hasProgress && (
+                      <div className="h-1.5 w-full bg-[#EFE0CF] overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${watched ? 'bg-[#2E9E6B]' : 'bg-[#D9534F]'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="tv-card-body p-2.5 space-y-0.5 flex-1">
                       <div className="text-xs md:text-sm font-extrabold text-[#3D261C] line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>

@@ -101,21 +101,41 @@ body,
   box-shadow: 0 1px 0 var(--btn-soft-shadow);
 }
 
-/* 投影仪 TV 遥控器焦点态：远距离一眼看清当前选中卡片 */
+/* 投影仪 TV 遥控器满底色高亮光标：远距离一眼锁定当前选中项 */
 .tv-mode [data-tv-focusable="true"]:focus,
 .tv-nav-active [data-tv-focusable="true"]:focus,
 .tv-mode button:focus-visible,
 .tv-nav-active button:focus-visible {
-  outline: 3.5px solid var(--primary) !important;
-  outline-offset: 3px;
-  transform: scale(1.035);
-  box-shadow: 0 14px 32px rgba(217, 83, 79, 0.28) !important;
-  z-index: 20;
+  background-color: #D9534F !important;
+  color: #FFFFFF !important;
+  border-color: #FFD666 !important;
+  outline: none !important;
+  transform: scale(1.045);
+  box-shadow: 0 0 0 3.5px #FFD666, 0 14px 30px rgba(217, 83, 79, 0.45) !important;
+  z-index: 25;
   position: relative;
 }
 
+.tv-mode [data-tv-focusable="true"]:focus svg,
+.tv-nav-active [data-tv-focusable="true"]:focus svg,
+.tv-mode button:focus-visible svg,
+.tv-nav-active button:focus-visible svg {
+  color: #FFFFFF !important;
+}
+
+.tv-mode .tv-card:focus .tv-card-body,
+.tv-nav-active .tv-card:focus .tv-card-body {
+  background-color: #D9534F !important;
+  color: #FFFFFF !important;
+}
+
+.tv-mode .tv-card:focus .tv-card-body *,
+.tv-nav-active .tv-card:focus .tv-card-body * {
+  color: #FFFFFF !important;
+}
+
 .tv-card {
-  transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
 }
 
 @keyframes popUp {

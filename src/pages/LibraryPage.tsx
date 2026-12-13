@@ -49,7 +49,11 @@ export const LibraryPage: React.FC = () => {
       </header>
 
       <section className="space-y-2.5">
-        {roots.length === 0 ? (
+        {authStatus !== 'logged_in' ? (
+          <div className="bistro-card p-6 text-center text-xs font-bold text-[#8C705F]">
+            请先登录天翼云盘，登录后自动展示 <code className="bg-[#FFF3E4] px-1 rounded">/我的备份</code> 下的影视目录。
+          </div>
+        ) : roots.length === 0 ? (
           <div className="bistro-card p-6 text-center text-xs font-bold text-[#8C705F]">
             {anyScanning
               ? '正在自动扫描 /我的备份 下的视频文件夹…'

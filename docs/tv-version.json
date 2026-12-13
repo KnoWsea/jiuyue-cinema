@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.1.3",
-  "versionCode": 113,
+  "appVersion": "1.1.4",
+  "versionCode": 114,
   "apkVersionCode": 110,
-  "bundleVersion": "1.1.3",
-  "bundleUrl": "ota/bundle-tv-v1.1.3.zip",
+  "bundleVersion": "1.1.4",
+  "bundleUrl": "ota/bundle-tv-v1.1.4.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.3.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.4.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.4.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.4.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.4.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.4.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.4.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.0.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.0/jiuyue-cinema-tv-v1.1.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "免重装热更 · 自动扫库 / 单排横选 / 演员置顶 / 默认登录页",
+  "releaseTitle": "免重装热更 · 投影仪满底色光标 / 尺寸统一 / 切季定位",
   "releaseNotes": [
-    "默认自动扫描 /我的备份 下视频目录；详情页演员置于季标签上方，剧集单排横向遥控器畅选，看完 >=95% 右上角显示小勾",
-    "片库封面右下角展示季数与集数，单集优先展示每集专属视频帧封面，移除冗余排序与显示设置"
+    "投影仪遥控器光标升级为醒目满底色高亮填充；继续观看与片库卡片统一为相同精致尺寸；每片只显示最新续播记录",
+    "切换分类自动将上次观看的那集定位到中间；看过的视频封面下方显示进度条；未登录网盘时不展示缓存片库"
   ],
-  "updatedAt": "2026-12-13T18:04:24+08:00"
+  "updatedAt": "2026-12-13T18:26:00+08:00"
 }
