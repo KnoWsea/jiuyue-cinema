@@ -26,7 +26,11 @@ export interface LibraryRoot {
 
 export interface Actor {
   name: string;
+  originalName?: string;
   role?: string;
+  birthday?: string;
+  bio?: string;
+  works?: string[];
   thumb?: string; // http(s) 地址
   thumbFileId?: string; // 云盘里 .actors/ 下的图片
 }

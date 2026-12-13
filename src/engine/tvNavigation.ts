@@ -117,6 +117,93 @@ function animateRowScrollToCenter(row: HTMLElement, el: HTMLElement): void {
   state.rafId = window.requestAnimationFrame(step);
 }
 
+interface VerticalScrollAnim {
+  rafId: number;
+  startY: number;
+  targetY: number;
+  startTime: number;
+  duration: number;
+}
+let pageVerticalAnim: VerticalScrollAnim | null = null;
+const containerVerticalAnims = new WeakMap<HTMLElement, VerticalScrollAnim>();
+
+function getPageScrollTop(): number {
+  return Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+}
+
+function setPageScrollTop(y: number): void {
+  window.scrollTo(0, y);
+}
+
+/**
+ * 60fps ease-out cubic 垂直推镜缓动滚动（全版本安卓投影仪 WebView 通用，彻底告别瞬跳硬切）
+ */
+function animateVerticalScroll(container: HTMLElement | null, targetY: number, durationMs: number): void {
+  const clampedTarget = Math.max(0, targetY);
+
+  if (container) {
+    const prev = containerVerticalAnims.get(container);
+    if (prev) window.cancelAnimationFrame(prev.rafId);
+    const startY = container.scrollTop;
+    if (Math.abs(clampedTarget - startY) < 1) {
+      container.scrollTop = clampedTarget;
+      containerVerticalAnims.delete(container);
+      return;
+    }
+    const anim: VerticalScrollAnim = {
+      rafId: 0,
+      startY,
+      targetY: clampedTarget,
+      startTime: performance.now(),
+      duration: Math.max(120, durationMs),
+    };
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - anim.startTime) / anim.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      container.scrollTop = anim.startY + (anim.targetY - anim.startY) * eased;
+      if (t < 1) {
+        anim.rafId = window.requestAnimationFrame(tick);
+      } else {
+        container.scrollTop = anim.targetY;
+        containerVerticalAnims.delete(container);
+      }
+    };
+    containerVerticalAnims.set(container, anim);
+    anim.rafId = window.requestAnimationFrame(tick);
+    return;
+  }
+
+  if (pageVerticalAnim) {
+    window.cancelAnimationFrame(pageVerticalAnim.rafId);
+    pageVerticalAnim = null;
+  }
+  const startY = getPageScrollTop();
+  if (Math.abs(clampedTarget - startY) < 1) {
+    setPageScrollTop(clampedTarget);
+    return;
+  }
+  const anim: VerticalScrollAnim = {
+    rafId: 0,
+    startY,
+    targetY: clampedTarget,
+    startTime: performance.now(),
+    duration: Math.max(140, durationMs),
+  };
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - anim.startTime) / anim.duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    setPageScrollTop(anim.startY + (anim.targetY - anim.startY) * eased);
+    if (t < 1) {
+      anim.rafId = window.requestAnimationFrame(tick);
+    } else {
+      setPageScrollTop(anim.targetY);
+      pageVerticalAnim = null;
+    }
+  };
+  pageVerticalAnim = anim;
+  anim.rafId = window.requestAnimationFrame(tick);
+}
+
 function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
   let cur: HTMLElement | null = el.parentElement;
   while (cur && cur !== document.body && cur !== document.documentElement) {
@@ -130,40 +217,38 @@ function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-function scrollVerticallyIntoView(el: HTMLElement, instant: boolean): void {
+function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 720;
   const container = findVerticalScrollContainer(el);
+  const duration = isRepeat ? 160 : 300;
 
   if (container) {
     const cr = container.getBoundingClientRect();
     const margin = 48;
     if (rect.top < cr.top + margin) {
       const target = Math.max(0, container.scrollTop + (rect.top - cr.top) - margin);
-      if (instant || typeof container.scrollTo !== 'function') container.scrollTop = target;
-      else container.scrollTo({ top: target, behavior: 'smooth' });
+      animateVerticalScroll(container, target, duration);
     } else if (rect.bottom > cr.bottom - margin) {
       const target = Math.max(0, container.scrollTop + (rect.bottom - cr.bottom) + margin);
-      if (instant || typeof container.scrollTo !== 'function') container.scrollTop = target;
-      else container.scrollTo({ top: target, behavior: 'smooth' });
+      animateVerticalScroll(container, target, duration);
     }
     return;
   }
 
-  const pageTop = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+  const pageTop = getPageScrollTop();
+  // 如果焦点回到了页面最顶部区域（例如返回按钮/重新扫描），用柔和 320ms 推镜滑回顶部，不再硬切瞬跳
   if (pageTop > 0 && rect.top + pageTop < 260) {
-    window.scrollTo({ top: 0, behavior: instant ? 'auto' : 'smooth' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    animateVerticalScroll(null, 0, isRepeat ? 180 : 320);
     return;
   }
-  const margin = 90;
+  const margin = 96;
   if (rect.top < margin) {
     const targetY = Math.max(0, pageTop + rect.top - margin);
-    window.scrollTo({ top: targetY, behavior: instant ? 'auto' : 'smooth' });
+    animateVerticalScroll(null, targetY, duration);
   } else if (rect.bottom > vh - margin) {
     const targetY = Math.max(0, pageTop + rect.bottom - (vh - margin));
-    window.scrollTo({ top: targetY, behavior: instant ? 'auto' : 'smooth' });
+    animateVerticalScroll(null, targetY, duration);
   }
 }
 

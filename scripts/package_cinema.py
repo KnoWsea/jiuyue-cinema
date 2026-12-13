@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪垂直移焦优化（最近行优先）"
+        title = "演员资料弹窗 + 大号正方形封面 + 柔和垂直推镜滚动"
         notes = [
-            "优化投影仪版垂直方向键移焦逻辑：从靠右剧集按上键优先落到紧邻的分季分类最右侧标签，不再跳过分类误跳顶部重新扫描",
-            "已包含片库隐藏云盘路径与纯白极简毛玻璃界面",
+            "相关成员/演员支持点击与遥控器选中，弹出精简毛玻璃资料卡展示角色、出生年份、简介与代表作（写入 tvshow.nfo 刮削规范）",
+            "优化详情页垂直滚动为 60fps 柔和推镜缓动，从继续播放切回顶部返回按钮不再瞬跳",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复选集末尾按上键误跳重新扫描（逐行就近落焦）"
+        title = "演员可选中看简介 + 投影仪大号正方形封面 + 柔和推镜滚动"
         notes = [
-            "升级垂直方向键为「最近行优先」算法：选中靠右剧集按上键时精准落到上方季分类最旁边那项，绝不跨行跳去顶部重新扫描",
-            "已包含片库隐藏云盘路径、无左侧栏全屏展示与 60fps 丝滑长按选集",
+            "相关成员/演员支持遥控器选中并弹出精简资料卡（角色/生日/简介/代表作）；投影仪详情页海报升级为 1:1 大号正方形封面",
+            "重构垂直方向键为 60fps 柔和推镜缓动滚动，从继续播放上移到返回按钮丝滑平滑过渡不再突兀瞬切",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

@@ -266,6 +266,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setAccountModalOpen(false);
       return true;
     }
+    const modalHandler = (window as unknown as { __jycModalBack?: () => boolean }).__jycModalBack;
+    if (typeof modalHandler === 'function' && modalHandler()) {
+      return true;
+    }
     const stack = routeStackRef.current;
     const currentRoute = stack[stack.length - 1];
     if (currentRoute?.name === 'player') {

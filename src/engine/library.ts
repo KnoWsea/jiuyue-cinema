@@ -133,7 +133,25 @@ export function parseShowNfo(xml: string): ShowMeta {
     root.querySelectorAll(':scope > actor').forEach((a) => {
       const name = textOf(a.querySelector('name'));
       if (!name) return;
-      meta.actors.push({ name, role: textOf(a.querySelector('role')), thumb: textOf(a.querySelector('thumb')) });
+      const worksRaw = textOf(a.querySelector('works'));
+      const works = worksRaw
+        ? worksRaw
+            .split(/[/／、,，|]/)
+            .map((w) => w.trim())
+            .filter(Boolean)
+        : undefined;
+      meta.actors.push({
+        name,
+        originalName: textOf(a.querySelector('originalname')) || textOf(a.querySelector('altname')),
+        role: textOf(a.querySelector('role')),
+        birthday: textOf(a.querySelector('birthday')) || textOf(a.querySelector('born')),
+        bio:
+          textOf(a.querySelector('bio')) ||
+          textOf(a.querySelector('biography')) ||
+          textOf(a.querySelector('profile')),
+        works,
+        thumb: textOf(a.querySelector('thumb')),
+      });
     });
   } catch {
     // ignore malformed nfo

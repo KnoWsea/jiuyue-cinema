@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.1",
-  "versionCode": 131,
+  "appVersion": "1.3.2",
+  "versionCode": 132,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.1",
-  "bundleUrl": "ota/bundle-tv-v1.3.1.zip",
+  "bundleVersion": "1.3.2",
+  "bundleUrl": "ota/bundle-tv-v1.3.2.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.1.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.1.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.1.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.1.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.1.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.1.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.2.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.2.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.2.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.2.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.2.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.2.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "修复选集末尾按上键误跳重新扫描（逐行就近落焦）",
+  "releaseTitle": "演员可选中看简介 + 投影仪大号正方形封面 + 柔和推镜滚动",
   "releaseNotes": [
-    "升级垂直方向键为「最近行优先」算法：选中靠右剧集按上键时精准落到上方季分类最旁边那项，绝不跨行跳去顶部重新扫描",
-    "已包含片库隐藏云盘路径、无左侧栏全屏展示与 60fps 丝滑长按选集"
+    "相关成员/演员支持遥控器选中并弹出精简资料卡（角色/生日/简介/代表作）；投影仪详情页海报升级为 1:1 大号正方形封面",
+    "重构垂直方向键为 60fps 柔和推镜缓动滚动，从继续播放上移到返回按钮丝滑平滑过渡不再突兀瞬切"
   ],
-  "updatedAt": "2026-12-13T20:10:51+08:00"
+  "updatedAt": "2026-12-13T20:28:14+08:00"
 }

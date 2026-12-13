@@ -9,11 +9,13 @@ import {
   RefreshCw,
   Star,
   User,
+  X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { useCinema } from '../store/useCinemaStore';
+import type { Actor } from '../types';
 
 interface ShowDetailPageProps {
   rootId: string;
@@ -37,11 +39,37 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
+  const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
 
   const playBtnRef = useRef<HTMLButtonElement | null>(null);
   const backBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeActorBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lastActorBtnRef = useRef<HTMLButtonElement | null>(null);
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  // 演员资料弹窗打开时自动聚焦关闭按钮，并接管系统/遥控器返回键（关闭弹窗并恢复焦点到原演员卡片）
+  useEffect(() => {
+    if (!selectedActor) return;
+    const closeModal = () => {
+      setSelectedActor(null);
+      window.setTimeout(() => {
+        lastActorBtnRef.current?.focus({ preventScroll: true });
+      }, 30);
+    };
+    const win = window as unknown as { __jycModalBack?: () => boolean };
+    win.__jycModalBack = () => {
+      closeModal();
+      return true;
+    };
+    const t = window.setTimeout(() => {
+      closeActorBtnRef.current?.focus({ preventScroll: true });
+    }, 40);
+    return () => {
+      window.clearTimeout(t);
+      delete win.__jycModalBack;
+    };
+  }, [selectedActor]);
 
   const seasons = show?.seasons || [];
   const activeSeason = useMemo(() => {
@@ -254,10 +282,14 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
       >
         {/* 标题 + 标签胶囊 + 白色主播放按钮 */}
         <section className="space-y-3.5">
-          <div className="flex items-end gap-4">
+          <div className="flex items-end gap-5">
             {show?.posterFileId && (
-              <div className="hidden sm:block h-36 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/30 shadow-xl bg-[#162230]">
-                <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover" />
+              <div
+                className={`shrink-0 overflow-hidden rounded-2xl border border-white/30 shadow-xl bg-[#162230] ${
+                  isTv ? 'block h-48 w-48' : 'hidden sm:block h-36 w-24'
+                }`}
+              >
+                <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover object-center" />
               </div>
             )}
             <div className="min-w-0 flex-1 space-y-2">
@@ -345,30 +377,53 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           )}
         </section>
 
-        {/* 相关成员 / 演员（置于分季与剧集上方） */}
+        {/* 相关成员 / 演员（置于分季与剧集上方；支持选中查看精简资料卡） */}
         {meta?.actors && meta.actors.length > 0 && (
           <section className="space-y-2.5">
-            <h2 className="text-sm md:text-base font-extrabold text-white flex items-center gap-1.5">
-              <Star className="h-4 w-4 text-[#FFD666]" />
-              相关成员 / 演员
-            </h2>
-            <div className="flex gap-3.5 overflow-x-auto pb-1.5 no-scrollbar">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm md:text-base font-extrabold text-white flex items-center gap-1.5">
+                <Star className="h-4 w-4 text-[#FFD666]" />
+                相关成员 / 演员
+              </h2>
+              <span className="text-[11px] font-bold text-white/60">点击成员查看简介</span>
+            </div>
+            <div data-tv-row="true" className="flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar">
               {meta.actors.map((actor, i) => (
-                <div key={`${actor.name}-${i}`} className="shrink-0 w-18 md:w-20 flex flex-col items-center text-center gap-1">
-                  <div className="h-16 w-16 md:h-18 md:w-18 overflow-hidden rounded-full border-2 border-white/45 shadow-md bg-[#1D2A3A]">
-                    <CloudImage
-                      fileId={actor.thumbFileId}
-                      directUrl={actor.thumb}
-                      alt={actor.name}
-                      className="h-full w-full object-cover"
-                      placeholder={<User className="h-6 w-6 text-white/60" />}
-                    />
+                <button
+                  key={`${actor.name}-${i}`}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={(e) => {
+                    lastActorBtnRef.current = e.currentTarget;
+                    setSelectedActor(actor);
+                  }}
+                  className={`tv-card shrink-0 rounded-2xl border border-white/15 overflow-hidden text-center cursor-pointer flex flex-col items-center shadow-md ${
+                    isTv ? 'w-28' : 'w-22 md:w-24'
+                  }`}
+                  style={{ backgroundColor: 'rgba(18, 28, 40, 0.58)' }}
+                >
+                  <div className="pt-2.5 pb-1.5 flex items-center justify-center">
+                    <div
+                      className={`overflow-hidden rounded-full border-2 border-white/45 shadow-md bg-[#1D2A3A] ${
+                        isTv ? 'h-18 w-18' : 'h-15 w-15 md:h-16 md:w-16'
+                      }`}
+                    >
+                      <CloudImage
+                        fileId={actor.thumbFileId}
+                        directUrl={actor.thumb}
+                        alt={actor.name}
+                        className="h-full w-full object-cover"
+                        placeholder={<User className="h-6 w-6 text-white/60" />}
+                      />
+                    </div>
                   </div>
-                  <div className="text-xs font-extrabold text-white line-clamp-1 w-full">{actor.name}</div>
-                  {actor.role && (
-                    <div className="text-[10px] font-bold text-white/65 line-clamp-1 w-full">饰 {actor.role}</div>
-                  )}
-                </div>
+                  <div className="tv-card-body w-full px-2 pb-2.5 pt-1 space-y-0.5">
+                    <div className="text-xs font-extrabold text-white line-clamp-1 w-full">{actor.name}</div>
+                    {actor.role && (
+                      <div className="text-[10px] font-bold text-white/65 line-clamp-1 w-full">{actor.role}</div>
+                    )}
+                  </div>
+                </button>
               ))}
             </div>
           </section>
@@ -515,6 +570,88 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </div>
         )}
       </div>
+
+      {/* 演员精简资料弹窗（支持遥控器确认/返回关闭并恢复原焦点） */}
+      {selectedActor && (
+        <div
+          data-tv-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.62)' }}
+          onClick={() => {
+            setSelectedActor(null);
+            window.setTimeout(() => lastActorBtnRef.current?.focus({ preventScroll: true }), 30);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-[26px] border border-white/25 p-5 text-white shadow-2xl space-y-4 backdrop-blur-xl animate-pop-up"
+            style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white/35 bg-[#1D2A3A] shadow-lg">
+                <CloudImage
+                  fileId={selectedActor.thumbFileId}
+                  directUrl={selectedActor.thumb}
+                  alt={selectedActor.name}
+                  className="h-full w-full object-cover"
+                  placeholder={<User className="h-9 w-9 text-white/60" />}
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                <div className="text-lg font-extrabold text-white leading-tight">{selectedActor.name}</div>
+                {selectedActor.originalName && (
+                  <div className="text-xs font-bold text-white/70">{selectedActor.originalName}</div>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {selectedActor.role && (
+                    <span className="rounded-full border border-white/30 bg-white/12 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      {selectedActor.role}
+                    </span>
+                  )}
+                  {selectedActor.birthday && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/8 px-2.5 py-0.5 text-[11px] font-bold text-white/85 tabular-nums">
+                      <Calendar className="h-3 w-3 text-white/70" />
+                      {selectedActor.birthday}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/12 bg-white/8 px-3.5 py-3 text-xs font-medium text-white/90 leading-relaxed">
+              {selectedActor.bio || '该成员的详细简介暂未写入刮削文件（tvshow.nfo），后续刷新目录后将自动展示。'}
+            </div>
+
+            {selectedActor.works && selectedActor.works.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-white/65 mr-0.5">代表作：</span>
+                {selectedActor.works.slice(0, 4).map((w) => (
+                  <span
+                    key={w}
+                    className="rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white/90"
+                  >
+                    {w}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <button
+              ref={closeActorBtnRef}
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => {
+                setSelectedActor(null);
+                window.setTimeout(() => lastActorBtnRef.current?.focus({ preventScroll: true }), 30);
+              }}
+              className="w-full rounded-xl bg-white text-[#141E2B] py-2.5 text-sm font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow"
+            >
+              <X className="h-4 w-4" />
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
