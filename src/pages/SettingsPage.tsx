@@ -131,9 +131,7 @@ export const SettingsPage: React.FC = () => {
       {/* 顶栏 + 热更新检查（多国内节点并发测速，纯前端修改免重装秒更） */}
       <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-white/10 border border-white/15 p-1 shrink-0">
-            <PetMascot variant="duo" className="h-9 w-[54px]" />
-          </div>
+          <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20" />
           <div className="min-w-0">
             <h1 className="text-base font-extrabold text-white">设置</h1>
             <div className="text-[11px] font-bold text-white/70 tabular-nums truncate">
@@ -151,7 +149,7 @@ export const SettingsPage: React.FC = () => {
           className="relative bistro-btn-soft shrink-0 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
         >
           {availableUpdate && (
-            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#D9534F] ring-2 ring-white" />
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
           )}
           <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
           {checkingUpdate
@@ -222,7 +220,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={logoutAccount}
-                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#FF9D9A]"
+                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-white/90"
               >
                 退出
               </button>
@@ -285,7 +283,7 @@ export const SettingsPage: React.FC = () => {
                       ? 'text-[#8CE6B4]'
                       : cloudValidity.level === 'warn'
                         ? 'text-[#FFD666]'
-                        : 'text-[#FF9D9A]'
+                        : 'text-white'
                   }`}
                 />
                 <span>
@@ -313,7 +311,7 @@ export const SettingsPage: React.FC = () => {
                     ? 'bg-[#2E9E6B]'
                     : cloudValidity.level === 'warn'
                       ? 'bg-[#FFD666]'
-                      : 'bg-[#FF9D9A]'
+                      : 'bg-white/80'
                 }`}
                 style={{ width: `${cloudValidity.pct}%` }}
               />
@@ -343,7 +341,7 @@ export const SettingsPage: React.FC = () => {
               type="button"
               data-tv-focusable="true"
               onClick={() => void logoutCloud()}
-              className="bistro-btn-soft px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-[#FF9D9A]"
+              className="bistro-btn-soft px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-white/90"
             >
               <LogOut className="h-3.5 w-3.5" />
               退出

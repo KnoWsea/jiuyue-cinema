@@ -145,7 +145,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
         </button>
 
         <div className="text-center space-y-1.5 pt-1">
-          <PetMascot variant="duo" className="h-12 w-[72px] mx-auto" />
+          <PetMascot variant="duo" className="h-14 w-14 rounded-2xl mx-auto border border-white/20" />
           <h2 className="text-lg font-extrabold text-white">账号登录 / 注册</h2>
           <p className="text-[11px] font-bold text-white/70">
             与「老丢丢背诵」同库互通 · 每人观影进度独立保存
@@ -304,7 +304,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
           )}
 
           {errorMsg && (
-            <div className="rounded-xl border border-[#FF9D9A]/40 bg-[#D9534F]/20 px-3 py-2 text-xs font-bold text-[#FFD2D0]">
+            <div className="rounded-xl border border-white/35 bg-white/15 px-3 py-2 text-xs font-bold text-white">
               {errorMsg}
             </div>
           )}

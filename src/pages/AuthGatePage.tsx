@@ -129,9 +129,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
       <div className="w-full max-w-sm md:max-w-md space-y-4">
         {/* 头部品牌 */}
         <div className="text-center space-y-1.5">
-          <div className="mx-auto flex h-16 w-24 items-center justify-center rounded-3xl bg-white/10 border border-white/15 shadow-xs">
-            <PetMascot variant="duo" className="h-12 w-[72px]" />
-          </div>
+          <PetMascot variant="duo" className="h-16 w-16 rounded-2xl mx-auto border border-white/20" />
           <h1 className="text-2xl font-extrabold tracking-tight text-white">四宝影院</h1>
           <p className="text-xs font-bold text-white/70">
             与「老丢丢背诵」账号互通 · 每人观影进度独立同步
@@ -292,7 +290,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
           )}
 
           {errorMsg && (
-            <div className="rounded-xl border border-[#FF9D9A]/40 bg-[#D9534F]/20 px-3 py-2 text-xs font-bold text-[#FFD2D0]">
+            <div className="rounded-xl border border-white/35 bg-white/15 px-3 py-2 text-xs font-bold text-white">
               {errorMsg}
             </div>
           )}

@@ -67,7 +67,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   >
                     {tab.icon}
                     {tab.dot && (
-                      <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-[#D9534F] ring-2 ring-white" />
+                      <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-white ring-2 ring-[#142230]" />
                     )}
                   </div>
                   <span className="text-[11px] leading-tight">{tab.label}</span>
@@ -91,13 +91,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       >
         <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-1 pt-1">
-            <div
-              className={`flex h-12 w-16 items-center justify-center rounded-2xl border p-1 shrink-0 ${
-                dark ? 'bg-white/10 border-white/15' : 'bg-[#FFF9F1] border-[var(--border-soft)]'
-              }`}
-            >
-              <PetMascot variant="duo" className="h-9 w-[52px]" />
-            </div>
+            <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20" />
             <div className="min-w-0">
               <div className={`text-base font-extrabold truncate ${dark ? 'text-white' : 'text-[#3D261C]'}`}>
                 四宝影院
@@ -131,7 +125,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     {tab.icon}
                     <span>{tab.label}</span>
                   </div>
-                  {tab.dot && <span className="h-2.5 w-2.5 rounded-full bg-[#D9534F]" />}
+                  {tab.dot && <span className="h-2.5 w-2.5 rounded-full bg-white" />}
                 </button>
               );
             })}

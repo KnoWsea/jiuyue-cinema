@@ -46,7 +46,7 @@ export const CinemaUpdateBanner: React.FC = () => {
         style={{ backgroundColor: 'rgba(18, 30, 44, 0.92)' }}
       >
         <div className="px-3.5 py-2.5 flex items-center gap-2.5">
-          <PetMascot variant="celebrate" className="h-10 w-[58px] shrink-0" />
+          <PetMascot variant="celebrate" className="h-10 w-10 rounded-xl shrink-0" />
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">

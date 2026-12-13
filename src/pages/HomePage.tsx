@@ -84,9 +84,7 @@ export const HomePage: React.FC = () => {
       <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-10 w-12 items-center justify-center rounded-2xl bg-white/10 border border-white/15 p-1 shrink-0">
-              <PetMascot variant="duo" className="h-7 w-10" />
-            </div>
+            <PetMascot variant="duo" className="h-10 w-10 rounded-xl border border-white/20" />
             <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
           </div>
 
@@ -145,7 +143,7 @@ export const HomePage: React.FC = () => {
             {cloudLoggedIn && cloudDaysLeft !== null && (
               <span
                 className={`shrink-0 whitespace-nowrap font-extrabold ${
-                  cloudDaysLeft <= 5 ? 'text-[#FF9D9A]' : 'text-[#8CE6B4]'
+                  cloudDaysLeft <= 5 ? 'text-white' : 'text-[#8CE6B4]'
                 }`}
               >
                 剩约{cloudDaysLeft}天
@@ -179,7 +177,7 @@ export const HomePage: React.FC = () => {
           </section>
         ) : (
           <section className="bistro-card p-6 md:p-8 flex flex-col md:flex-row items-center gap-5 text-center md:text-left">
-            <PetMascot variant="gaogao" className="h-24 w-24 shrink-0" />
+            <PetMascot variant="gaogao" className="h-20 w-20 rounded-2xl shrink-0" />
             <div className="flex-1 space-y-2">
               <h2 className="text-base md:text-lg font-extrabold text-white">
                 登录后即可查看天翼云盘片库与观看记录
@@ -284,7 +282,7 @@ export const HomePage: React.FC = () => {
 
             {roots.length === 0 ? (
               <div className="bistro-card p-8 flex flex-col items-center text-center gap-3">
-                <PetMascot variant="loaf" className="h-20 w-24" />
+                <PetMascot variant="loaf" className="h-20 w-20 rounded-2xl" />
                 <div className="text-sm font-extrabold text-white">
                   {anyScanning ? '正在自动扫描 /我的备份 下的视频文件夹…' : '暂未在 /我的备份 发现视频文件夹'}
                 </div>

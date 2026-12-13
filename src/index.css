@@ -7,8 +7,8 @@
   --bg-warm: rgba(255, 255, 255, 0.14);
   --border-soft: rgba(255, 255, 255, 0.15);
   --btn-soft-shadow: rgba(0, 0, 0, 0.32);
-  --primary: #D9534F;
-  --primary-dark: #B93B37;
+  --primary: #FFFFFF;
+  --primary-dark: #E6ECF2;
   --primary-soft: rgba(255, 255, 255, 0.16);
   --accent: #E8922D;
   --accent-soft: rgba(232, 146, 45, 0.18);
@@ -112,35 +112,35 @@ body {
   transform: translateY(1.5px);
 }
 
-/* 投影仪 TV 遥控器纯红满底色高亮光标（不用金色，禁止混写 :focus-visible 以免 Chrome < 86 整块丢弃规则） */
+/* 投影仪 TV 遥控器纯白满底色高亮光标（深色毛玻璃下高对比纯净白底 + 深色字 + 柔和白光晕，禁止混写 :focus-visible 以兼容 Chrome < 86） */
 .tv-mode [data-tv-focusable="true"]:focus,
 .tv-mode button:focus,
 .tv-nav-active [data-tv-focusable="true"]:focus,
 .tv-nav-active button:focus,
 .tv-mode .tv-focused,
 .tv-nav-active .tv-focused {
-  background: #D9534F !important;
-  background-color: #D9534F !important;
-  color: #FFFFFF !important;
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  color: #141E2B !important;
   border-color: #FFFFFF !important;
   outline: none !important;
   transform: scale(1.045);
-  box-shadow: 0 0 0 3.5px #FFFFFF, 0 14px 32px rgba(217, 83, 79, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55), 0 14px 32px rgba(255, 255, 255, 0.28) !important;
   z-index: 25;
   position: relative;
 }
 
-/* 输入框获得焦点时保持浅红高对比底色 + 醒目红框，方便看清输入内容（排除视频进度条） */
+/* 输入框获得焦点时纯白高亮底色 + 深色文字 + 柔和白光环（排除视频进度条） */
 .tv-mode input:not([type="range"]):focus,
 .tv-nav-active input:not([type="range"]):focus,
 .tv-mode input:not([type="range"]).tv-focused,
 .tv-nav-active input:not([type="range"]).tv-focused {
-  background: #FFF0ED !important;
-  background-color: #FFF0ED !important;
-  color: #3D261C !important;
-  border-color: #D9534F !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  color: #141E2B !important;
+  border-color: #FFFFFF !important;
   outline: none !important;
-  box-shadow: 0 0 0 4px #D9534F !important;
+  box-shadow: 0 0 0 3.5px rgba(255, 255, 255, 0.65) !important;
   transform: none !important;
 }
 
@@ -187,30 +187,36 @@ body {
   cursor: pointer;
 }
 
-.tv-mode [data-tv-focusable="true"]:focus *,
-.tv-mode button:focus *,
-.tv-nav-active [data-tv-focusable="true"]:focus *,
-.tv-nav-active button:focus *,
-.tv-mode .tv-focused *,
-.tv-nav-active .tv-focused * {
-  color: #FFFFFF !important;
+.tv-mode [data-tv-focusable="true"]:not(.tv-card):focus *,
+.tv-mode button:not(.tv-card):focus *,
+.tv-nav-active [data-tv-focusable="true"]:not(.tv-card):focus *,
+.tv-nav-active button:not(.tv-card):focus *,
+.tv-mode .tv-focused:not(.tv-card) *,
+.tv-nav-active .tv-focused:not(.tv-card) *,
+.tv-mode .tv-card:focus .tv-card-body *,
+.tv-nav-active .tv-card:focus .tv-card-body *,
+.tv-mode .tv-card.tv-focused .tv-card-body *,
+.tv-nav-active .tv-card.tv-focused .tv-card-body * {
+  color: #141E2B !important;
 }
 
-/* 卡片底部区域整片纯红满底色填充 + 红白双层高亮边 */
+/* 卡片获得焦点时：纯白高亮外环 + 底部标题区纯白满底色填充 + 深色清晰文字（封面图上角标保持原色） */
 .tv-mode .tv-card:focus,
 .tv-nav-active .tv-card:focus,
 .tv-mode .tv-card.tv-focused,
 .tv-nav-active .tv-card.tv-focused {
-  box-shadow: 0 0 0 4px #D9534F, 0 0 0 7px #FFFFFF, 0 18px 36px rgba(217, 83, 79, 0.55) !important;
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  box-shadow: 0 0 0 3.5px #FFFFFF, 0 18px 36px rgba(255, 255, 255, 0.28) !important;
 }
 
 .tv-mode .tv-card:focus .tv-card-body,
 .tv-nav-active .tv-card:focus .tv-card-body,
 .tv-mode .tv-card.tv-focused .tv-card-body,
 .tv-nav-active .tv-card.tv-focused .tv-card-body {
-  background: #D9534F !important;
-  background-color: #D9534F !important;
-  color: #FFFFFF !important;
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  color: #141E2B !important;
 }
 
 .tv-card {

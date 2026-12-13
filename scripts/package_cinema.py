@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全 App 统一深色毛玻璃主题 + 播放页纯白样式"
+        title = "全线去红改纯白极简风格 + 统一四宝影院 App 图标"
         notes = [
-            "打开 App 默认即为深色氛围毛玻璃主题（片库/目录/设置/详情页全线统一，彻底告别白黑突兀切换）",
-            "播放页所有红色样式全部改为纯净白色系，选集按返回先回到全屏播放",
+            "彻底清理手机版与投影仪版所有红色样式，统一为深色毛玻璃 + 纯白极简高对比风格",
+            "App 内顶栏、侧边栏、登录页、更新弹窗等全部图标替换为「四宝影院」App 专属圆角图标",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "深色毛玻璃全统一 + 播放页改白与退出确认 + 修复向下移焦"
+        title = "投影仪纯白满底色光标 + 全线去红改白 + 统一 App 图标"
         notes = [
-            "修复投影仪进入片库/详情页光标无法往下滚动移动的问题；全 App 默认统一深色毛玻璃主题无突兀切换",
-            "播放页全部去红改白；选集界面按返回先回到全屏，确认退出视频前弹出「确定/取消」弹窗（默认选中确定）",
+            "投影仪焦点光标升级为纯白满底色 + 深色文字 + 柔和白光晕，与深色毛玻璃完美融合且极其醒目",
+            "全 App 去除所有红色样式统一改白，应用内所有图标同步替换为「四宝影院」专属 App 图标",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

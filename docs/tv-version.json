@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.7",
-  "versionCode": 127,
+  "appVersion": "1.2.8",
+  "versionCode": 128,
   "apkVersionCode": 126,
-  "bundleVersion": "1.2.7",
-  "bundleUrl": "ota/bundle-tv-v1.2.7.zip",
+  "bundleVersion": "1.2.8",
+  "bundleUrl": "ota/bundle-tv-v1.2.8.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.7.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.7.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.7.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.7.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.7.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.7.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.8.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.8.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.8.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.8.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.8.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.8.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "深色毛玻璃全统一 + 播放页改白与退出确认 + 修复向下移焦",
+  "releaseTitle": "投影仪纯白满底色光标 + 全线去红改白 + 统一 App 图标",
   "releaseNotes": [
-    "修复投影仪进入片库/详情页光标无法往下滚动移动的问题；全 App 默认统一深色毛玻璃主题无突兀切换",
-    "播放页全部去红改白；选集界面按返回先回到全屏，确认退出视频前弹出「确定/取消」弹窗（默认选中确定）"
+    "投影仪焦点光标升级为纯白满底色 + 深色文字 + 柔和白光晕，与深色毛玻璃完美融合且极其醒目",
+    "全 App 去除所有红色样式统一改白，应用内所有图标同步替换为「四宝影院」专属 App 图标"
   ],
-  "updatedAt": "2026-12-13T19:57:30+08:00"
+  "updatedAt": "2026-12-13T20:04:26+08:00"
 }
