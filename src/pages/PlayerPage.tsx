@@ -195,7 +195,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       const pos = v.currentTime || 0;
       const dur = Number.isFinite(v.duration) ? v.duration : duration;
       if (pos < 2 && !flushCloud) return;
-      const finished = dur > 60 && pos / dur >= 0.96;
+      const finished = dur > 60 && pos / dur >= 0.95;
       recordProgress(
         {
           fileId: episode.fileId,

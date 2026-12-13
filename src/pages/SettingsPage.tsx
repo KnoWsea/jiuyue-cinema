@@ -8,13 +8,9 @@ import {
   Link2,
   LogIn,
   LogOut,
-  Monitor,
-  PlayCircle,
   RefreshCw,
   Share2,
   ShieldCheck,
-  Smartphone,
-  Tv,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -23,7 +19,6 @@ import { DEFAULT_SYNC_REPO } from '../engine/accountSyncService';
 import { CINEMA_APP_VERSION, readClipboardTextSafe } from '../engine/otaService';
 import { buildCinemaShareLink, copyTextSafe } from '../engine/shareService';
 import { useCinema } from '../store/useCinemaStore';
-import type { DisplayMode } from '../types';
 
 function formatDateYmd(ts: number): string {
   const d = new Date(ts);
@@ -61,8 +56,6 @@ export const SettingsPage: React.FC = () => {
     syncAccountNow,
     roots,
     progressMap,
-    prefs,
-    updatePrefs,
     applyInviteCode,
     availableUpdate,
     checkingUpdate,
@@ -128,12 +121,6 @@ export const SettingsPage: React.FC = () => {
       setCheckingCloud(false);
     }
   };
-
-  const displayOptions: Array<{ value: DisplayMode; label: string; icon: React.ReactNode }> = [
-    { value: 'auto', label: '自动识别', icon: <Monitor className="h-3.5 w-3.5" /> },
-    { value: 'phone', label: '手机模式', icon: <Smartphone className="h-3.5 w-3.5" /> },
-    { value: 'tv', label: '投影仪 TV', icon: <Tv className="h-3.5 w-3.5" /> },
-  ];
 
   const watchedCount = Object.keys(progressMap).length;
 
@@ -423,53 +410,6 @@ export const SettingsPage: React.FC = () => {
             </button>
           </div>
         )}
-      </section>
-
-      {/* 界面与播放设置 */}
-      <section className="bistro-card p-3.5 space-y-3">
-        <div className="flex items-center gap-1.5">
-          <PlayCircle className="h-4 w-4 text-[var(--primary)]" />
-          <h2 className="text-sm font-extrabold text-[#3D261C]">显示与播放</h2>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-xs font-bold text-[#7D6354]">界面布局模式</div>
-          <div className="grid grid-cols-3 gap-2">
-            {displayOptions.map((opt) => {
-              const active = prefs.displayMode === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => updatePrefs({ displayMode: opt.value })}
-                  className={`py-2 px-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[var(--primary-soft)] text-[var(--primary-dark)] border-2 border-[var(--primary)]'
-                      : 'bg-[#FFF9F1] text-[#6E5547] border border-[var(--border-soft)]'
-                  }`}
-                >
-                  {opt.icon}
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between pt-1">
-          <div className="text-xs font-bold text-[#5D4336]">单集播完自动连播下一集</div>
-          <button
-            type="button"
-            data-tv-focusable="true"
-            onClick={() => updatePrefs({ autoNext: !prefs.autoNext })}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold cursor-pointer ${
-              prefs.autoNext ? 'bg-[#2E9E6B] text-white' : 'bg-[#EFE0CF] text-[#6E5547]'
-            }`}
-          >
-            {prefs.autoNext ? '已开启' : '已关闭'}
-          </button>
-        </div>
       </section>
     </div>
   );

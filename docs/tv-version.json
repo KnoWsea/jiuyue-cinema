@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.1.2",
-  "versionCode": 112,
+  "appVersion": "1.1.3",
+  "versionCode": 113,
   "apkVersionCode": 110,
-  "bundleVersion": "1.1.2",
-  "bundleUrl": "ota/bundle-tv-v1.1.2.zip",
+  "bundleVersion": "1.1.3",
+  "bundleUrl": "ota/bundle-tv-v1.1.3.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.2.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.2.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.2.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.2.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.2.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.2.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.3.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.3.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.0.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.0/jiuyue-cinema-tv-v1.1.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "免重装热更 · 彻底修复投影仪排版挤压与文字紧贴",
+  "releaseTitle": "免重装热更 · 自动扫库 / 单排横选 / 演员置顶 / 默认登录页",
   "releaseNotes": [
-    "全面降级 Tailwind v4 逻辑属性（padding-inline/block、:where、Flexbox gap 等）兼容 Chrome 69+ 老旧投影仪 WebView，彻底消除文字和按钮挤在一起的问题",
-    "同时包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏"
+    "默认自动扫描 /我的备份 下视频目录；详情页演员置于季标签上方，剧集单排横向遥控器畅选，看完 >=95% 右上角显示小勾",
+    "片库封面右下角展示季数与集数，单集优先展示每集专属视频帧封面，移除冗余排序与显示设置"
   ],
-  "updatedAt": "2026-12-13T17:19:11+08:00"
+  "updatedAt": "2026-12-13T18:04:24+08:00"
 }

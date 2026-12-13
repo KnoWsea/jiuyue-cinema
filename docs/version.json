@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.1.2",
-  "versionCode": 112,
+  "appVersion": "1.1.3",
+  "versionCode": 113,
   "apkVersionCode": 112,
-  "bundleVersion": "1.1.2",
-  "bundleUrl": "ota/bundle-v1.1.2.zip",
+  "bundleVersion": "1.1.3",
+  "bundleUrl": "ota/bundle-v1.1.3.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.2.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.2.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.2.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.2.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.1.2.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.2.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.3.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.3.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.3.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.3.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.1.3.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.3.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.1.2.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.2/jiuyue-cinema-v1.1.2.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "修复切出登录页消失 + 投影仪老旧 WebView 排版全面兼容",
+  "releaseTitle": "免重装热更 · 自动扫库 / 单排选集 / 演员置顶 / 默认登录页",
   "releaseNotes": [
-    "修复手机端切去天翼云盘/短信再切回时登录页消失的问题（MainActivity 改为 singleTop 保留登录页任务栈）",
-    "包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏"
+    "默认自动扫描天翼云盘 /我的备份 下所有视频文件夹；未登录默认先展示登录页；精简设置页与首页顶栏排版不再挤压",
+    "详情页演员移到分季上方，单集改为单排横滑并修复显示每集专属帧封面，看完 >=95% 右上角打绿勾，片库封面右下角显示共几季"
   ],
-  "updatedAt": "2026-12-13T17:18:46+08:00"
+  "updatedAt": "2026-12-13T18:04:04+08:00"
 }

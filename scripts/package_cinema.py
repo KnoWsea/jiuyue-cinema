@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复切出登录页消失 + 投影仪老旧 WebView 排版全面兼容"
+        title = "免重装热更 · 自动扫库 / 单排选集 / 演员置顶 / 默认登录页"
         notes = [
-            "修复手机端切去天翼云盘/短信再切回时登录页消失的问题（MainActivity 改为 singleTop 保留登录页任务栈）",
-            "包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏",
+            "默认自动扫描天翼云盘 /我的备份 下所有视频文件夹；未登录默认先展示登录页；精简设置页与首页顶栏排版不再挤压",
+            "详情页演员移到分季上方，单集改为单排横滑并修复显示每集专属帧封面，看完 >=95% 右上角打绿勾，片库封面右下角显示共几季",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "免重装热更 · 彻底修复投影仪排版挤压与文字紧贴"
+        title = "免重装热更 · 自动扫库 / 单排横选 / 演员置顶 / 默认登录页"
         notes = [
-            "全面降级 Tailwind v4 逻辑属性（padding-inline/block、:where、Flexbox gap 等）兼容 Chrome 69+ 老旧投影仪 WebView，彻底消除文字和按钮挤在一起的问题",
-            "同时包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏",
+            "默认自动扫描 /我的备份 下视频目录；详情页演员置于季标签上方，剧集单排横向遥控器畅选，看完 >=95% 右上角显示小勾",
+            "片库封面右下角展示季数与集数，单集优先展示每集专属视频帧封面，移除冗余排序与显示设置",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
@@ -117,7 +117,7 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
     print(f"[OK] ({variant}) OTA: {ota_path} ({ota_mb:.2f} MB)")
 
     apk_dst = os.path.join(DOCS_RELEASES_DIR, apk_name)
-    if os.path.isfile(apk_src):
+    if apk_ver == version and os.path.isfile(apk_src):
         shutil.copy2(apk_src, apk_dst)
         print(f"[OK] ({variant}) APK: {apk_dst} ({os.path.getsize(apk_dst)/1048576:.2f} MB)")
 

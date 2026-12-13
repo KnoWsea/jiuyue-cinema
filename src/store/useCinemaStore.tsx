@@ -24,7 +24,7 @@ import {
   openLogin as cloudOpenLogin,
   type CloudUser,
 } from '../engine/cloud189';
-import { scanShow } from '../engine/library';
+import { discoverBackupVideoRoots, scanShow } from '../engine/library';
 import {
   CINEMA_APP_VERSION,
   IS_TV_EDITION,
@@ -109,14 +109,16 @@ interface CinemaContextValue {
   logoutAccount: () => void;
   syncAccountNow: (silent?: boolean) => Promise<void>;
 
-  // 片库与刮削数据
+  // 片库与刮削数据（自动发现 /我的备份 下全部包含视频的文件夹）
   roots: LibraryRoot[];
   shows: Record<string, ShowData>;
   scanningIds: Record<string, boolean>;
+  discoveringRoots: boolean;
   addRoot: (root: LibraryRoot) => Promise<void>;
   removeRoot: (rootId: string) => void;
   scanRoot: (rootId: string, silent?: boolean) => Promise<void>;
   scanAllRoots: (silent?: boolean) => Promise<void>;
+  discoverAndScanBackupRoots: (silent?: boolean) => Promise<void>;
 
   // 播放进度（按账号完全隔离）
   progressMap: Record<string, PlaybackProgress>;
@@ -184,6 +186,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
   const [shows, setShows] = useState<Record<string, ShowData>>(() => loadJson<Record<string, ShowData>>(SHOWS_CACHE_KEY, {}));
   const [scanningIds, setScanningIds] = useState<Record<string, boolean>>({});
+  const [discoveringRoots, setDiscoveringRoots] = useState(false);
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
 
@@ -219,11 +222,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     saveJson(CLOUD_SESSION_KEY, meta);
   }, []);
 
-  const isTv = useMemo(() => {
-    if (prefs.displayMode === 'tv') return true;
-    if (prefs.displayMode === 'phone') return false;
-    return IS_TV_EDITION || detectedTv;
-  }, [prefs.displayMode, detectedTv]);
+  const isTv = useMemo(() => IS_TV_EDITION || detectedTv, [detectedTv]);
 
   // TV 模式下每次切换路由自动聚焦第一个可聚焦控件
   useEffect(() => {
@@ -359,6 +358,45 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [scanRootInternal]
   );
 
+  const discoverAndScanBackupRoots = useCallback(
+    async (silent = false) => {
+      if (!isNativeCloud()) return;
+      setDiscoveringRoots(true);
+      try {
+        const discovered = await discoverBackupVideoRoots(listFolder);
+        if (discovered.length > 0) {
+          setRoots(discovered);
+          rootsRef.current = discovered;
+          saveJson(ROOTS_KEY, discovered);
+          for (const r of discovered) {
+            await scanRootInternal(r, silent);
+          }
+          if (!silent) {
+            showToast(`已从 /我的备份 扫描到 ${discovered.length} 个影视目录`);
+          }
+        } else if (rootsRef.current.length > 0) {
+          for (const r of rootsRef.current) {
+            await scanRootInternal(r, silent);
+          }
+        } else if (!silent) {
+          showToast('未在 /我的备份 下发现包含视频的文件夹');
+        }
+      } catch (err) {
+        if (err instanceof SessionExpiredError) {
+          setAuthStatus('logged_out');
+          setUser(null);
+          updateCloudSession(null);
+          if (!silent) showToast('天翼云盘登录已失效，请重新登录');
+        } else if (!silent) {
+          showToast(err instanceof Error ? err.message : '扫描 /我的备份 失败');
+        }
+      } finally {
+        setDiscoveringRoots(false);
+      }
+    },
+    [scanRootInternal, showToast, updateCloudSession]
+  );
+
   const refreshAuth = useCallback(
     async (manual = false): Promise<boolean> => {
       if (!isNativeCloud()) {
@@ -412,16 +450,14 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           });
         }
         showToast('天翼云盘已登录（预计有效 30 天）');
-        if (rootsRef.current.length > 0) {
-          void scanAllRoots(true);
-        }
+        void discoverAndScanBackupRoots(true);
       }
       return ok;
     } catch (err) {
       showToast(err instanceof Error ? err.message : '打开登录页失败');
       return false;
     }
-  }, [refreshAuth, scanAllRoots, showToast, updateCloudSession]);
+  }, [discoverAndScanBackupRoots, refreshAuth, showToast, updateCloudSession]);
 
   const logoutCloud = useCallback(async () => {
     await cloudLogout();
@@ -628,18 +664,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
 
-  // 启动时检查天翼云盘登录态与账号云同步
+  // 启动时检查天翼云盘登录态，已登录则自动发现 /我的备份 下的视频文件夹并刷新缓存
   useEffect(() => {
     let alive = true;
     refreshAuth(false).then((ok) => {
       if (!alive || !ok) return;
-      const now = Date.now();
-      for (const r of rootsRef.current) {
-        const cached = shows[r.id];
-        if (!cached || now - cached.scannedAt > 10 * 60 * 1000) {
-          void scanRootInternal(r, true);
-        }
-      }
+      void discoverAndScanBackupRoots(true);
     });
     if (accountSessionRef.current && syncCfgRef.current) {
       void syncAccountNow(true);
@@ -874,10 +904,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     roots,
     shows,
     scanningIds,
+    discoveringRoots,
     addRoot,
     removeRoot,
     scanRoot,
     scanAllRoots,
+    discoverAndScanBackupRoots,
     progressMap,
     recordProgress,
     prefs,

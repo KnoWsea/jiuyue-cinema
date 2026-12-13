@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Cloud,
   Film,
-  FolderPlus,
   Loader2,
   LogIn,
   Play,
@@ -12,8 +11,8 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
-import { FolderPickerModal } from '../components/FolderPickerModal';
 import { PetMascot } from '../components/PetMascot';
+import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { useCinema } from '../store/useCinemaStore';
 import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
@@ -38,32 +37,32 @@ export const HomePage: React.FC = () => {
     roots,
     shows,
     scanningIds,
-    addRoot,
-    scanAllRoots,
+    discoveringRoots,
+    discoverAndScanBackupRoots,
     progressMap,
     navigate,
   } = useCinema();
+
+  const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
 
   const cloudDaysLeft = useMemo(() => {
     if (!cloudSession?.expiresAt) return null;
     return Math.max(0, Math.ceil((cloudSession.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)));
   }, [cloudSession]);
 
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const existingIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
-  const anyScanning = Object.values(scanningIds).some(Boolean);
-
-  // 最近观看且未播完的剧集
+  // 最近观看且未播完（< 95%）的剧集
   const continueList = useMemo<ContinueItem[]>(() => {
     const entries = Object.values(progressMap)
-      .filter((p) => !p.finished && p.position >= 5)
+      .filter((p) => !isEpisodeWatched(p) && p.position >= 5)
       .sort((a, b) => b.updatedAt - a.updatedAt);
 
     const list: ContinueItem[] = [];
     for (const p of entries) {
       const show = shows[p.rootId];
       if (!show) continue;
-      const season = show.seasons.find((s) => s.key === p.seasonKey) || show.seasons.find((s) => s.episodes.some((e) => e.fileId === p.fileId));
+      const season =
+        show.seasons.find((s) => s.key === p.seasonKey) ||
+        show.seasons.find((s) => s.episodes.some((e) => e.fileId === p.fileId));
       if (!season) continue;
       const idx = season.episodes.findIndex((e) => e.fileId === p.fileId);
       if (idx < 0) continue;
@@ -75,87 +74,88 @@ export const HomePage: React.FC = () => {
 
   return (
     <div
-      className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-6`}
+      className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-5`}
     >
-      {/* 顶栏（对齐小厨房暖光风格） */}
-      <header className="bistro-card p-3.5 md:p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
-            <PetMascot variant="duo" className="h-9 w-[54px]" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg font-extrabold text-[#3D261C] truncate">九月影院</h1>
+      {/* 舒展顶栏：标题独立一行不挤压、不截断 */}
+      <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-11 w-14 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+              <PetMascot variant="duo" className="h-8 w-12" />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">九月影院</h1>
               {isTv && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)] whitespace-nowrap">
                   <Tv className="h-3 w-3" />
                   TV
                 </span>
               )}
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={openAccountModal}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold cursor-pointer transition-colors ${
-                  accountSession
-                    ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
-                    : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
-                }`}
-              >
-                {accountSession ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
-                <span>{accountSession ? accountSession.username : '登录同步进度'}</span>
-              </button>
-            </div>
-            <div className="text-[11px] font-bold text-[#8C705F] truncate tabular-nums">
-              {authStatus === 'logged_in'
-                ? `天翼云盘已连${user?.nickname || user?.loginName ? ` · ${user.nickname || user.loginName}` : ''}${
-                    cloudDaysLeft !== null ? ` · 剩余约 ${cloudDaysLeft} 天` : ''
-                  }`
-                : authStatus === 'checking'
-                  ? '正在检查天翼云盘登录状态…'
-                  : '未登录天翼云盘'}
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {authStatus === 'logged_in' ? (
-            <>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={openAccountModal}
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                accountSession
+                  ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
+                  : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
+              }`}
+            >
+              {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+              <span className="max-w-[76px] truncate">{accountSession ? accountSession.username : '登录'}</span>
+            </button>
+
+            {authStatus === 'logged_in' ? (
               <button
                 type="button"
                 data-tv-focusable="true"
                 disabled={anyScanning}
-                onClick={() => void scanAllRoots(false)}
-                className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-2 text-xs font-extrabold disabled:opacity-60"
+                onClick={() => void discoverAndScanBackupRoots(false)}
+                className="bistro-btn-soft inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+                aria-label="刷新片库"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">刷新片库</span>
+                <span>刷新</span>
               </button>
+            ) : (
               <button
                 type="button"
                 data-tv-focusable="true"
-                onClick={() => setPickerOpen(true)}
-                className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold"
+                onClick={() => void loginCloud()}
+                className="bistro-btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
               >
-                <FolderPlus className="h-3.5 w-3.5" />
-                添加目录
+                <LogIn className="h-3.5 w-3.5" />
+                <span>登录云盘</span>
               </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => void loginCloud()}
-              className="bistro-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-extrabold"
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFF9F1] border border-[var(--border-soft)] px-3 py-1.5 text-[11px] font-bold text-[#7D6354] tabular-nums">
+          <span className="truncate">
+            {authStatus === 'logged_in'
+              ? `天翼云盘：${user?.nickname || user?.loginName || '已连接'} · 自动扫描 /我的备份`
+              : authStatus === 'checking'
+                ? '正在检查天翼云盘登录状态…'
+                : '尚未登录天翼云盘，登录后自动扫描 /我的备份'}
+          </span>
+          {authStatus === 'logged_in' && cloudDaysLeft !== null && (
+            <span
+              className={`shrink-0 whitespace-nowrap font-extrabold ${
+                cloudDaysLeft <= 5 ? 'text-[#D9534F]' : 'text-[#217D53]'
+              }`}
             >
-              <LogIn className="h-3.5 w-3.5" />
-              登录天翼云盘
-            </button>
+              剩余约 {cloudDaysLeft} 天
+            </span>
           )}
         </div>
       </header>
 
-      {/* 未登录引导卡 */}
+      {/* 未登录天翼云盘引导卡 */}
       {authStatus === 'logged_out' && (
         <section className="bistro-card p-6 md:p-8 flex flex-col md:flex-row items-center gap-5 text-center md:text-left">
           <PetMascot variant="gaogao" className="h-24 w-24 shrink-0" />
@@ -164,7 +164,7 @@ export const HomePage: React.FC = () => {
               直连你的天翼云盘，原画秒开不中转
             </h2>
             <p className="text-xs font-bold text-[#7D6354] leading-relaxed">
-              点击登录会打开天翼云盘官方登录页（手机可短信/密码，投影仪推荐扫码登录）。App 不保存你的密码，登录后即可按文件夹直连观看原画视频。
+              登录后将自动扫描天翼云盘 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份</code> 下所有包含视频的文件夹，无需手动选目录。
             </p>
             <div className="pt-2">
               <button
@@ -181,7 +181,7 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* 继续观看（Emby 风格横向行） */}
+      {/* 继续观看（Emby 风格单排横向行） */}
       {continueList.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -204,11 +204,11 @@ export const HomePage: React.FC = () => {
                       fileId: episode.fileId,
                     })
                   }
-                  className="tv-card group shrink-0 w-64 md:w-72 bistro-card overflow-hidden text-left cursor-pointer"
+                  className="tv-card group shrink-0 w-60 md:w-72 bistro-card overflow-hidden text-left cursor-pointer"
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-[#2A1C15]">
                     <CloudImage
-                      fileId={episode.coverFileId || show.fanartFileId}
+                      fileId={episode.coverFileId}
                       directUrl={episode.thumbUrl}
                       fallbackUrl={show.fallbackImage}
                       alt={episode.title}
@@ -216,7 +216,7 @@ export const HomePage: React.FC = () => {
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-[#D9534F] shadow-lg">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#D9534F] shadow-lg">
                         <Play className="h-5 w-5 fill-current ml-0.5" />
                       </span>
                     </div>
@@ -243,31 +243,34 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* 我的片库（海报墙） */}
+      {/* 我的片库（海报墙：右下角清晰展示共几季 + 几集） */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-extrabold text-[#3D261C]">我的片库</h2>
           <span className="text-[11px] font-bold text-[#8C705F] tabular-nums">
-            共 {roots.length} 个目录
+            共 {roots.length} 部
           </span>
         </div>
 
         {roots.length === 0 ? (
           <div className="bistro-card p-8 flex flex-col items-center text-center gap-3">
             <PetMascot variant="loaf" className="h-20 w-24" />
-            <div className="text-sm font-extrabold text-[#3D261C]">还没有添加影视根目录</div>
+            <div className="text-sm font-extrabold text-[#3D261C]">
+              {anyScanning ? '正在自动扫描 /我的备份 下的视频文件夹…' : '暂未在 /我的备份 发现视频文件夹'}
+            </div>
             <p className="text-xs font-bold text-[#7D6354] max-w-sm leading-relaxed">
-              指定一个天翼云盘文件夹（例如 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/monitoring</code>），文件夹名就是节目名，自动识别分季、日期排序和本地刮削封面。
+              将剧集或综艺文件夹放在天翼云盘 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/</code> 目录下（例如 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/monitoring</code>），系统会自动识别并展示。
             </p>
             {authStatus === 'logged_in' && (
               <button
                 type="button"
                 data-tv-focusable="true"
-                onClick={() => setPickerOpen(true)}
-                className="bistro-btn-primary mt-1 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold"
+                disabled={anyScanning}
+                onClick={() => void discoverAndScanBackupRoots(false)}
+                className="bistro-btn-primary mt-1 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold disabled:opacity-60"
               >
-                <FolderPlus className="h-4 w-4" />
-                选择天翼云盘目录
+                <RefreshCw className={`h-4 w-4 ${anyScanning ? 'animate-spin' : ''}`} />
+                {anyScanning ? '扫描中…' : '重新扫描 /我的备份'}
               </button>
             )}
           </div>
@@ -301,7 +304,7 @@ export const HomePage: React.FC = () => {
                         </div>
                       }
                     />
-                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent" />
 
                     {show?.meta.rating && (
                       <span className="absolute left-2 top-2 rounded-lg bg-[#2E9E6B] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow tabular-nums">
@@ -316,7 +319,8 @@ export const HomePage: React.FC = () => {
                       </span>
                     ) : (
                       show && (
-                        <span className="absolute right-2 bottom-2 rounded-lg bg-black/65 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                        <span className="absolute right-2 bottom-2 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                          {show.seasons.length > 0 ? `${show.seasons.length} 季 · ` : ''}
                           {show.episodeCount} 集
                         </span>
                       )
@@ -328,9 +332,7 @@ export const HomePage: React.FC = () => {
                     <div className="text-[11px] font-bold text-[#8C705F] truncate">
                       {show?.meta.title && show.meta.title !== root.name
                         ? show.meta.title
-                        : show
-                          ? `${show.seasons.length} 个分季 · ${root.path}`
-                          : root.path}
+                        : show?.meta.year || root.path}
                     </div>
                   </div>
                 </button>
@@ -339,13 +341,6 @@ export const HomePage: React.FC = () => {
           </div>
         )}
       </section>
-
-      <FolderPickerModal
-        open={pickerOpen}
-        existingIds={existingIds}
-        onSelect={addRoot}
-        onClose={() => setPickerOpen(false)}
-      />
     </div>
   );
 };

@@ -299,3 +299,59 @@ export function findEpisode(show: ShowData, seasonKey: string, fileId: string): 
   const index = season.episodes.findIndex((e) => e.fileId === fileId);
   return index >= 0 ? { season, index } : null;
 }
+
+/** 播放进度 >= 95% 即视为已看完 */
+export function isEpisodeWatched(prog?: { finished?: boolean; position: number; duration: number } | null): boolean {
+  if (!prog) return false;
+  if (prog.finished) return true;
+  return prog.duration > 60 && prog.position / prog.duration >= 0.95;
+}
+
+export const DEFAULT_BACKUP_FOLDER_NAME = '我的备份';
+
+/**
+ * 自动发现天翼云盘「/我的备份」下所有包含视频的文件夹（免用户手选）：
+ * - 直接含视频文件的子文件夹，或下一层季文件夹含视频文件的子文件夹均自动纳为一部节目
+ * - 跳过隐藏目录（.开头）与不含任何视频的普通备份目录
+ */
+export async function discoverBackupVideoRoots(
+  list: ListFn,
+  rootFolderId = '-11',
+  backupFolderName = DEFAULT_BACKUP_FOLDER_NAME
+): Promise<LibraryRoot[]> {
+  const top = await list(rootFolderId);
+  const backup = top.folders.find((f) => f.name.trim() === backupFolderName);
+  if (!backup) return [];
+
+  const children = await list(backup.id);
+  const candidates = children.folders.filter((f) => !f.name.startsWith('.'));
+  const found: LibraryRoot[] = [];
+
+  for (const folder of candidates) {
+    try {
+      const content = await list(folder.id);
+      let hasVideo = content.files.some((f) => VIDEO_EXT.test(f.name));
+      if (!hasVideo && content.folders.length > 0) {
+        for (const sub of content.folders) {
+          if (sub.name.startsWith('.') || /^\.?actors$/i.test(sub.name) || sub.name === '演员') continue;
+          const subContent = await list(sub.id).catch(() => ({ folders: [], files: [] }));
+          if (subContent.files.some((f) => VIDEO_EXT.test(f.name))) {
+            hasVideo = true;
+            break;
+          }
+        }
+      }
+      if (hasVideo) {
+        found.push({
+          id: folder.id,
+          name: folder.name,
+          path: `/${backupFolderName}/${folder.name}`,
+        });
+      }
+    } catch {
+      // ignore unreadable folder
+    }
+  }
+
+  return found;
+}
