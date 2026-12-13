@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪详情页按返回先平滑回顶再退出"
+        title = "投影仪上下屏稳态视口防抖（可视区内 0 滚动）"
         notes = [
-            "投影仪版进入影片详情页浏览下方演员/选集后，按返回键先平滑推镜回到最顶部返回按钮，再按一次返回退出到片库主页",
-            "主页与详情页回顶均使用 60fps 防抢滚平滑推镜滚动，操作体验高度统一",
+            "目标已在当前视野内时绝不触发垂直滚动：在返回/继续播放之间，或在演员/季分类/剧集之间切换时页面纹丝不动",
+            "仅在跨越上半屏与下半屏时平滑推镜切换一次，彻底消除每按一下都上下微晃的跳动感",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪详情页退出也先回顶部 + 60fps 丝滑回顶"
+        title = "彻底消除上下晃动：可视区内 0 滚动 + 上下屏单次平滑切换"
         notes = [
-            "投影仪进入影片详情页后，无论光标停在演员、季分类还是选集，按返回先柔和推镜回到最顶部返回按钮，再按一次才退出到主页",
-            "主页与详情页统一采用同帧防抢滚 60fps 平滑回顶动效，彻底杜绝瞬跳",
+            "重构垂直滚动策略：光标在「返回↔继续播放」或「演员↔季分类↔剧集」同屏切换时页面完全静止不晃动",
+            "微调首屏高度使上下屏各自稳态成帧，仅跨屏时柔和推镜滑动一次，彻底告别来回上下跳动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

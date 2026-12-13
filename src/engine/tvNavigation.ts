@@ -232,12 +232,19 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 720;
   const container = findVerticalScrollContainer(el);
-  const duration = isRepeat ? 170 : 340;
+  const duration = isRepeat ? 170 : 320;
 
   if (container) {
     const cr = container.getBoundingClientRect();
+    const pad = 28;
+    if (rect.top >= cr.top + pad && rect.bottom <= cr.bottom - pad) {
+      return;
+    }
     const absTopInContainer = container.scrollTop + (rect.top - cr.top);
-    const target = absTopInContainer + rect.height / 2 - container.clientHeight / 2;
+    const target =
+      rect.top < cr.top + pad
+        ? absTopInContainer - pad
+        : absTopInContainer + rect.height - (container.clientHeight - pad);
     animateVerticalScroll(container, target, duration);
     return;
   }
@@ -245,16 +252,38 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const pageTop = getPageScrollTop();
   const absTop = rect.top + pageTop;
   const absBottom = rect.bottom + pageTop;
+  const pad = 24;
 
-  // 若目标本身完全落在首屏内（顶部返回/重新扫描/封面区/继续播放按钮），统一柔和滑回 y=0，避免在顶部附近反复微跳
-  if (absBottom <= vh - 16) {
-    animateVerticalScroll(null, 0, isRepeat ? 180 : 340);
+  // 核心防抖：目标元素已经完整处于当前屏幕可视区域内，绝不触发任何垂直滚动！
+  // 在「返回/继续播放」之间，或在「演员/季分类/剧集」之间上下切换时页面纹丝不动，只移动白色光标。
+  if (rect.top >= pad && rect.bottom <= vh - pad) {
+    // 正在执行的旧动画如果会把当前已可见元素滚出视野，立即停掉稳住当前画面
+    if (pageVerticalAnim) {
+      window.cancelAnimationFrame(pageVerticalAnim.rafId);
+      pageVerticalAnim = null;
+    }
     return;
   }
 
-  // 其余下方板块（演员行 / 季分类 / 剧集排）统一按垂直居中目标平滑推镜，上下往返路径完全一致无回弹
-  const centeredTarget = absTop + rect.height / 2 - vh * 0.5;
-  animateVerticalScroll(null, centeredTarget, duration);
+  // 目标位于首屏范围内（返回/重新扫描/继续播放）：一次性平滑推镜回到 y=0
+  if (absBottom <= vh - 8) {
+    animateVerticalScroll(null, 0, duration);
+    return;
+  }
+
+  // 向下移到首屏外的板块（如从继续播放下移到演员行）：一次平滑滚到把该行置于屏幕上方留白处，
+  // 让下方的演员行 + 季分类 + 剧集整块完整呈现，后续在三行间上下切换 0 滚动不晃动！
+  if (rect.bottom > vh - pad) {
+    const targetY = Math.max(0, absTop - 44);
+    animateVerticalScroll(null, targetY, duration);
+    return;
+  }
+
+  // 向上移到当前视口上方的元素
+  if (rect.top < pad) {
+    const targetY = absTop < vh * 0.75 ? 0 : Math.max(0, absTop - 44);
+    animateVerticalScroll(null, targetY, duration);
+  }
 }
 
 function focusElement(
@@ -263,8 +292,8 @@ function focusElement(
   insideRow?: HTMLElement | null,
   skipVerticalScroll = false
 ): void {
-  // 关键保护：老旧安卓 WebView 可能忽略 focus({ preventScroll: true }) 导致聚焦瞬间强行硬跳，
-  // 先记录当前滚动位，focus 后同帧立刻锁回原位，再交给 rAF 平滑推镜，彻底杜绝「先瞬跳再拉回」的来回跳动！
+  // 关键保护：老旧安卓 WebView 可能在 focus() 同帧或下一微任务强行硬跳，
+  // 先记录滚动位，focus 后同帧立刻锁回原位，再交给 rAF 平滑推镜。
   const prevPageY = getPageScrollTop();
   const prevRowX = insideRow ? insideRow.scrollLeft : 0;
 
@@ -283,6 +312,8 @@ function focusElement(
   }
   if (!skipVerticalScroll) {
     scrollVerticallyIntoView(el, isRepeat);
+  } else if (getPageScrollTop() !== prevPageY) {
+    setPageScrollTop(prevPageY);
   }
 }
 

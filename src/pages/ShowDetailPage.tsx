@@ -262,8 +262,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         />
       </div>
 
-      {/* 顶部高清海报 / 剧照头图（底部无硬边渐隐融入下方氛围背景） */}
-      <div className="relative z-10 h-60 sm:h-72 md:h-80 w-full overflow-hidden">
+      {/* 顶部高清海报 / 剧照头图（投影仪版适度紧凑 h-64，确保首屏稳稳容纳返回+大正方形封面+继续播放+简介） */}
+      <div className={`relative z-10 w-full overflow-hidden ${isTv ? 'h-64' : 'h-60 sm:h-72 md:h-80'}`}>
         <CloudImage
           fileId={heroFileId}
           directUrl={show?.fallbackImage}
@@ -318,7 +318,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             {show?.posterFileId && (
               <div
                 className={`shrink-0 overflow-hidden rounded-2xl border border-white/30 shadow-xl bg-[#162230] ${
-                  isTv ? 'block h-48 w-48' : 'hidden sm:block h-36 w-24'
+                  isTv ? 'block h-44 w-44' : 'hidden sm:block h-36 w-24'
                 }`}
               >
                 <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover object-center" />

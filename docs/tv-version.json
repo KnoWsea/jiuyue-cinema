@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.5",
-  "versionCode": 135,
+  "appVersion": "1.3.6",
+  "versionCode": 136,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.5",
-  "bundleUrl": "ota/bundle-tv-v1.3.5.zip",
+  "bundleVersion": "1.3.6",
+  "bundleUrl": "ota/bundle-tv-v1.3.6.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.5.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.5.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.5.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.5.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.5.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.5.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.6.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "投影仪详情页退出也先回顶部 + 60fps 丝滑回顶",
+  "releaseTitle": "彻底消除上下晃动：可视区内 0 滚动 + 上下屏单次平滑切换",
   "releaseNotes": [
-    "投影仪进入影片详情页后，无论光标停在演员、季分类还是选集，按返回先柔和推镜回到最顶部返回按钮，再按一次才退出到主页",
-    "主页与详情页统一采用同帧防抢滚 60fps 平滑回顶动效，彻底杜绝瞬跳"
+    "重构垂直滚动策略：光标在「返回↔继续播放」或「演员↔季分类↔剧集」同屏切换时页面完全静止不晃动",
+    "微调首屏高度使上下屏各自稳态成帧，仅跨屏时柔和推镜滑动一次，彻底告别来回上下跳动"
   ],
-  "updatedAt": "2026-12-13T21:19:09+08:00"
+  "updatedAt": "2026-12-13T21:31:45+08:00"
 }
