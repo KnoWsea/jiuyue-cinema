@@ -119,11 +119,11 @@ body,
   position: relative;
 }
 
-/* 输入框获得焦点时保持浅红高对比底色 + 醒目红框，方便看清输入内容 */
-.tv-mode input:focus,
-.tv-nav-active input:focus,
-.tv-mode input.tv-focused,
-.tv-nav-active input.tv-focused {
+/* 输入框获得焦点时保持浅红高对比底色 + 醒目红框，方便看清输入内容（排除视频进度条） */
+.tv-mode input:not([type="range"]):focus,
+.tv-nav-active input:not([type="range"]):focus,
+.tv-mode input:not([type="range"]).tv-focused,
+.tv-nav-active input:not([type="range"]).tv-focused {
   background: #FFF0ED !important;
   background-color: #FFF0ED !important;
   color: #3D261C !important;
@@ -131,6 +131,49 @@ body,
   outline: none !important;
   box-shadow: 0 0 0 4px #D9534F !important;
   transform: none !important;
+}
+
+/* 视频播放器进度条：已播白灰色、进度点后透明白、白灰圆点 */
+.cinema-seek-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.cinema-seek-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+.cinema-seek-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ECEFF3;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  margin-top: -4px;
+  cursor: pointer;
+}
+.cinema-seek-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+.cinema-seek-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ECEFF3;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
 }
 
 .tv-mode [data-tv-focusable="true"]:focus *,

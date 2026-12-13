@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放选集 80% 透明背景 + 点外部关闭"
+        title = "播放进度条改为白灰色 + 透明白轨道"
         notes = [
-            "播放页右侧选集抽屉背景改为 80% 透明（清晰透出播放画面），同时优化文字阴影保证明亮画面下清晰可读",
-            "点击选集抽屉以外的任意区域即可直接关闭选集，且不会误触暂停或控制条",
+            "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
+            "包含选集 80% 透明背景与点击非选集区域关闭功能，支持免重装热更新",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "播放选集 80% 透明背景 + 点外部关闭"
+        title = "播放进度条改为白灰色 + 透明白轨道"
         notes = [
-            "播放页右侧选集抽屉背景改为 80% 透明（不遮挡视频画面），点非选集区域或按返回键即关闭",
-            "支持免重装热更新秒更，已包含纯红满底色焦点光标与 30 天天翼登录持久化",
+            "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
+            "包含选集 80% 透明背景、点击非选集区域关闭及纯红满底色焦点光标，支持免重装热更新",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

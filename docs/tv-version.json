@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.3",
-  "versionCode": 123,
+  "appVersion": "1.2.4",
+  "versionCode": 124,
   "apkVersionCode": 122,
-  "bundleVersion": "1.2.3",
-  "bundleUrl": "ota/bundle-tv-v1.2.3.zip",
+  "bundleVersion": "1.2.4",
+  "bundleUrl": "ota/bundle-tv-v1.2.4.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.3.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.3.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.3.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.3.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.3.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.3.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.4.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.4.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.4.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.4.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.4.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.4.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.2/jiuyue-cinema-tv-v1.2.2.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "播放选集 80% 透明背景 + 点外部关闭",
+  "releaseTitle": "播放进度条改为白灰色 + 透明白轨道",
   "releaseNotes": [
-    "播放页右侧选集抽屉背景改为 80% 透明（不遮挡视频画面），点非选集区域或按返回键即关闭",
-    "支持免重装热更新秒更，已包含纯红满底色焦点光标与 30 天天翼登录持久化"
+    "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
+    "包含选集 80% 透明背景、点击非选集区域关闭及纯红满底色焦点光标，支持免重装热更新"
   ],
-  "updatedAt": "2026-12-13T19:20:53+08:00"
+  "updatedAt": "2026-12-13T19:24:19+08:00"
 }
