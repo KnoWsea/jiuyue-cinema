@@ -57,7 +57,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     if (autoRefreshedRef.current === rootId) return;
     const missingMeta =
       !show.meta.plot ||
-      (show.meta.actors.length > 0 && show.meta.actors.every((a) => !a.bio));
+      (show.meta.actors.length > 0 &&
+        (show.meta.actors.every((a) => !a.bio) || show.meta.actors.some((a) => !a.thumbFileId && !a.thumb)));
     if (missingMeta) {
       autoRefreshedRef.current = rootId;
       void scanRoot(rootId, true);

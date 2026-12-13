@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.6",
-  "versionCode": 136,
+  "appVersion": "1.3.7",
+  "versionCode": 137,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.6",
-  "bundleUrl": "ota/bundle-tv-v1.3.6.zip",
+  "bundleVersion": "1.3.7",
+  "bundleUrl": "ota/bundle-tv-v1.3.7.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.6.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.6.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.7.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.7.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.7.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.7.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.7.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.7.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "彻底消除上下晃动：可视区内 0 滚动 + 上下屏单次平滑切换",
+  "releaseTitle": "修复近藤春菜等演员头像显示（支持 NFO 英文别名匹配）",
   "releaseNotes": [
-    "重构垂直滚动策略：光标在「返回↔继续播放」或「演员↔季分类↔剧集」同屏切换时页面完全静止不晃动",
-    "微调首屏高度使上下屏各自稳态成帧，仅跨屏时柔和推镜滑动一次，彻底告别来回上下跳动"
+    "支持通过 tvshow.nfo 中 <thumb> 匹配 .actors 内英文文件名，彻底绕开天翼云盘文件名敏感词误杀（近藤春菜官方高清头像已恢复）",
+    "详情页自动检测缺失成员头像并静默刷新缓存"
   ],
-  "updatedAt": "2026-12-13T21:31:45+08:00"
+  "updatedAt": "2026-12-13T22:48:24+08:00"
 }

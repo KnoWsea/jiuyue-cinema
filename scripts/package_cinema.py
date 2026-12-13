@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪上下屏稳态视口防抖（可视区内 0 滚动）"
+        title = "修复演员头像受网盘敏感词误杀 & 支持 NFO 指定头像文件名"
         notes = [
-            "目标已在当前视野内时绝不触发垂直滚动：在返回/继续播放之间，或在演员/季分类/剧集之间切换时页面纹丝不动",
-            "仅在跨越上半屏与下半屏时平滑推镜切换一次，彻底消除每按一下都上下微晃的跳动感",
+            "支持通过 tvshow.nfo 中 <thumb> 相对文件名匹配 .actors 目录头像，规避天翼云盘对部分中文演员名触发敏感词拦截的问题（已修复近藤春菜头像）",
+            "详情页自动检测缺失头像并静默补扫，无需手动操作",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "彻底消除上下晃动：可视区内 0 滚动 + 上下屏单次平滑切换"
+        title = "修复近藤春菜等演员头像显示（支持 NFO 英文别名匹配）"
         notes = [
-            "重构垂直滚动策略：光标在「返回↔继续播放」或「演员↔季分类↔剧集」同屏切换时页面完全静止不晃动",
-            "微调首屏高度使上下屏各自稳态成帧，仅跨屏时柔和推镜滑动一次，彻底告别来回上下跳动",
+            "支持通过 tvshow.nfo 中 <thumb> 匹配 .actors 内英文文件名，彻底绕开天翼云盘文件名敏感词误杀（近藤春菜官方高清头像已恢复）",
+            "详情页自动检测缺失成员头像并静默刷新缓存",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

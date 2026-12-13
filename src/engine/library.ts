@@ -302,10 +302,24 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
 
   const actorFiles = await actorFilesPromise;
   if (actorFiles.length) {
-    const byName = new Map(actorFiles.filter((f) => IMAGE_EXT.test(f.name)).map((f) => [baseName(f.name).replace(/_/g, ' '), f]));
+    const imgFiles = actorFiles.filter((f) => IMAGE_EXT.test(f.name));
+    const byName = new Map(imgFiles.map((f) => [baseName(f.name).replace(/_/g, ' '), f]));
+    const byFileNameLower = new Map(imgFiles.map((f) => [f.name.toLowerCase(), f]));
+    const byBaseLower = new Map(imgFiles.map((f) => [baseName(f.name).toLowerCase(), f]));
     meta.actors = meta.actors.map((a: Actor) => {
-      const f = byName.get(a.name) || byName.get(a.name.replace(/\s+/g, ' '));
-      return f ? { ...a, thumbFileId: f.id } : a;
+      let f = byName.get(a.name) || byName.get(a.name.replace(/\s+/g, ' '));
+      let thumb = a.thumb;
+      if (thumb && !/^https?:\/\//i.test(thumb)) {
+        // 支持 NFO <thumb> 填写 .actors 目录内的英文/别名文件名（规避网盘中文文件名误判敏感词）
+        if (!f) {
+          const leaf = thumb.replace(/\\/g, '/').split('/').pop()?.trim().toLowerCase() || '';
+          if (leaf) {
+            f = byFileNameLower.get(leaf) || byBaseLower.get(baseName(leaf));
+          }
+        }
+        thumb = undefined;
+      }
+      return f ? { ...a, thumb, thumbFileId: f.id } : { ...a, thumb };
     });
     // NFO 没写演员时，直接用 .actors 目录里的照片
     if (!meta.actors.length) {
