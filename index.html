@@ -23,6 +23,22 @@
     </div>
     <script>
       (function () {
+        // 检测老旧安卓投影仪 WebView（Chrome < 84）是否支持 Flexbox gap，不支持则自动启用降级间距样式
+        try {
+          var flex = document.createElement('div');
+          flex.style.display = 'flex';
+          flex.style.flexDirection = 'column';
+          flex.style.rowGap = '1px';
+          flex.appendChild(document.createElement('div'));
+          flex.appendChild(document.createElement('div'));
+          document.documentElement.appendChild(flex);
+          var hasFlexGap = flex.scrollHeight === 1;
+          flex.parentNode.removeChild(flex);
+          if (!hasFlexGap) {
+            document.documentElement.className += ' no-flex-gap';
+          }
+        } catch (e) {}
+
         var errs = [];
         function show(msg) {
           errs.push(msg);

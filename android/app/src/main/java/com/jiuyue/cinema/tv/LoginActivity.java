@@ -121,7 +121,7 @@ public class LoginActivity extends Activity {
         });
 
         TextView title = new TextView(this);
-        title.setText("登录天翼云盘 (v1.0.2)");
+        title.setText("登录天翼云盘 · 切出再切回不丢失");
         title.setTextColor(Color.parseColor("#3D261C"));
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -235,6 +235,19 @@ public class LoginActivity extends Activity {
             webView.goBack();
         } else {
             done(false);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            CookieManager.getInstance().flush();
+            String currentUrl = webView.getUrl();
+            if (currentUrl != null && currentUrl.startsWith("https://cloud.189.cn/web/main")) {
+                done(true);
+            }
         }
     }
 

@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期"
+        title = "修复切出登录页消失 + 投影仪老旧 WebView 排版全面兼容"
         notes = [
-            "新增账号登录/注册（与老丢丢背诵共用私有同步库，支持直接用背诵账号登录，每人观影进度独立保存）",
-            "新增天翼云盘 30 天登录有效期进度条与一键探活；播放器选集支持分季切换并默认定位当前集，底栏更矮更精简",
+            "修复手机端切去天翼云盘/短信再切回时登录页消失的问题（MainActivity 改为 singleTop 保留登录页任务栈）",
+            "包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期"
+        title = "免重装热更 · 彻底修复投影仪排版挤压与文字紧贴"
         notes = [
-            "支持账号登录/注册与老丢丢背诵同库互通，手机与投影仪按用户独立同步观影进度",
-            "新增天翼云盘 30 天登录有效期追踪；播放器支持按季分类选集并自动聚焦当前集，底部控制条更紧凑",
+            "全面降级 Tailwind v4 逻辑属性（padding-inline/block、:where、Flexbox gap 等）兼容 Chrome 69+ 老旧投影仪 WebView，彻底消除文字和按钮挤在一起的问题",
+            "同时包含账号同库进度同步、天翼云盘 30 天有效期、播放页分季选集与低矮底栏",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
@@ -117,17 +117,28 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
     print(f"[OK] ({variant}) OTA: {ota_path} ({ota_mb:.2f} MB)")
 
     apk_dst = os.path.join(DOCS_RELEASES_DIR, apk_name)
-    if apk_ver == version and os.path.isfile(apk_src):
+    if os.path.isfile(apk_src):
         shutil.copy2(apk_src, apk_dst)
         print(f"[OK] ({variant}) APK: {apk_dst} ({os.path.getsize(apk_dst)/1048576:.2f} MB)")
 
     _write_manifest(manifest_path, version, apk_ver, ota_name, apk_name, title, notes)
-    write_landing_page(version, apk_ver)
+    write_landing_page(version)
 
 
-def write_landing_page(version: str, apk_ver: str):
-    phone_apk = f"jiuyue-cinema-v{apk_ver}.apk"
-    tv_apk = f"jiuyue-cinema-tv-v{apk_ver}.apk"
+def write_landing_page(version: str):
+    phone_apk = f"jiuyue-cinema-v{version}.apk"
+    tv_apk = f"jiuyue-cinema-tv-v{version}.apk"
+    for mp, is_tv in ((os.path.join(DOCS_DIR, "version.json"), False), (os.path.join(DOCS_DIR, "tv-version.json"), True)):
+        if os.path.isfile(mp):
+            with open(mp, "r", encoding="utf-8") as f:
+                m = json.load(f)
+            u = m.get("androidDownloadUrl", "")
+            bn = u.rsplit("/", 1)[-1] if "/" in u else ""
+            if bn.endswith(".apk"):
+                if is_tv:
+                    tv_apk = bn
+                else:
+                    phone_apk = bn
     raw_phone = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{phone_apk}"
     raw_tv = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{tv_apk}"
 

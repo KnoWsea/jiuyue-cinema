@@ -22,7 +22,7 @@
             android:name=".MainActivity"
             android:label="${appName}"
             android:theme="@style/AppTheme.NoActionBarLaunch"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:exported="true">
 
             <intent-filter>
