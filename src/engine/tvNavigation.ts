@@ -259,7 +259,7 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
     }
   }
 
-  // 2. 通用二维空间导航（上下跨行或非横向行内）
+  // 2. 通用二维空间导航（上下跨行采用「最近行优先」算法，绝不跨过紧邻的季分类行直接跳去顶部重新扫描）
   const list = getAllFocusables();
   if (!list.length) return false;
 
@@ -274,8 +274,13 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
   const fy = from.top + from.height / 2;
   const inSidebar = Boolean(active.closest('[data-tv-sidebar="true"]'));
 
-  let best: HTMLElement | null = null;
-  let bestScore = Infinity;
+  interface Candidate {
+    el: HTMLElement;
+    primary: number;
+    secondary: number;
+    sameZone: boolean;
+  }
+  const candidates: Candidate[] = [];
 
   for (const el of list) {
     if (el === active) continue;
@@ -305,25 +310,51 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
       primary = -dx;
       secondary = Math.abs(dy);
     } else if (dir === 'down') {
-      if (dy <= 6) continue;
+      if (dy <= 10) continue;
       primary = dy;
       secondary = Math.abs(dx);
     } else {
-      if (dy >= -6) continue;
+      if (dy >= -10) continue;
       primary = -dy;
       secondary = Math.abs(dx);
     }
 
     const candInSidebar = Boolean(el.closest('[data-tv-sidebar="true"]'));
-    let penalty = 0;
-    if ((dir === 'up' || dir === 'down') && candInSidebar !== inSidebar) {
-      penalty = 600;
-    }
+    candidates.push({
+      el,
+      primary,
+      secondary,
+      sameZone: candInSidebar === inSidebar,
+    });
+  }
 
-    const score = primary + secondary * 2.4 + penalty;
-    if (score < bestScore) {
-      bestScore = score;
-      best = el;
+  if (!candidates.length) return false;
+
+  let best: HTMLElement | null = null;
+  if (dir === 'up' || dir === 'down') {
+    // 优先保持在同区域（主内容区 / 侧边栏），按垂直最近的一行（48px 容差内）挑选水平最靠近当前光标的一项
+    const sameZoneCands = candidates.filter((c) => c.sameZone);
+    const pool = sameZoneCands.length > 0 ? sameZoneCands : candidates;
+    let minPrimary = Infinity;
+    for (const c of pool) {
+      if (c.primary < minPrimary) minPrimary = c.primary;
+    }
+    const band = pool.filter((c) => c.primary <= minPrimary + 48);
+    let bestBand = band[0];
+    for (const c of band) {
+      if (c.secondary < bestBand.secondary - 2 || (Math.abs(c.secondary - bestBand.secondary) <= 2 && c.primary < bestBand.primary)) {
+        bestBand = c;
+      }
+    }
+    best = bestBand.el;
+  } else {
+    let bestScore = Infinity;
+    for (const c of candidates) {
+      const score = c.primary + c.secondary * 2.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = c.el;
+      }
     }
   }
 

@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "片库封面卡片隐藏云盘路径，界面更清爽"
+        title = "投影仪垂直移焦优化（最近行优先）"
         notes = [
-            "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示片名与简介副标题/年份",
-            "包含深色毛玻璃统一风格、四宝影院统一图标与纯白极简界面",
+            "优化投影仪版垂直方向键移焦逻辑：从靠右剧集按上键优先落到紧邻的分季分类最右侧标签，不再跳过分类误跳顶部重新扫描",
+            "已包含片库隐藏云盘路径与纯白极简毛玻璃界面",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "片库封面隐藏云盘路径，界面更清爽"
+        title = "修复选集末尾按上键误跳重新扫描（逐行就近落焦）"
         notes = [
-            "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示简洁片名与副标题/年份",
-            "包含投影仪无左侧栏全屏视野与 60fps 丝滑长按选集",
+            "升级垂直方向键为「最近行优先」算法：选中靠右剧集按上键时精准落到上方季分类最旁边那项，绝不跨行跳去顶部重新扫描",
+            "已包含片库隐藏云盘路径、无左侧栏全屏展示与 60fps 丝滑长按选集",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

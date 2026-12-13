@@ -388,7 +388,6 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     key={s.key}
                     type="button"
                     data-tv-focusable="true"
-                    data-tv-preferred={active ? 'true' : undefined}
                     onClick={() => setSelectedSeasonKey(s.key)}
                     className={`shrink-0 rounded-full px-4 py-2 text-sm font-extrabold transition-all cursor-pointer border ${
                       active
