@@ -1,13 +1,16 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const CINEMA_APP_VERSION = '1.0.0';
-export const CINEMA_VERSION_CODE = 100;
+export const CINEMA_APP_VERSION = '1.0.1';
+export const CINEMA_VERSION_CODE = 101;
 
 export interface CinemaVersionManifest {
   appVersion: string;
+  versionCode?: number;
+  apkVersionCode?: number;
   bundleVersion?: string;
   bundleUrl?: string;
   bundleUrls?: string[];
+  androidDownloadUrl?: string;
   androidDownloadUrls?: string[];
   releaseTitle?: string;
   releaseNotes?: string[];
@@ -22,6 +25,11 @@ export interface CinemaDownloadProgress {
 }
 
 interface ApkUpdaterPlugin {
+  downloadAndInstall(options: {
+    url?: string;
+    urls?: string[];
+    fileName?: string;
+  }): Promise<{ status: 'installing' | 'need_permission'; filePath?: string }>;
   downloadAndApplyWebBundle(options: {
     url?: string;
     urls?: string[];
@@ -194,6 +202,36 @@ export async function applyCinemaUpdate(
   onProgress?: (p: CinemaDownloadProgress) => void
 ): Promise<{ updated: boolean; message: string }> {
   const remoteVer = manifest.bundleVersion || manifest.appVersion;
+  const needApk =
+    typeof manifest.apkVersionCode === 'number' && manifest.apkVersionCode > CINEMA_VERSION_CODE;
+  const apkUrls = Array.isArray(manifest.androidDownloadUrls)
+    ? manifest.androidDownloadUrls
+    : manifest.androidDownloadUrl
+      ? [manifest.androidDownloadUrl]
+      : [];
+
+  if (needApk && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && apkUrls.length > 0) {
+    let listener: PluginListenerHandle | null = null;
+    try {
+      if (onProgress) {
+        listener = await ApkUpdater.addListener('downloadProgress', onProgress);
+      }
+      const res = await ApkUpdater.downloadAndInstall({
+        urls: apkUrls,
+        fileName: `jiuyue-cinema-v${manifest.appVersion}.apk`,
+      });
+      return {
+        updated: false,
+        message:
+          res.status === 'need_permission'
+            ? '请允许安装未知来源应用后，再次点击「秒更」完成安装'
+            : `已下载 v${manifest.appVersion} 安装包，正在拉起系统安装…`,
+      };
+    } finally {
+      if (listener) await listener.remove();
+    }
+  }
+
   const urls = buildFastBundleUrls(manifest);
 
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && urls.length > 0) {

@@ -197,9 +197,15 @@ def sync_docs(version: str = "1.0.0", apk_version: str | None = None, title: str
         ver_parts.append(0)
     ver_code = ver_parts[0] * 100 + ver_parts[1] * 10 + ver_parts[2]
 
+    apk_parts = [int(p) for p in re.findall(r"\d+", apk_ver)[:3]]
+    while len(apk_parts) < 3:
+        apk_parts.append(0)
+    apk_ver_code = apk_parts[0] * 100 + apk_parts[1] * 10 + apk_parts[2]
+
     manifest = {
         "appVersion": version,
         "versionCode": ver_code,
+        "apkVersionCode": apk_ver_code,
         "bundleVersion": version,
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
