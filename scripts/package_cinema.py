@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "演员资料弹窗 + 大号正方形封面 + 柔和垂直推镜滚动"
+        title = "投影仪上下切换防抖与焦点清晰度深度优化"
         notes = [
-            "相关成员/演员支持点击与遥控器选中，弹出精简毛玻璃资料卡展示角色、出生年份、简介与代表作（写入 tvshow.nfo 刮削规范）",
-            "优化详情页垂直滚动为 60fps 柔和推镜缓动，从继续播放切回顶部返回按钮不再瞬跳",
+            "修复老旧 WebView 聚焦瞬间自动抢滚导致的页面来回上下跳动，统一为防抢滚 + 垂直居中平滑推镜",
+            "投影仪未聚焦状态下的「继续播放」和当前季改为透亮白框毛玻璃，确保全屏任何时刻只有一个纯白实体焦点光标",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "演员可选中看简介 + 投影仪大号正方形封面 + 柔和推镜滚动"
+        title = "彻底修复上下切换来回跳动 + 唯一纯白焦点光标"
         notes = [
-            "相关成员/演员支持遥控器选中并弹出精简资料卡（角色/生日/简介/代表作）；投影仪详情页海报升级为 1:1 大号正方形封面",
-            "重构垂直方向键为 60fps 柔和推镜缓动滚动，从继续播放上移到返回按钮丝滑平滑过渡不再突兀瞬切",
+            "同帧锁死 WebView 聚焦自带抢滚 + 垂直居中平滑推镜滚动，上下切换返回/继续播放/演员/季分类/剧集丝滑流畅不来回跳",
+            "未聚焦的「继续播放」与当前季改为半透明亮框，全屏严格只高亮唯一纯白焦点光标，去掉简介冗余焦点停顿",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

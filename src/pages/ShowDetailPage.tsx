@@ -353,7 +353,12 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   fileId: resumeTarget.episode.fileId,
                 })
               }
-              className="w-full md:w-auto md:min-w-[320px] rounded-full bg-white text-[#18222F] hover:bg-white/92 active:scale-[0.99] px-6 py-3 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer tabular-nums"
+              className={`w-full md:w-auto md:min-w-[320px] rounded-full px-6 py-3 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer tabular-nums ${
+                isTv
+                  ? 'border border-white/45 text-white'
+                  : 'bg-white text-[#18222F] hover:bg-white/92 active:scale-[0.99]'
+              }`}
+              style={isTv ? { backgroundColor: 'rgba(255, 255, 255, 0.22)' } : undefined}
             >
               <Play className="h-4 w-4 fill-current shrink-0" />
               <span className="truncate">
@@ -364,17 +369,24 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             </button>
           )}
 
-          {meta?.plot && (
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => setExpandPlot((v) => !v)}
-              className="w-full text-left rounded-2xl border border-white/15 px-4 py-3 text-xs font-medium text-white/90 leading-relaxed cursor-pointer"
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
-            >
-              <p className={expandPlot ? '' : 'line-clamp-2'}>{meta.plot}</p>
-            </button>
-          )}
+          {meta?.plot &&
+            (isTv ? (
+              <div
+                className="w-full text-left rounded-2xl border border-white/15 px-4 py-2.5 text-xs font-medium text-white/85 leading-relaxed"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
+              >
+                <p className="line-clamp-2">{meta.plot}</p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setExpandPlot((v) => !v)}
+                className="w-full text-left rounded-2xl border border-white/15 px-4 py-3 text-xs font-medium text-white/90 leading-relaxed cursor-pointer"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
+              >
+                <p className={expandPlot ? '' : 'line-clamp-2'}>{meta.plot}</p>
+              </button>
+            ))}
         </section>
 
         {/* 相关成员 / 演员（置于分季与剧集上方；支持选中查看精简资料卡） */}
@@ -446,13 +458,25 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     onClick={() => setSelectedSeasonKey(s.key)}
                     className={`shrink-0 rounded-full px-4 py-2 text-sm font-extrabold transition-all cursor-pointer border ${
                       active
-                        ? 'bg-white text-[#18222F] border-white shadow-md'
-                        : 'border-white/25 text-white/90 hover:bg-white/15'
+                        ? isTv
+                          ? 'border-white text-white shadow-md'
+                          : 'bg-white text-[#18222F] border-white shadow-md'
+                        : 'border-white/25 text-white/85 hover:bg-white/15'
                     }`}
-                    style={!active ? { backgroundColor: 'rgba(255, 255, 255, 0.12)' } : undefined}
+                    style={
+                      isTv
+                        ? { backgroundColor: active ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.10)' }
+                        : !active
+                          ? { backgroundColor: 'rgba(255, 255, 255, 0.12)' }
+                          : undefined
+                    }
                   >
                     {s.label}
-                    <span className={`ml-1.5 text-[11px] tabular-nums ${active ? 'text-[#526072]' : 'text-white/70'}`}>
+                    <span
+                      className={`ml-1.5 text-[11px] tabular-nums ${
+                        active && !isTv ? 'text-[#526072]' : 'text-white/75'
+                      }`}
+                    >
                       {s.episodes.length}
                     </span>
                   </button>

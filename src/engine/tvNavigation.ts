@@ -58,8 +58,9 @@ function getRowFocusables(row: HTMLElement): HTMLElement[] {
 }
 
 function syncFocusedClass(target: HTMLElement | null): void {
-  if (lastFocusedEl && lastFocusedEl !== target) {
-    lastFocusedEl.classList.remove('tv-focused');
+  const prevs = document.getElementsByClassName('tv-focused');
+  for (let i = prevs.length - 1; i >= 0; i--) {
+    if (prevs[i] !== target) prevs[i].classList.remove('tv-focused');
   }
   if (target) {
     target.classList.add('tv-focused');
@@ -135,17 +136,23 @@ function setPageScrollTop(y: number): void {
   window.scrollTo(0, y);
 }
 
+function getPageMaxScrollTop(): number {
+  const docH = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+  const vh = window.innerHeight || 720;
+  return Math.max(0, docH - vh);
+}
+
 /**
  * 60fps ease-out cubic 垂直推镜缓动滚动（全版本安卓投影仪 WebView 通用，彻底告别瞬跳硬切）
  */
 function animateVerticalScroll(container: HTMLElement | null, targetY: number, durationMs: number): void {
-  const clampedTarget = Math.max(0, targetY);
-
   if (container) {
+    const maxY = Math.max(0, container.scrollHeight - container.clientHeight);
+    const clampedTarget = Math.max(0, Math.min(maxY, targetY));
     const prev = containerVerticalAnims.get(container);
     if (prev) window.cancelAnimationFrame(prev.rafId);
     const startY = container.scrollTop;
-    if (Math.abs(clampedTarget - startY) < 1) {
+    if (Math.abs(clampedTarget - startY) < 2) {
       container.scrollTop = clampedTarget;
       containerVerticalAnims.delete(container);
       return;
@@ -155,7 +162,7 @@ function animateVerticalScroll(container: HTMLElement | null, targetY: number, d
       startY,
       targetY: clampedTarget,
       startTime: performance.now(),
-      duration: Math.max(120, durationMs),
+      duration: Math.max(140, durationMs),
     };
     const tick = (now: number) => {
       const t = Math.min(1, (now - anim.startTime) / anim.duration);
@@ -173,12 +180,16 @@ function animateVerticalScroll(container: HTMLElement | null, targetY: number, d
     return;
   }
 
+  const maxY = getPageMaxScrollTop();
+  const clampedTarget = Math.max(0, Math.min(maxY, targetY));
   if (pageVerticalAnim) {
+    // 若已在滑向几乎相同目标，不打断重置，避免抖动
+    if (Math.abs(pageVerticalAnim.targetY - clampedTarget) < 6) return;
     window.cancelAnimationFrame(pageVerticalAnim.rafId);
     pageVerticalAnim = null;
   }
   const startY = getPageScrollTop();
-  if (Math.abs(clampedTarget - startY) < 1) {
+  if (Math.abs(clampedTarget - startY) < 2) {
     setPageScrollTop(clampedTarget);
     return;
   }
@@ -187,7 +198,7 @@ function animateVerticalScroll(container: HTMLElement | null, targetY: number, d
     startY,
     targetY: clampedTarget,
     startTime: performance.now(),
-    duration: Math.max(140, durationMs),
+    duration: Math.max(160, durationMs),
   };
   const tick = (now: number) => {
     const t = Math.min(1, (now - anim.startTime) / anim.duration);
@@ -221,35 +232,29 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 720;
   const container = findVerticalScrollContainer(el);
-  const duration = isRepeat ? 160 : 300;
+  const duration = isRepeat ? 170 : 340;
 
   if (container) {
     const cr = container.getBoundingClientRect();
-    const margin = 48;
-    if (rect.top < cr.top + margin) {
-      const target = Math.max(0, container.scrollTop + (rect.top - cr.top) - margin);
-      animateVerticalScroll(container, target, duration);
-    } else if (rect.bottom > cr.bottom - margin) {
-      const target = Math.max(0, container.scrollTop + (rect.bottom - cr.bottom) + margin);
-      animateVerticalScroll(container, target, duration);
-    }
+    const absTopInContainer = container.scrollTop + (rect.top - cr.top);
+    const target = absTopInContainer + rect.height / 2 - container.clientHeight / 2;
+    animateVerticalScroll(container, target, duration);
     return;
   }
 
   const pageTop = getPageScrollTop();
-  // 如果焦点回到了页面最顶部区域（例如返回按钮/重新扫描），用柔和 320ms 推镜滑回顶部，不再硬切瞬跳
-  if (pageTop > 0 && rect.top + pageTop < 260) {
-    animateVerticalScroll(null, 0, isRepeat ? 180 : 320);
+  const absTop = rect.top + pageTop;
+  const absBottom = rect.bottom + pageTop;
+
+  // 若目标本身完全落在首屏内（顶部返回/重新扫描/封面区/继续播放按钮），统一柔和滑回 y=0，避免在顶部附近反复微跳
+  if (absBottom <= vh - 16) {
+    animateVerticalScroll(null, 0, isRepeat ? 180 : 340);
     return;
   }
-  const margin = 96;
-  if (rect.top < margin) {
-    const targetY = Math.max(0, pageTop + rect.top - margin);
-    animateVerticalScroll(null, targetY, duration);
-  } else if (rect.bottom > vh - margin) {
-    const targetY = Math.max(0, pageTop + rect.bottom - (vh - margin));
-    animateVerticalScroll(null, targetY, duration);
-  }
+
+  // 其余下方板块（演员行 / 季分类 / 剧集排）统一按垂直居中目标平滑推镜，上下往返路径完全一致无回弹
+  const centeredTarget = absTop + rect.height / 2 - vh * 0.5;
+  animateVerticalScroll(null, centeredTarget, duration);
 }
 
 function focusElement(
@@ -258,7 +263,20 @@ function focusElement(
   insideRow?: HTMLElement | null,
   skipVerticalScroll = false
 ): void {
+  // 关键保护：老旧安卓 WebView 可能忽略 focus({ preventScroll: true }) 导致聚焦瞬间强行硬跳，
+  // 先记录当前滚动位，focus 后同帧立刻锁回原位，再交给 rAF 平滑推镜，彻底杜绝「先瞬跳再拉回」的来回跳动！
+  const prevPageY = getPageScrollTop();
+  const prevRowX = insideRow ? insideRow.scrollLeft : 0;
+
   el.focus({ preventScroll: true });
+
+  if (getPageScrollTop() !== prevPageY) {
+    setPageScrollTop(prevPageY);
+  }
+  if (insideRow && insideRow.scrollLeft !== prevRowX) {
+    insideRow.scrollLeft = prevRowX;
+  }
+
   syncFocusedClass(el);
   if (insideRow) {
     animateRowScrollToCenter(insideRow, el);

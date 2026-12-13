@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.2",
-  "versionCode": 132,
+  "appVersion": "1.3.3",
+  "versionCode": 133,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.2",
-  "bundleUrl": "ota/bundle-v1.3.2.zip",
+  "bundleVersion": "1.3.3",
+  "bundleUrl": "ota/bundle-v1.3.3.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.2.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.2.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.2.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.2.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.2.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.2.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.3.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "演员资料弹窗 + 大号正方形封面 + 柔和垂直推镜滚动",
+  "releaseTitle": "投影仪上下切换防抖与焦点清晰度深度优化",
   "releaseNotes": [
-    "相关成员/演员支持点击与遥控器选中，弹出精简毛玻璃资料卡展示角色、出生年份、简介与代表作（写入 tvshow.nfo 刮削规范）",
-    "优化详情页垂直滚动为 60fps 柔和推镜缓动，从继续播放切回顶部返回按钮不再瞬跳"
+    "修复老旧 WebView 聚焦瞬间自动抢滚导致的页面来回上下跳动，统一为防抢滚 + 垂直居中平滑推镜",
+    "投影仪未聚焦状态下的「继续播放」和当前季改为透亮白框毛玻璃，确保全屏任何时刻只有一个纯白实体焦点光标"
   ],
-  "updatedAt": "2026-12-13T20:27:56+08:00"
+  "updatedAt": "2026-12-13T20:39:54+08:00"
 }
