@@ -1,6 +1,6 @@
 {
-  "name": "九月影院",
-  "short_name": "九月影院",
+  "name": "四宝影院",
+  "short_name": "四宝影院",
   "description": "天翼云盘直连家庭影院，支持安卓手机与安卓投影仪 TV 遥控器操作",
   "start_url": "./",
   "display": "standalone",

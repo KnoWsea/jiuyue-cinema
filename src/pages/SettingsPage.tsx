@@ -137,7 +137,7 @@ export const SettingsPage: React.FC = () => {
           <div className="min-w-0">
             <h1 className="text-base font-extrabold text-[#3D261C]">设置</h1>
             <div className="text-[11px] font-bold text-[#8C705F] tabular-nums truncate">
-              九月影院 v{CINEMA_APP_VERSION}
+              四宝影院 v{CINEMA_APP_VERSION}
               {deviceModel ? ` · ${deviceModel}` : ''}
             </div>
           </div>
@@ -389,7 +389,7 @@ export const SettingsPage: React.FC = () => {
               type="text"
               value={invitePaste}
               onChange={(e) => setInvitePaste(e.target.value)}
-              placeholder="粘贴九月影院 JYC1:... 或老丢丢背诵 LDD1:... 链接"
+              placeholder="粘贴四宝影院 JYC1:... 或老丢丢背诵 LDD1:... 链接"
               className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
             />
             <button

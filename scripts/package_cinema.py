@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "免重装热更 · 切季居中定位 / 手机全宽片库 / 封面进度条"
+        title = "全新更名「四宝影院」+ 全新同款团子影院图标"
         notes = [
-            "切换分类自动将上次观看的那集定位到中间；继续观看每片只保留最新一条；未登录天翼云盘不展示片库与记录",
-            "手机版片库单列满宽更大气；所有看过或看了一半的视频封面下方均展示清晰进度条",
+            "正式更名为「四宝影院」，换上与老丢丢背诵同款风格的全新可爱团子影院图标",
+            "包含全部 v1.1.4 功能：自动扫描 /我的备份、默认登录页与背诵同库同步、手机全宽片库、单排选集与封面进度条",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪登录二维码居中完整展示 + 遥控鼠标支持左右滚屏"
+        title = "全新更名「四宝影院 TV」+ 满底色光标 + 片库等高对齐"
         notes = [
-            "修复投影仪登录页右侧二维码被截断的问题：官方扫码登录框完整居中放大展示，无需滚屏即可直接勾选「30天内自动登录」并扫码",
-            "同时支持遥控鼠标移动到左右边缘时自动横向滚动网页",
+            "正式更名为「四宝影院 TV」，换上与老丢丢背诵同款风格的全新影院图标",
+            "彻底修复投影仪满底色高亮光标（兼容 Chrome < 86）与「我的片库」高度过高问题，与「继续观看」严格等宽等高对齐",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
@@ -147,7 +147,7 @@ def write_landing_page(version: str):
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>九月影院 · 安卓手机 &amp; 投影仪 TV 下载页</title>
+  <title>四宝影院 · 安卓手机 &amp; 投影仪 TV 下载页</title>
   <link rel="icon" type="image/png" href="./app/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
   <style>
@@ -193,8 +193,8 @@ def write_landing_page(version: str):
 </head>
 <body>
   <div class="card">
-    <img class="logo" src="./app/icon-192.png" alt="九月影院" />
-    <h1>九月影院</h1>
+    <img class="logo" src="./app/icon-192.png" alt="四宝影院" />
+    <h1>四宝影院</h1>
     <div class="sub-title">天翼云盘直连原画 · 手机版 &amp; 投影仪 TV 专用版</div>
     <div id="ver" class="pill">v{version} · 支持免重装热更新</div>
 

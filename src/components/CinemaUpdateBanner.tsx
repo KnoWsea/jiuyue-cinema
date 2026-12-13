@@ -51,7 +51,7 @@ export const CinemaUpdateBanner: React.FC = () => {
                 {updateNeedsApk ? `安装包 v${ver}` : `热更新 v${ver}`}
               </span>
               <span className="text-xs font-extrabold text-[#3D261C] truncate">
-                {availableUpdate.releaseTitle || '发现九月影院更新'}
+                {availableUpdate.releaseTitle || '发现四宝影院更新'}
               </span>
             </div>
             <p className="mt-0.5 text-[11px] font-medium text-[#7D6354] truncate tabular-nums">

@@ -89,7 +89,7 @@ export const HomePage: React.FC = () => {
               <PetMascot variant="duo" className="h-8 w-12" />
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">九月影院</h1>
+              <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">四宝影院</h1>
               {isTv && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)] whitespace-nowrap">
                   <Tv className="h-3 w-3" />
@@ -223,7 +223,7 @@ export const HomePage: React.FC = () => {
                         isTv ? 'w-64' : 'w-60 sm:w-64'
                       }`}
                     >
-                      <div className="relative aspect-video w-full overflow-hidden bg-[#2A1C15]">
+                      <div className={`relative w-full overflow-hidden bg-[#2A1C15] ${isTv ? 'h-36' : 'aspect-video'}`}>
                         <CloudImage
                           fileId={episode.coverFileId}
                           directUrl={episode.thumbUrl}
@@ -315,7 +315,7 @@ export const HomePage: React.FC = () => {
                     >
                       <div
                         className={`relative w-full overflow-hidden bg-white ${
-                          isTv ? 'aspect-video' : 'h-48 sm:h-52'
+                          isTv ? 'h-36' : 'h-48 sm:h-52'
                         }`}
                       >
                         <CloudImage

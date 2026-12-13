@@ -103,7 +103,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
       }
     }
     if (needSyncInput && !syncInput.trim() && !syncConfig) {
-      setErrorMsg('首次登录请先粘贴「老丢丢背诵」或「九月影院」的邀请链接激活（仅需一次）');
+      setErrorMsg('首次登录请先粘贴「老丢丢背诵」或「四宝影院」的邀请链接激活（仅需一次）');
       return;
     }
 

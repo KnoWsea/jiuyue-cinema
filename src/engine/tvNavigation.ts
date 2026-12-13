@@ -90,7 +90,20 @@ function moveFocus(dir: Direction): boolean {
   return false;
 }
 
+function syncFocusedClass(target: HTMLElement | null): void {
+  const prevs = document.querySelectorAll('.tv-focused');
+  for (let i = 0; i < prevs.length; i++) {
+    if (prevs[i] !== target) prevs[i].classList.remove('tv-focused');
+  }
+  if (target) target.classList.add('tv-focused');
+}
+
 export function installTvKeyNavigator(onBack: () => boolean): () => void {
+  const onFocusIn = (e: FocusEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (el && el.nodeType === 1) syncFocusedClass(el);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     // 播放器界面自己接管方向键（快进/快退/音量/切集）
     if (document.body.dataset.playerActive === 'true') {
@@ -109,6 +122,7 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
     if (dir) {
       document.documentElement.classList.add('tv-nav-active');
       if (moveFocus(dir)) {
+        syncFocusedClass(document.activeElement as HTMLElement | null);
         e.preventDefault();
       }
       return;
@@ -121,6 +135,10 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
     }
   };
 
+  window.addEventListener('focusin', onFocusIn, true);
   window.addEventListener('keydown', onKeyDown);
-  return () => window.removeEventListener('keydown', onKeyDown);
+  return () => {
+    window.removeEventListener('focusin', onFocusIn, true);
+    window.removeEventListener('keydown', onKeyDown);
+  };
 }

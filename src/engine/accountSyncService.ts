@@ -522,7 +522,7 @@ export async function registerCinemaAccount(
   const encoded = encodeURIComponent(`${checked.usernameKey}.json`);
   const existingCinema = await fetchRepoJson<CloudCinemaUserFile>(config, `cinema/${encoded}`);
   if (existingCinema.exists) {
-    throw new Error('该用户名已在九月影院注册，请直接登录或换个用户名');
+    throw new Error('该用户名已在四宝影院注册，请直接登录或换个用户名');
   }
 
   // 检查是否已在老丢丢背诵注册过同名账号：密码一致则自动复用凭证，不一致则避免账号撞名

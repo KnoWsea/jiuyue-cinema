@@ -349,7 +349,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       isTv ? 'w-64' : 'w-52 sm:w-60 md:w-64'
                     }`}
                   >
-                    <div className="relative aspect-video w-full overflow-hidden bg-[#2A1C15]">
+                    <div className={`relative w-full overflow-hidden bg-[#2A1C15] ${isTv ? 'h-36' : 'aspect-video'}`}>
                       <CloudImage
                         fileId={ep.coverFileId}
                         directUrl={ep.thumbUrl}

@@ -105,7 +105,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
       }
     }
     if (needSyncInput && !syncInput.trim() && !syncConfig) {
-      setErrorMsg('首次使用请先粘贴家人发来的「老丢丢背诵」或「九月影院」邀请链接激活');
+      setErrorMsg('首次使用请先粘贴家人发来的「老丢丢背诵」或「四宝影院」邀请链接激活');
       return;
     }
 
@@ -132,7 +132,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
           <div className="mx-auto flex h-16 w-24 items-center justify-center rounded-3xl bg-[#FFF9F1] border border-[var(--border-soft)] shadow-xs">
             <PetMascot variant="duo" className="h-12 w-[72px]" />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#3D261C]">九月影院</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#3D261C]">四宝影院</h1>
           <p className="text-xs font-bold text-[#8C705F]">
             与「老丢丢背诵」账号互通 · 每人观影进度独立同步
           </p>
@@ -222,7 +222,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
                 type="text"
                 value={syncInput}
                 onChange={(e) => setSyncInput(e.target.value)}
-                placeholder="粘贴老丢丢背诵 LDD1:... 或九月影院 JYC1:... 链接"
+                placeholder="粘贴老丢丢背诵 LDD1:... 或四宝影院 JYC1:... 链接"
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full rounded-xl border border-[#C7DFFC] bg-white px-3 py-2 text-xs font-semibold text-[#3D261C] placeholder:text-[#B39E8C] outline-none focus:border-[#4F92F5]"
