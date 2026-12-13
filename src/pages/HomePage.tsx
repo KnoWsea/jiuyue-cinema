@@ -6,7 +6,6 @@ import {
   LogIn,
   Play,
   RefreshCw,
-  Tv,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -81,38 +80,32 @@ export const HomePage: React.FC = () => {
     <div
       className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-5`}
     >
-      {/* 舒展顶栏：标题独立不挤压 */}
+      {/* 舒展顶栏：第一行只放品牌与刷新，第二行放云盘状态与账号胶囊，彻底消除手机端挤压 */}
       <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-11 w-14 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
-              <PetMascot variant="duo" className="h-8 w-12" />
+            <div className="flex h-10 w-12 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+              <PetMascot variant="duo" className="h-7 w-10" />
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">四宝影院</h1>
-              {isTv && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)] whitespace-nowrap">
-                  <Tv className="h-3 w-3" />
-                  TV
-                </span>
-              )}
-            </div>
+            <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">四宝影院</h1>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={openAccountModal}
-              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
-                accountSession
-                  ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
-                  : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
-              }`}
-            >
-              {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-              <span className="max-w-[76px] truncate">{accountSession ? accountSession.username : '登录'}</span>
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isTv && (
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={openAccountModal}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                  accountSession
+                    ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
+                    : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
+                }`}
+              >
+                {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+                <span>{accountSession ? accountSession.username : '登录'}</span>
+              </button>
+            )}
 
             {cloudLoggedIn ? (
               <button
@@ -120,7 +113,7 @@ export const HomePage: React.FC = () => {
                 data-tv-focusable="true"
                 disabled={anyScanning}
                 onClick={() => void discoverAndScanBackupRoots(false)}
-                className="bistro-btn-soft inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+                className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
                 aria-label="刷新片库"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
@@ -131,7 +124,7 @@ export const HomePage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => void loginCloud()}
-                className="bistro-btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-extrabold whitespace-nowrap"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>登录云盘</span>
@@ -140,22 +133,39 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFF9F1] border border-[var(--border-soft)] px-3 py-1.5 text-[11px] font-bold text-[#7D6354] tabular-nums">
-          <span className="truncate">
-            {cloudLoggedIn
-              ? `天翼云盘：${user?.nickname || user?.loginName || '已连接'} · 自动扫描 /我的备份`
-              : authStatus === 'checking'
-                ? '正在检查天翼云盘登录状态…'
-                : '尚未登录天翼云盘，登录后自动展示片库与观看记录'}
-          </span>
-          {cloudLoggedIn && cloudDaysLeft !== null && (
-            <span
-              className={`shrink-0 whitespace-nowrap font-extrabold ${
-                cloudDaysLeft <= 5 ? 'text-[#D9534F]' : 'text-[#217D53]'
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFF9F1] border border-[var(--border-soft)] px-3 py-2 text-[11px] font-bold text-[#7D6354] tabular-nums">
+          <div className="min-w-0 flex-1 flex items-center gap-2 truncate">
+            <span className="truncate">
+              {cloudLoggedIn
+                ? `天翼云盘 · ${user?.nickname || user?.loginName || '已连'}`
+                : authStatus === 'checking'
+                  ? '正在检查天翼云盘…'
+                  : '未登录天翼云盘'}
+            </span>
+            {cloudLoggedIn && cloudDaysLeft !== null && (
+              <span
+                className={`shrink-0 whitespace-nowrap font-extrabold ${
+                  cloudDaysLeft <= 5 ? 'text-[#D9534F]' : 'text-[#217D53]'
+                }`}
+              >
+                剩约{cloudDaysLeft}天
+              </span>
+            )}
+          </div>
+
+          {!isTv && (
+            <button
+              type="button"
+              onClick={openAccountModal}
+              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold cursor-pointer whitespace-nowrap ${
+                accountSession
+                  ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
+                  : 'bg-white text-[#8C5B2D] border border-[#F1D5B1]'
               }`}
             >
-              剩余约 {cloudDaysLeft} 天
-            </span>
+              {accountSession ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
+              <span className="max-w-[96px] truncate">{accountSession ? accountSession.username : '登录账号'}</span>
+            </button>
           )}
         </div>
       </header>

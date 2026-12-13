@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, FolderHeart, Settings, Tv } from 'lucide-react';
+import { Film, FolderHeart, Settings } from 'lucide-react';
 import { PetMascot } from './PetMascot';
 
 export type CinemaTab = 'home' | 'library' | 'settings';
@@ -73,10 +73,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-base font-extrabold text-[#3D261C] truncate">四宝影院</div>
-              <div className="text-[11px] font-bold text-[#9A7F6E] flex items-center gap-1">
-                {isTv && <Tv className="h-3 w-3 text-[var(--primary)]" />}
-                <span>{isTv ? '投影仪 TV 模式' : '家庭放映室'}</span>
-              </div>
+              <div className="text-[11px] font-bold text-[#9A7F6E]">家庭放映室</div>
             </div>
           </div>
 

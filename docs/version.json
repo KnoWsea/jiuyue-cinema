@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.0",
-  "versionCode": 120,
+  "appVersion": "1.2.1",
+  "versionCode": 121,
   "apkVersionCode": 120,
-  "bundleVersion": "1.2.0",
-  "bundleUrl": "ota/bundle-v1.2.0.zip",
+  "bundleVersion": "1.2.1",
+  "bundleUrl": "ota/bundle-v1.2.1.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.0.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.0.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.0.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.0.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.0.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.0.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.1.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.1.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.1.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.1.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.1.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.1.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.0.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,9 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.0/jiuyue-cinema-v1.2.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "全新更名「四宝影院」+ 全新同款团子影院图标",
+  "releaseTitle": "免重装热更 · 手机顶栏舒展不挤压",
   "releaseNotes": [
-    "正式更名为「四宝影院」，换上与老丢丢背诵同款风格的全新可爱团子影院图标",
-    "包含全部 v1.1.4 功能：自动扫描 /我的备份、默认登录页与背诵同库同步、手机全宽片库、单排选集与封面进度条"
+    "优化手机端首页顶栏排版：将登录账号胶囊移至第二行状态条右侧，第一行仅保留「四宝影院」与「刷新」，彻底消除挤压"
   ],
-  "updatedAt": "2026-12-13T19:09:29+08:00"
+  "updatedAt": "2026-12-13T19:11:54+08:00"
 }

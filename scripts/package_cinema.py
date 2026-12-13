@@ -96,20 +96,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全新更名「四宝影院」+ 全新同款团子影院图标"
+        title = "免重装热更 · 手机顶栏舒展不挤压"
         notes = [
-            "正式更名为「四宝影院」，换上与老丢丢背诵同款风格的全新可爱团子影院图标",
-            "包含全部 v1.1.4 功能：自动扫描 /我的备份、默认登录页与背诵同库同步、手机全宽片库、单排选集与封面进度条",
+            "优化手机端首页顶栏排版：将登录账号胶囊移至第二行状态条右侧，第一行仅保留「四宝影院」与「刷新」，彻底消除挤压",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全新更名「四宝影院 TV」+ 满底色光标 + 片库等高对齐"
+        title = "免重装热更 · 移除冗余投影仪TV模式标识"
         notes = [
-            "正式更名为「四宝影院 TV」，换上与老丢丢背诵同款风格的全新影院图标",
-            "彻底修复投影仪满底色高亮光标（兼容 Chrome < 86）与「我的片库」高度过高问题，与「继续观看」严格等宽等高对齐",
+            "移除侧边栏「投影仪 TV 模式」与顶栏「TV」标识，界面更简洁清爽",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
