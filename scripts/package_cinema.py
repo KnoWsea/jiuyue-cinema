@@ -25,7 +25,7 @@ GH_REPO = "KnoWsea/jiuyue-cinema"
 PAGES_BASE = "https://knowsea.github.io/jiuyue-cinema"
 
 
-def sync_docs(version: str = "1.0.0", apk_version: str | None = None, title: str = "九月影院首发版", notes: list[str] | None = None):
+def sync_docs(version: str = "1.0.2", apk_version: str | None = None, title: str = "修复手机登录页排版与状态栏遮挡", notes: list[str] | None = None):
     if not os.path.isdir(DIST_DIR):
         raise SystemExit("dist/ 不存在，请先运行 npm run build")
 

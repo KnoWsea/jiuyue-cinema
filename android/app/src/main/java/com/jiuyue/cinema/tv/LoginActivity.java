@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
@@ -26,13 +27,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 /**
- * 内嵌天翼云盘官方登录页：用户本人扫码 / 短信 / 密码登录（验证码、设备锁均由用户处理），
- * 登录成功跳转到 /web/main 后自动返回 App。登录 cookie 留在进程共享的 CookieManager 中，
- * 供 Cloud189Plugin 的原生请求复用；App 不接触、不保存任何账号密码。
- *
- * v1.0.1 修复：
- * 1. 适配 Android 15 边到边状态栏避让，顶栏不再与系统时间/电量重叠；
- * 2. 竖屏手机自动注入响应式布局样式，隐藏左侧桌面大插画并居中登录卡片，消除右侧白条与二维码截断。
+ * 内嵌天翼云盘官方登录页（v1.0.2）：
+ * - 用户本人扫码 / 短信 / 密码登录，登录成功跳转到 /web/main 后自动返回 App；
+ * - 显式处理 ColorOS / Android 15 顶部状态栏避让（WindowInsets + status_bar_height 双保险）；
+ * - 竖屏手机关闭 wideViewPort（使用真实屏宽），并定位官方登录框 #udb_login / .login-pannel 居中按屏宽缩放，
+ *   彻底消除桌面 1280px 布局导致的右侧白条与二维码截断。
  */
 public class LoginActivity extends Activity {
 
@@ -41,39 +40,59 @@ public class LoginActivity extends Activity {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private static final String LOGIN_URL = "https://cloud.189.cn/web/login.html";
 
-    // 仅调整登录页容器排版（隐藏左侧大插画、解除 overflow:hidden、居中并按屏宽自适应缩放登录卡片），不触碰任何表单/验证逻辑
-    private static final String RESPONSIVE_FIX_JS =
+    // 竖屏手机专用：把官方登录卡片 #udb_login / .login-pannel 居中并按真实屏宽缩放，不触碰表单或验证逻辑
+    private static final String PORTRAIT_CENTER_JS =
         "(function(){"
-            + "var vp=document.querySelector('meta[name=\"viewport\"]');"
-            + "if(!vp){vp=document.createElement('meta');vp.name='viewport';document.head.appendChild(vp);}"
-            + "vp.content='width=device-width,initial-scale=1.0,maximum-scale=2.0,user-scalable=yes';"
-            + "var css="
-            + "'html,body{width:100%!important;min-width:0!important;max-width:100vw!important;overflow-x:auto!important;background:#FFF9F1!important;}'"
-            + "+'@media (max-width:900px){'"
-            + "+'.index-header,.robot-bg,.behind-content,.footer,.announcement-container,.ad-box,.swiper-slide1-ad,.swiper-pagination,.follow-official-account{display:none!important;}'"
-            + "+'#micro,.p-main,.ad-container,.lg-bg,.cloud-default-bg,.login-container,.main-contain{width:100%!important;min-width:0!important;max-width:100vw!important;height:auto!important;min-height:100vh!important;position:relative!important;overflow:visible!important;background:#FFF9F1!important;padding:0!important;margin:0!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;}'"
-            + "+'.login-pannel{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;float:none!important;margin:16px auto!important;width:400px!important;height:auto!important;box-sizing:border-box!important;border-radius:18px!important;box-shadow:0 8px 24px rgba(61,38,28,0.10)!important;background:#fff!important;overflow:visible!important;transform-origin:top center!important;}'"
-            + "+'.login-pannel .login-form,.login-form{width:400px!important;min-height:440px!important;height:auto!important;margin:0 auto!important;background:#fff!important;border:none!important;overflow:visible!important;}'"
-            + "+'.login-pannel iframe,.login-form iframe,iframe{width:400px!important;min-height:440px!important;border:0!important;display:block!important;margin:0 auto!important;}'"
-            + "+'}';"
-            + "var st=document.getElementById('jyc-login-fix');"
-            + "if(!st){st=document.createElement('style');st.id='jyc-login-fix';document.head.appendChild(st);}"
-            + "st.textContent=css;"
-            + "var p=document.querySelector('.login-pannel');"
-            + "if(p&&window.innerWidth<=900){var sc=Math.min(1,(window.innerWidth-16)/400);p.style.transform='scale('+sc.toFixed(3)+')';}"
-            + "window.scrollTo(0,0);"
+            + "if(window.__jycFixTimer)return;"
+            + "function apply(){"
+            + "  var vp=document.querySelector('meta[name=\"viewport\"]');"
+            + "  if(!vp){vp=document.createElement('meta');vp.name='viewport';document.head.appendChild(vp);}"
+            + "  vp.content='width=device-width,initial-scale=1.0,maximum-scale=2.0,user-scalable=yes';"
+            + "  var iframe=document.getElementById('udb_login')||document.querySelector('.login-pannel iframe')||document.querySelector('iframe[src*=\"e.189.cn\"],iframe[src*=\"login\"]');"
+            + "  var panel=document.querySelector('.login-pannel')||(iframe?iframe.parentElement:null);"
+            + "  if(!panel)return false;"
+            + "  var bg=document.getElementById('jyc-backdrop');"
+            + "  if(!bg){bg=document.createElement('div');bg.id='jyc-backdrop';bg.style.cssText='position:fixed;inset:0;background:#FFF9F1;z-index:999990;pointer-events:none;';document.body.appendChild(bg);}"
+            + "  var cur=panel.parentElement;"
+            + "  while(cur&&cur!==document.documentElement){"
+            + "    cur.style.setProperty('transform','none','important');"
+            + "    cur.style.setProperty('filter','none','important');"
+            + "    cur.style.setProperty('overflow','visible','important');"
+            + "    cur.style.setProperty('z-index','auto','important');"
+            + "    cur=cur.parentElement;"
+            + "  }"
+            + "  var vw=Math.min(window.innerWidth||360,document.documentElement.clientWidth||360);"
+            + "  var cardW=400;"
+            + "  var sc=Math.min(1,Math.max(0.72,(vw-16)/cardW));"
+            + "  panel.style.cssText='position:fixed!important;top:24px!important;left:50%!important;right:auto!important;bottom:auto!important;width:400px!important;min-height:440px!important;height:auto!important;margin:0!important;padding:0!important;background:#ffffff!important;border-radius:20px!important;box-shadow:0 10px 28px rgba(61,38,28,0.14)!important;z-index:999999!important;overflow:hidden!important;transform-origin:top center!important;transform:translateX(-50%) scale('+sc.toFixed(3)+')!important;';"
+            + "  var form=panel.querySelector('.login-form');"
+            + "  if(form){form.style.cssText='width:400px!important;min-height:440px!important;height:auto!important;margin:0!important;background:#fff!important;border:0!important;overflow:visible!important;';}"
+            + "  if(iframe){iframe.style.cssText='width:400px!important;height:440px!important;border:0!important;display:block!important;';}"
+            + "  document.documentElement.style.setProperty('background','#FFF9F1','important');"
+            + "  document.body.style.setProperty('background','#FFF9F1','important');"
+            + "  document.body.style.setProperty('overflow','hidden','important');"
+            + "  window.scrollTo(0,0);"
+            + "  return true;"
+            + "}"
+            + "apply();"
+            + "var n=0;"
+            + "window.__jycFixTimer=setInterval(function(){n++;apply();if(n>30){clearInterval(window.__jycFixTimer);window.__jycFixTimer=0;}},350);"
             + "})();";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;
     private boolean finished = false;
+    private boolean isPortrait = true;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        isPortrait = dm.widthPixels < dm.heightPixels;
+
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.parseColor("#FFF3E4"));
         WindowInsetsControllerCompat insetsCtrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (insetsCtrl != null) {
@@ -87,26 +106,36 @@ public class LoginActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        final int padH = dp(14);
+        final int padH = dp(12);
         final int padV = dp(10);
-        bar.setPadding(padH, padV, padH, padV);
+        final int fallbackTop = getFallbackStatusBarHeight();
+        bar.setPadding(padH, padV + fallbackTop, padH, padV);
         bar.setBackgroundColor(Color.parseColor("#FFF3E4"));
 
-        // Android 15 (targetSdk 35) 强制边到边时自动补齐顶部状态栏安全区
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, windowInsets) -> {
             Insets sys = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            bar.setPadding(padH, padV + sys.top, padH, padV);
+            int top = sys.top > 0 ? sys.top : fallbackTop;
+            bar.setPadding(padH, padV + top, padH, padV);
             v.setPadding(0, 0, 0, sys.bottom);
             return windowInsets;
         });
 
         TextView title = new TextView(this);
-        title.setText("登录天翼云盘 · 成功后自动返回");
+        title.setText("登录天翼云盘 (v1.0.2)");
         title.setTextColor(Color.parseColor("#3D261C"));
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         bar.addView(title, tlp);
+
+        Button reloadBtn = new Button(this);
+        reloadBtn.setText("刷新");
+        reloadBtn.setAllCaps(false);
+        reloadBtn.setTextColor(Color.parseColor("#3D261C"));
+        reloadBtn.setOnClickListener(v -> {
+            if (webView != null) webView.reload();
+        });
+        bar.addView(reloadBtn);
 
         Button close = new Button(this);
         close.setText("关闭");
@@ -118,11 +147,13 @@ public class LoginActivity extends Activity {
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#FFF9F1"));
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(false);
+        // 竖屏手机禁用 wideViewPort（避免 980px 虚拟视口把页面挤偏），横屏/投影仪保留宽视口
+        s.setUseWideViewPort(!isPortrait);
+        s.setLoadWithOverviewMode(!isPortrait);
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -144,11 +175,9 @@ public class LoginActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (checkLoggedIn(url)) return;
-                if (url != null && url.contains("cloud.189.cn/web/login")) {
-                    injectResponsiveFix(view);
-                    // Vue 异步挂载后再补注两次，确保样式生效
-                    handler.postDelayed(() -> injectResponsiveFix(webView), 600);
-                    handler.postDelayed(() -> injectResponsiveFix(webView), 1800);
+                if (isPortrait && url != null && url.contains("cloud.189.cn/web/login")) {
+                    injectPortraitFix(view);
+                    handler.postDelayed(() -> injectPortraitFix(webView), 500);
                 }
             }
         });
@@ -162,10 +191,15 @@ public class LoginActivity extends Activity {
         webView.requestFocus();
     }
 
-    private void injectResponsiveFix(WebView view) {
+    private int getFallbackStatusBarHeight() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return resId > 0 ? getResources().getDimensionPixelSize(resId) : dp(28);
+    }
+
+    private void injectPortraitFix(WebView view) {
         if (finished || view == null) return;
         try {
-            view.evaluateJavascript(RESPONSIVE_FIX_JS, null);
+            view.evaluateJavascript(PORTRAIT_CENTER_JS, null);
         } catch (Exception ignored) {}
     }
 

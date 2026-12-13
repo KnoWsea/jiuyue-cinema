@@ -1,7 +1,26 @@
+import { App as CapApp } from '@capacitor/app';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const CINEMA_APP_VERSION = '1.0.1';
-export const CINEMA_VERSION_CODE = 101;
+export const CINEMA_APP_VERSION = '1.0.2';
+export const CINEMA_VERSION_CODE = 102;
+
+let cachedNativeBuild: number | null = null;
+export async function getInstalledNativeVersionCode(): Promise<number> {
+  if (cachedNativeBuild !== null) return cachedNativeBuild;
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const info = await CapApp.getInfo();
+      const n = parseInt(info.build, 10);
+      if (Number.isFinite(n) && n > 0) {
+        cachedNativeBuild = n;
+        return n;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return CINEMA_VERSION_CODE;
+}
 
 export interface CinemaVersionManifest {
   appVersion: string;
@@ -182,16 +201,24 @@ export async function fetchCinemaManifest(): Promise<CinemaVersionManifest | nul
 
 export async function checkCinemaUpdateSilent(): Promise<{
   hasUpdate: boolean;
+  needsApkInstall: boolean;
   remoteVersion: string;
   manifest: CinemaVersionManifest | null;
 }> {
   const manifest = await fetchCinemaManifest();
   if (!manifest) {
-    return { hasUpdate: false, remoteVersion: CINEMA_APP_VERSION, manifest: null };
+    return { hasUpdate: false, needsApkInstall: false, remoteVersion: CINEMA_APP_VERSION, manifest: null };
   }
   const remoteVersion = manifest.bundleVersion || manifest.appVersion;
+  const nativeCode = await getInstalledNativeVersionCode();
+  const needsApkInstall =
+    Capacitor.isNativePlatform() &&
+    typeof manifest.apkVersionCode === 'number' &&
+    manifest.apkVersionCode > nativeCode;
+  const hasWebUpdate = compareVersion(remoteVersion, CINEMA_APP_VERSION) > 0;
   return {
-    hasUpdate: compareVersion(remoteVersion, CINEMA_APP_VERSION) > 0,
+    hasUpdate: needsApkInstall || hasWebUpdate,
+    needsApkInstall,
     remoteVersion,
     manifest,
   };
@@ -202,8 +229,9 @@ export async function applyCinemaUpdate(
   onProgress?: (p: CinemaDownloadProgress) => void
 ): Promise<{ updated: boolean; message: string }> {
   const remoteVer = manifest.bundleVersion || manifest.appVersion;
+  const nativeCode = await getInstalledNativeVersionCode();
   const needApk =
-    typeof manifest.apkVersionCode === 'number' && manifest.apkVersionCode > CINEMA_VERSION_CODE;
+    typeof manifest.apkVersionCode === 'number' && manifest.apkVersionCode > nativeCode;
   const apkUrls = Array.isArray(manifest.androidDownloadUrls)
     ? manifest.androidDownloadUrls
     : manifest.androidDownloadUrl
