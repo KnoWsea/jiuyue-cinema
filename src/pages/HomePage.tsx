@@ -390,11 +390,13 @@ export const HomePage: React.FC = () => {
 
                       <div className="tv-card-body p-3 space-y-0.5">
                         <div className="text-sm font-extrabold text-white truncate">{root.name}</div>
-                        <div className="text-[11px] font-bold text-white/70 truncate">
-                          {show?.meta.title && show.meta.title !== root.name
-                            ? show.meta.title
-                            : show?.meta.year || root.path}
-                        </div>
+                        {((show?.meta.title && show.meta.title !== root.name) || show?.meta.year) && (
+                          <div className="text-[11px] font-bold text-white/70 truncate">
+                            {show?.meta.title && show.meta.title !== root.name
+                              ? show.meta.title
+                              : show?.meta.year}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );

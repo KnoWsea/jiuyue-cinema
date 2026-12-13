@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.9",
-  "versionCode": 129,
+  "appVersion": "1.3.0",
+  "versionCode": 130,
   "apkVersionCode": 126,
-  "bundleVersion": "1.2.9",
-  "bundleUrl": "ota/bundle-v1.2.9.zip",
+  "bundleVersion": "1.3.0",
+  "bundleUrl": "ota/bundle-v1.3.0.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.9.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.0.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.0.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.0.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.0.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.0.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.0.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "深色毛玻璃 + 纯白极简风格体验优化",
+  "releaseTitle": "片库封面卡片隐藏云盘路径，界面更清爽",
   "releaseNotes": [
-    "同步优化渲染性能与全屏背景 GPU 合成，滑动与选集更顺滑",
-    "保留手机端底部导航与纯白极简毛玻璃视觉、四宝影院统一图标"
+    "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示片名与简介副标题/年份",
+    "包含深色毛玻璃统一风格、四宝影院统一图标与纯白极简界面"
   ],
-  "updatedAt": "2026-12-13T20:07:02+08:00"
+  "updatedAt": "2026-12-13T20:08:50+08:00"
 }

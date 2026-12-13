@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.9",
-  "versionCode": 129,
+  "appVersion": "1.3.0",
+  "versionCode": 130,
   "apkVersionCode": 126,
-  "bundleVersion": "1.2.9",
-  "bundleUrl": "ota/bundle-tv-v1.2.9.zip",
+  "bundleVersion": "1.3.0",
+  "bundleUrl": "ota/bundle-tv-v1.3.0.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.9.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.9.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.9.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.9.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.9.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.9.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.0.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.0.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.0.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.0.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.3.0.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.3.0.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "投影仪去左侧栏全屏展示 + 长按左右选集 60fps 丝滑优化",
+  "releaseTitle": "片库封面隐藏云盘路径，界面更清爽",
   "releaseNotes": [
-    "移除投影仪版左侧导航栏，将「目录」「设置」直接集成到首页顶部卡片中，观影视野铺满整屏",
-    "重构横向选集长按切集引擎（O(1) 零回流切焦 + 60fps 连续缓动滚动 + GPU 背景隔离），长按左/右丝滑顺畅无卡顿"
+    "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示简洁片名与副标题/年份",
+    "包含投影仪无左侧栏全屏视野与 60fps 丝滑长按选集"
   ],
-  "updatedAt": "2026-12-13T20:07:20+08:00"
+  "updatedAt": "2026-12-13T20:09:07+08:00"
 }

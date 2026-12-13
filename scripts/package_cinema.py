@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "深色毛玻璃 + 纯白极简风格体验优化"
+        title = "片库封面卡片隐藏云盘路径，界面更清爽"
         notes = [
-            "同步优化渲染性能与全屏背景 GPU 合成，滑动与选集更顺滑",
-            "保留手机端底部导航与纯白极简毛玻璃视觉、四宝影院统一图标",
+            "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示片名与简介副标题/年份",
+            "包含深色毛玻璃统一风格、四宝影院统一图标与纯白极简界面",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪去左侧栏全屏展示 + 长按左右选集 60fps 丝滑优化"
+        title = "片库封面隐藏云盘路径，界面更清爽"
         notes = [
-            "移除投影仪版左侧导航栏，将「目录」「设置」直接集成到首页顶部卡片中，观影视野铺满整屏",
-            "重构横向选集长按切集引擎（O(1) 零回流切焦 + 60fps 连续缓动滚动 + GPU 背景隔离），长按左/右丝滑顺畅无卡顿",
+            "移除片库封面下方显示的 /我的备份/... 云盘目录路径，仅展示简洁片名与副标题/年份",
+            "包含投影仪无左侧栏全屏视野与 60fps 丝滑长按选集",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
