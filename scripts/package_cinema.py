@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "彻底修复退出 App 重进掉天翼云盘登录"
+        title = "播放选集 80% 透明背景 + 点外部关闭"
         notes = [
-            "持久化保存天翼云盘会话 Cookie（防 Android 杀进程清空 Session Cookie）+ 静默 30 天 SSO 自动续期，退出重进不再反复提示登录",
-            "网络短暂波动时保留登录态不再误踢下线，同时包含手机端舒展顶栏",
+            "播放页右侧选集抽屉背景改为 80% 透明（清晰透出播放画面），同时优化文字阴影保证明亮画面下清晰可读",
+            "点击选集抽屉以外的任意区域即可直接关闭选集，且不会误触暂停或控制条",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "彻底修复退出重进掉登录 + 投影仪纯红满底色光标"
+        title = "播放选集 80% 透明背景 + 点外部关闭"
         notes = [
-            "持久化保存天翼云盘会话 Cookie + 静默 SSO 自动续期，投影仪关机重启或退出重进后永久保持 30 天登录态",
-            "投影仪焦点光标改回纯红满底色+纯白高亮边（去掉金色），移除冗余投影仪 TV 模式文字",
+            "播放页右侧选集抽屉背景改为 80% 透明（不遮挡视频画面），点非选集区域或按返回键即关闭",
+            "支持免重装热更新秒更，已包含纯红满底色焦点光标与 30 天天翼登录持久化",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

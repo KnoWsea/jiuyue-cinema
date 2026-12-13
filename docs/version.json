@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.2",
-  "versionCode": 122,
+  "appVersion": "1.2.3",
+  "versionCode": 123,
   "apkVersionCode": 122,
-  "bundleVersion": "1.2.2",
-  "bundleUrl": "ota/bundle-v1.2.2.zip",
+  "bundleVersion": "1.2.3",
+  "bundleUrl": "ota/bundle-v1.2.3.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.2.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.2.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.2.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.2.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.2.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.2.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.3.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.3.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.3.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.3.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.3.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.3.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.2/jiuyue-cinema-v1.2.2.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "彻底修复退出 App 重进掉天翼云盘登录",
+  "releaseTitle": "播放选集 80% 透明背景 + 点外部关闭",
   "releaseNotes": [
-    "持久化保存天翼云盘会话 Cookie（防 Android 杀进程清空 Session Cookie）+ 静默 30 天 SSO 自动续期，退出重进不再反复提示登录",
-    "网络短暂波动时保留登录态不再误踢下线，同时包含手机端舒展顶栏"
+    "播放页右侧选集抽屉背景改为 80% 透明（清晰透出播放画面），同时优化文字阴影保证明亮画面下清晰可读",
+    "点击选集抽屉以外的任意区域即可直接关闭选集，且不会误触暂停或控制条"
   ],
-  "updatedAt": "2026-12-13T19:17:14+08:00"
+  "updatedAt": "2026-12-13T19:20:37+08:00"
 }

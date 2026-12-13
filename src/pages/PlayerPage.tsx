@@ -912,108 +912,140 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 右侧分季选集抽屉（按季分类，默认自动定位到当前季和当前集） */}
+      {/* 右侧分季选集抽屉（80% 透明背景，点击非选集区域即关闭） */}
       {drawerOpen && drawerSeason && (
         <div
-          data-tv-modal="true"
-          className="absolute inset-y-0 right-0 z-20 w-80 md:w-96 max-w-[88vw] bg-[#1E1410]/96 backdrop-blur-md border-l border-white/15 p-3.5 flex flex-col gap-2.5 text-white"
-          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-40 bg-transparent"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) {
+              setDrawerOpen(false);
+            }
+          }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold truncate">
-                {show.root.name} · 选集
+          <div
+            data-tv-modal="true"
+            className="absolute inset-y-0 right-0 w-80 md:w-96 max-w-[88vw] border-l border-white/20 p-3.5 flex flex-col gap-2.5 text-white"
+            style={{
+              backgroundColor: 'rgba(18, 12, 10, 0.20)',
+              textShadow: '0 1px 3px rgba(0, 0, 0, 0.85)',
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold truncate">
+                  {show.root.name} · 选集
+                </div>
+                <div className="text-[10px] font-bold text-white/85">
+                  当前：{loc.season.label} 第 {loc.index + 1} 集（共 {show.episodeCount} 集）
+                </div>
               </div>
-              <div className="text-[10px] font-bold text-white/65">
-                当前：{loc.season.label} 第 {loc.index + 1} 集（共 {show.episodeCount} 集）
-              </div>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setDrawerOpen(false)}
+                className="rounded-lg border border-white/20 px-2.5 py-1 text-xs font-bold shrink-0 cursor-pointer"
+                style={{ backgroundColor: 'rgba(0, 0, 0, 0.30)' }}
+              >
+                关闭
+              </button>
             </div>
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => setDrawerOpen(false)}
-              className="rounded-lg bg-white/12 hover:bg-white/22 px-2.5 py-1 text-xs font-bold shrink-0 cursor-pointer"
-            >
-              关闭
-            </button>
-          </div>
 
-          {/* 季分类切换栏 */}
-          {show.seasons.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0">
-              {show.seasons.map((s) => {
-                const selected = s.key === drawerSeason.key;
-                const isPlayingSeason = s.key === loc.season.key;
+            {/* 季分类切换栏 */}
+            {show.seasons.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0 touch-pan-x">
+                {show.seasons.map((s) => {
+                  const selected = s.key === drawerSeason.key;
+                  const isPlayingSeason = s.key === loc.season.key;
+                  return (
+                    <button
+                      key={s.key}
+                      ref={selected ? activeSeasonTabRef : undefined}
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => setDrawerSeasonKey(s.key)}
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer border ${
+                        selected
+                          ? 'border-white/40 text-white shadow-sm'
+                          : 'border-white/15 text-white/90'
+                      }`}
+                      style={{
+                        backgroundColor: selected ? 'rgba(217, 83, 79, 0.85)' : 'rgba(0, 0, 0, 0.28)',
+                      }}
+                    >
+                      {isPlayingSeason && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-white' : 'bg-[#D9534F]'}`}
+                        />
+                      )}
+                      <span>{s.label}</span>
+                      <span className="text-[10px] opacity-85 tabular-nums">{s.episodes.length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 该季剧集列表 */}
+            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 touch-pan-y">
+              {drawerSeason.episodes.map((ep, idx) => {
+                const active = ep.fileId === episode.fileId;
+                const prog = progressMap[ep.fileId];
                 return (
                   <button
-                    key={s.key}
-                    ref={selected ? activeSeasonTabRef : undefined}
+                    key={ep.fileId}
+                    ref={active ? activeEpBtnRef : undefined}
                     type="button"
                     data-tv-focusable="true"
-                    onClick={() => setDrawerSeasonKey(s.key)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-[#D9534F] text-white shadow-sm'
-                        : 'bg-white/10 hover:bg-white/20 text-white/80'
+                    onClick={() => {
+                      persistProgress(true);
+                      setCurSeasonKey(drawerSeason.key);
+                      setCurFileId(ep.fileId);
+                      setDrawerOpen(false);
+                    }}
+                    className={`w-full rounded-xl px-3 py-2 text-left transition-all cursor-pointer border ${
+                      active
+                        ? 'border-white/60 text-white font-extrabold'
+                        : 'border-white/15 text-white/95 font-bold'
                     }`}
+                    style={{
+                      backgroundColor: active ? 'rgba(217, 83, 79, 0.82)' : 'rgba(0, 0, 0, 0.28)',
+                    }}
                   >
-                    {isPlayingSeason && (
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-[#FFD666]' : 'bg-[#D9534F]'}`}
-                      />
-                    )}
-                    <span>{s.label}</span>
-                    <span className="text-[10px] opacity-75 tabular-nums">{s.episodes.length}</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs line-clamp-2 leading-snug">
+                        {idx + 1}、{ep.title}
+                      </div>
+                      {active && (
+                        <span
+                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold text-white"
+                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.30)' }}
+                        >
+                          播放中
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[10px] opacity-90 tabular-nums">
+                      {ep.date && <span>{ep.date}</span>}
+                      {prog?.finished ? (
+                        <span className="text-[#8CE6B4]">已看完</span>
+                      ) : prog && prog.position >= 5 ? (
+                        <span className="text-[#FFE4A0]">看到 {formatDuration(prog.position)}</span>
+                      ) : null}
+                    </div>
                   </button>
                 );
               })}
             </div>
-          )}
-
-          {/* 该季剧集列表 */}
-          <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-            {drawerSeason.episodes.map((ep, idx) => {
-              const active = ep.fileId === episode.fileId;
-              const prog = progressMap[ep.fileId];
-              return (
-                <button
-                  key={ep.fileId}
-                  ref={active ? activeEpBtnRef : undefined}
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => {
-                    persistProgress(true);
-                    setCurSeasonKey(drawerSeason.key);
-                    setCurFileId(ep.fileId);
-                    setDrawerOpen(false);
-                  }}
-                  className={`w-full rounded-xl px-3 py-2 text-left transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#D9534F] text-white font-extrabold ring-1 ring-[#FFD666]/60'
-                      : 'bg-white/10 hover:bg-white/20 text-white/90 font-bold'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs line-clamp-2 leading-snug">
-                      {idx + 1}、{ep.title}
-                    </div>
-                    {active && (
-                      <span className="shrink-0 rounded-md bg-black/25 px-1.5 py-0.5 text-[9px] font-extrabold text-[#FFD666]">
-                        播放中
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-[10px] opacity-75 tabular-nums">
-                    {ep.date && <span>{ep.date}</span>}
-                    {prog?.finished ? (
-                      <span className="text-[#8CE6B4]">已看完</span>
-                    ) : prog && prog.position >= 5 ? (
-                      <span className="text-[#FFD666]">看到 {formatDuration(prog.position)}</span>
-                    ) : null}
-                  </div>
-                </button>
-              );
-            })}
           </div>
         </div>
       )}
