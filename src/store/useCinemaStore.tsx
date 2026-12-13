@@ -424,10 +424,17 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         if (manual) showToast('天翼云盘登录会话正常有效');
         return true;
-      } catch {
+      } catch (err) {
+        const expired = err instanceof SessionExpiredError;
+        if (!expired && cloudSessionRef.current && cloudSessionRef.current.expiresAt > Date.now()) {
+          // 仅网络抖动（如投影仪刚开机 Wi-Fi 未连好），保留已有登录态不误踢下线
+          setAuthStatus('logged_in');
+          if (manual) showToast('网络波动，暂保留登录状态，请稍后再试');
+          return true;
+        }
         setUser(null);
         setAuthStatus('logged_out');
-        updateCloudSession(null);
+        if (expired) updateCloudSession(null);
         if (manual) showToast('天翼云盘登录已失效，请重新登录');
         return false;
       }

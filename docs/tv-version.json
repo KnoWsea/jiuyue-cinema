@@ -1,31 +1,32 @@
 {
-  "appVersion": "1.2.1",
-  "versionCode": 121,
-  "apkVersionCode": 120,
-  "bundleVersion": "1.2.1",
-  "bundleUrl": "ota/bundle-tv-v1.2.1.zip",
+  "appVersion": "1.2.2",
+  "versionCode": 122,
+  "apkVersionCode": 122,
+  "bundleVersion": "1.2.2",
+  "bundleUrl": "ota/bundle-tv-v1.2.2.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.1.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.1.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.1.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.1.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.1.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.1.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.2.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.2.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.2.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.2.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.2.2.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.2.2.zip"
   ],
-  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
   "androidDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.0.apk",
-    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.0/jiuyue-cinema-tv-v1.2.0.apk"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.2.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.2/jiuyue-cinema-tv-v1.2.2.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "免重装热更 · 移除冗余投影仪TV模式标识",
+  "releaseTitle": "彻底修复退出重进掉登录 + 投影仪纯红满底色光标",
   "releaseNotes": [
-    "移除侧边栏「投影仪 TV 模式」与顶栏「TV」标识，界面更简洁清爽"
+    "持久化保存天翼云盘会话 Cookie + 静默 SSO 自动续期，投影仪关机重启或退出重进后永久保持 30 天登录态",
+    "投影仪焦点光标改回纯红满底色+纯白高亮边（去掉金色），移除冗余投影仪 TV 模式文字"
   ],
-  "updatedAt": "2026-12-13T19:12:12+08:00"
+  "updatedAt": "2026-12-13T19:17:39+08:00"
 }

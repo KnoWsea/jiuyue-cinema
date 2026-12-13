@@ -101,7 +101,7 @@ body,
   box-shadow: 0 1px 0 var(--btn-soft-shadow);
 }
 
-/* 投影仪 TV 遥控器满底色高亮光标（禁止混写 :focus-visible 以免 Chrome < 86 整块丢弃规则！） */
+/* 投影仪 TV 遥控器纯红满底色高亮光标（不用金色，禁止混写 :focus-visible 以免 Chrome < 86 整块丢弃规则） */
 .tv-mode [data-tv-focusable="true"]:focus,
 .tv-mode button:focus,
 .tv-nav-active [data-tv-focusable="true"]:focus,
@@ -111,32 +111,21 @@ body,
   background: #D9534F !important;
   background-color: #D9534F !important;
   color: #FFFFFF !important;
-  border-color: #FFD666 !important;
+  border-color: #FFFFFF !important;
   outline: none !important;
   transform: scale(1.045);
-  box-shadow: 0 0 0 4px #FFD666, 0 14px 32px rgba(217, 83, 79, 0.52) !important;
+  box-shadow: 0 0 0 3.5px #FFFFFF, 0 14px 32px rgba(217, 83, 79, 0.55) !important;
   z-index: 25;
   position: relative;
 }
 
-/* 本身已是红色的主按钮获得焦点时切为醒目亮琥珀金底色，避免红上加红看不清 */
-.tv-mode .bistro-btn-primary:focus,
-.tv-nav-active .bistro-btn-primary:focus,
-.tv-mode .bistro-btn-primary.tv-focused,
-.tv-nav-active .bistro-btn-primary.tv-focused {
-  background: #F59E0B !important;
-  background-color: #F59E0B !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 0 0 4px #FFF3C4, 0 14px 32px rgba(245, 158, 11, 0.55) !important;
-}
-
-/* 输入框获得焦点时保持暖黄高对比底色 + 醒目红框，方便看清输入内容 */
+/* 输入框获得焦点时保持浅红高对比底色 + 醒目红框，方便看清输入内容 */
 .tv-mode input:focus,
 .tv-nav-active input:focus,
 .tv-mode input.tv-focused,
 .tv-nav-active input.tv-focused {
-  background: #FFF4D6 !important;
-  background-color: #FFF4D6 !important;
+  background: #FFF0ED !important;
+  background-color: #FFF0ED !important;
   color: #3D261C !important;
   border-color: #D9534F !important;
   outline: none !important;
@@ -153,12 +142,12 @@ body,
   color: #FFFFFF !important;
 }
 
-/* 卡片底部区域整片满底色填充 + 粗双层高亮边 */
+/* 卡片底部区域整片纯红满底色填充 + 红白双层高亮边 */
 .tv-mode .tv-card:focus,
 .tv-nav-active .tv-card:focus,
 .tv-mode .tv-card.tv-focused,
 .tv-nav-active .tv-card.tv-focused {
-  box-shadow: 0 0 0 4px #D9534F, 0 0 0 7px #FFD666, 0 18px 36px rgba(217, 83, 79, 0.55) !important;
+  box-shadow: 0 0 0 4px #D9534F, 0 0 0 7px #FFFFFF, 0 18px 36px rgba(217, 83, 79, 0.55) !important;
 }
 
 .tv-mode .tv-card:focus .tv-card-body,

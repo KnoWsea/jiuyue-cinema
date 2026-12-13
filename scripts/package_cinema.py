@@ -96,18 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "免重装热更 · 手机顶栏舒展不挤压"
+        title = "彻底修复退出 App 重进掉天翼云盘登录"
         notes = [
-            "优化手机端首页顶栏排版：将登录账号胶囊移至第二行状态条右侧，第一行仅保留「四宝影院」与「刷新」，彻底消除挤压",
+            "持久化保存天翼云盘会话 Cookie（防 Android 杀进程清空 Session Cookie）+ 静默 30 天 SSO 自动续期，退出重进不再反复提示登录",
+            "网络短暂波动时保留登录态不再误踢下线，同时包含手机端舒展顶栏",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "免重装热更 · 移除冗余投影仪TV模式标识"
+        title = "彻底修复退出重进掉登录 + 投影仪纯红满底色光标"
         notes = [
-            "移除侧边栏「投影仪 TV 模式」与顶栏「TV」标识，界面更简洁清爽",
+            "持久化保存天翼云盘会话 Cookie + 静默 SSO 自动续期，投影仪关机重启或退出重进后永久保持 30 天登录态",
+            "投影仪焦点光标改回纯红满底色+纯白高亮边（去掉金色），移除冗余投影仪 TV 模式文字",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

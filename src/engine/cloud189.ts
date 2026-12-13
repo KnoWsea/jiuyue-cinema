@@ -91,10 +91,42 @@ export interface CloudUser {
   nickname?: string;
 }
 
+/**
+ * 利用已持久化的 30 天 SSO Cookie 静默走一次官方 loginUrl 跳转链，无感刷新 SESSION / COOKIE_LOGIN_USER。
+ */
+export async function trySilentRenewSession(): Promise<boolean> {
+  if (!isNativeCloud()) return false;
+  try {
+    await Cloud189.request({
+      url: `${BASE}/api/portal/loginUrl.action?redirectURL=${encodeURIComponent(`${BASE}/web/main/`)}`,
+      headers: { Referer: `${BASE}/web/login.html` },
+      followRedirects: true,
+      timeout: 12000,
+    });
+    const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
+    return d?.res_code === 0 || d?.res_code === undefined;
+  } catch {
+    return false;
+  }
+}
+
 export async function getUserInfo(): Promise<CloudUser> {
-  const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
-  if (d?.res_code !== 0 && d?.res_code !== undefined) throw new SessionExpiredError();
-  return { loginName: d?.loginName, nickname: d?.nickname || d?.nickName };
+  try {
+    const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
+    if (d?.res_code !== 0 && d?.res_code !== undefined) throw new SessionExpiredError();
+    return { loginName: d?.loginName, nickname: d?.nickname || d?.nickName };
+  } catch (err) {
+    if (err instanceof SessionExpiredError) {
+      const renewed = await trySilentRenewSession();
+      if (renewed) {
+        const d2 = await apiGet('/api/open/user/getUserInfoForPortal.action');
+        if (d2?.res_code === 0 || d2?.res_code === undefined) {
+          return { loginName: d2?.loginName, nickname: d2?.nickname || d2?.nickName };
+        }
+      }
+    }
+    throw err;
+  }
 }
 
 export async function openLogin(): Promise<boolean> {

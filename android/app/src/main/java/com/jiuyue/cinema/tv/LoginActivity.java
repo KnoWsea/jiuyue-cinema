@@ -353,6 +353,9 @@ public class LoginActivity extends Activity {
         finished = true;
         handler.removeCallbacksAndMessages(null);
         CookieManager.getInstance().flush();
+        if (ok) {
+            Cloud189Plugin.persistCookies(getApplicationContext());
+        }
         setResult(ok ? RESULT_OK : RESULT_CANCELED);
         finish();
     }

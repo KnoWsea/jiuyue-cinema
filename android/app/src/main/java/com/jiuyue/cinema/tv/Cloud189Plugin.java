@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -44,6 +45,79 @@ import java.util.concurrent.Executors;
 public class Cloud189Plugin extends Plugin {
 
     private static final ExecutorService IO = Executors.newFixedThreadPool(4);
+    static final String COOKIE_PREFS = "jyc_cloud_cookie_vault";
+    private static final String KEY_CLOUD_COOKIE = "cloud_189_cookie";
+    private static final String KEY_API_COOKIE = "api_189_cookie";
+    private static final String KEY_SSO_COOKIE = "sso_e189_cookie";
+
+    @Override
+    public void load() {
+        super.load();
+        restorePersistedCookies(getContext());
+    }
+
+    /**
+     * 解决 Android CookieManager 在杀进程/退出 App 后自动清空无 Max-Age 的 Session Cookie（COOKIE_LOGIN_USER / SESSION）问题：
+     * 登录成功与每次接口回写时，把有效 Cookie 持久化到私有 SharedPreferences，并在冷启动时带 Max-Age=30天 恢复回 CookieManager。
+     */
+    static void persistCookies(Context ctx) {
+        if (ctx == null) return;
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            cm.flush();
+            SharedPreferences sp = ctx.getSharedPreferences(COOKIE_PREFS, Context.MODE_PRIVATE);
+            SharedPreferences.Editor ed = sp.edit();
+            String cCloud = cm.getCookie("https://cloud.189.cn/");
+            if (cCloud != null && !cCloud.trim().isEmpty()) {
+                ed.putString(KEY_CLOUD_COOKIE, cCloud);
+            }
+            String cApi = cm.getCookie("https://api.cloud.189.cn/");
+            if (cApi != null && !cApi.trim().isEmpty()) {
+                ed.putString(KEY_API_COOKIE, cApi);
+            }
+            String cSso = cm.getCookie("https://open.e.189.cn/");
+            if (cSso != null && !cSso.trim().isEmpty()) {
+                ed.putString(KEY_SSO_COOKIE, cSso);
+            }
+            ed.apply();
+        } catch (Exception ignored) {}
+    }
+
+    static void restorePersistedCookies(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(COOKIE_PREFS, Context.MODE_PRIVATE);
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            restoreOneOrigin(cm, "https://cloud.189.cn/", sp.getString(KEY_CLOUD_COOKIE, null));
+            restoreOneOrigin(cm, "https://api.cloud.189.cn/", sp.getString(KEY_API_COOKIE, null));
+            restoreOneOrigin(cm, "https://open.e.189.cn/", sp.getString(KEY_SSO_COOKIE, null));
+            cm.flush();
+        } catch (Exception ignored) {}
+    }
+
+    private static void restoreOneOrigin(CookieManager cm, String origin, String saved) {
+        if (saved == null || saved.trim().isEmpty()) return;
+        String current = cm.getCookie(origin);
+        String[] parts = saved.split(";");
+        for (String p : parts) {
+            String kv = p.trim();
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String name = kv.substring(0, eq).trim();
+            // 仅补回当前 CookieManager 缺失的 Cookie（不覆盖已有的更新 Cookie）
+            if (current == null || !current.contains(name + "=")) {
+                cm.setCookie(origin, kv + "; Path=/; Max-Age=2592000; Secure");
+            }
+        }
+    }
+
+    static void clearPersistedCookies(Context ctx) {
+        if (ctx == null) return;
+        try {
+            ctx.getSharedPreferences(COOKIE_PREFS, Context.MODE_PRIVATE).edit().clear().apply();
+        } catch (Exception ignored) {}
+    }
 
     @PluginMethod
     public void openLogin(PluginCall call) {
@@ -56,8 +130,12 @@ public class Cloud189Plugin extends Plugin {
     @ActivityCallback
     private void onLoginResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
+        boolean ok = result.getResultCode() == Activity.RESULT_OK;
+        if (ok) {
+            persistCookies(getContext());
+        }
         JSObject res = new JSObject();
-        res.put("completed", result.getResultCode() == Activity.RESULT_OK);
+        res.put("completed", ok);
         call.resolve(res);
     }
 
@@ -158,6 +236,7 @@ public class Cloud189Plugin extends Plugin {
 
     @PluginMethod
     public void logout(PluginCall call) {
+        clearPersistedCookies(getContext());
         CookieManager cm = CookieManager.getInstance();
         cm.removeAllCookies(ok -> {
             cm.flush();
@@ -257,6 +336,10 @@ public class Cloud189Plugin extends Plugin {
         conn.setRequestProperty("User-Agent", LoginActivity.DESKTOP_UA);
         conn.setRequestProperty("Accept-Encoding", "identity");
         String cookie = CookieManager.getInstance().getCookie(url);
+        if ((cookie == null || cookie.isEmpty()) && url.contains("189.cn")) {
+            restorePersistedCookies(getContext());
+            cookie = CookieManager.getInstance().getCookie(url);
+        }
         if (cookie != null && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
         if (headers != null) {
             Iterator<String> keys = headers.keys();
@@ -273,10 +356,17 @@ public class Cloud189Plugin extends Plugin {
         try {
             Map<String, List<String>> fields = conn.getHeaderFields();
             CookieManager cm = CookieManager.getInstance();
+            boolean changed = false;
             for (Map.Entry<String, List<String>> e : fields.entrySet()) {
                 if (e.getKey() != null && "set-cookie".equalsIgnoreCase(e.getKey())) {
-                    for (String c : e.getValue()) cm.setCookie(url, c);
+                    for (String c : e.getValue()) {
+                        cm.setCookie(url, c);
+                        changed = true;
+                    }
                 }
+            }
+            if (changed) {
+                persistCookies(getContext());
             }
         } catch (Exception ignored) {}
     }
