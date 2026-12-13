@@ -2,10 +2,12 @@ import React, { useMemo } from 'react';
 import {
   Cloud,
   Film,
+  FolderHeart,
   Loader2,
   LogIn,
   Play,
   RefreshCw,
+  Settings,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -39,7 +41,9 @@ export const HomePage: React.FC = () => {
     discoveringRoots,
     discoverAndScanBackupRoots,
     progressMap,
+    availableUpdate,
     navigate,
+    switchTab,
   } = useCinema();
 
   const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
@@ -88,21 +92,44 @@ export const HomePage: React.FC = () => {
             <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div data-tv-row="true" className="flex items-center gap-2 shrink-0">
             {isTv && (
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={openAccountModal}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
-                  accountSession
-                    ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
-                    : 'bg-white/12 text-white/90 border-white/20'
-                }`}
-              >
-                {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-                <span>{accountSession ? accountSession.username : '登录'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => switchTab('library')}
+                  className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                >
+                  <FolderHeart className="h-3.5 w-3.5" />
+                  <span>目录</span>
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => switchTab('settings')}
+                  className="relative bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  <span>设置</span>
+                  {availableUpdate && (
+                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={openAccountModal}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
+                    accountSession
+                      ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
+                      : 'bg-white/12 text-white/90 border-white/20'
+                  }`}
+                >
+                  {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+                  <span>{accountSession ? accountSession.username : '登录'}</span>
+                </button>
+              </>
             )}
 
             {cloudLoggedIn ? (

@@ -220,7 +220,19 @@ body {
 }
 
 .tv-card {
-  transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
+  transition: transform 110ms ease-out;
+  will-change: transform;
+}
+
+/* 横向选集行独立合成层 + 长按方向键连发时暂停过渡动画，确保投影仪 60fps 丝滑滑行 */
+[data-tv-row="true"] {
+  will-change: scroll-position;
+  contain: layout style;
+}
+
+.tv-fast-repeat .tv-card,
+.tv-fast-repeat button {
+  transition: none !important;
 }
 
 @keyframes popUp {

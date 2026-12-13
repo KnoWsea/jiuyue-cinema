@@ -1,15 +1,40 @@
 /**
- * 安卓投影仪 / TV 遥控器方向键空间焦点导航：
- * - 对带有 [data-tv-row="true"] 的横向列表（季标签 / 剧集排 / 继续观看）：
- *   1. 按左右键严格按 DOM 顺序逐个前进/后退，绝不误跳到上方季标签或来回弹跳
- *   2. 长按（repeat）左右键时同步计算 scrollLeft，消除 smooth 动画坐标滞后导致的回弹
- *   3. 按上下键离开当前横向行，跳入目标横向行时优先落到当前可视区内的上次观看/选中项
+ * 安卓投影仪 / TV 遥控器方向键空间焦点导航（60fps 丝滑优化版）：
+ * - 横向行 [data-tv-row="true"] 左右切换：
+ *   1. O(1) 兄弟节点直取，不扫全页 DOM、不调用 getBoundingClientRect/getComputedStyle，零强制回流
+ *   2. 长按（repeat）85ms 稳态节流（约 12 格/秒），防止遥控器连发洪泛造成卡顿连跳
+ *   3. 连续 60fps requestAnimationFrame 缓动滑行 scrollLeft（长按匀速顺滑移动，松手柔和刹停）
+ *   4. 长按期间自动挂 html.tv-fast-repeat 关闭重型过渡动画，零橡皮筋拖尾
  */
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
 const FOCUSABLE_SELECTOR =
   '[data-tv-focusable="true"], button:not([disabled]):not([tabindex="-1"]), a[href], input:not([disabled]), [tabindex="0"]';
+
+const REPEAT_INTERVAL_MS = 85;
+
+let lastFocusedEl: HTMLElement | null = null;
+let lastRepeatAt = 0;
+let fastRepeatClearTimer: number | null = null;
+
+interface RowScrollAnim {
+  target: number;
+  rafId: number;
+}
+const rowAnims = new WeakMap<HTMLElement, RowScrollAnim>();
+
+function isDirectlyFocusable(el: Element | null): el is HTMLElement {
+  if (!el || el.nodeType !== 1) return false;
+  const h = el as HTMLElement;
+  if (h.hasAttribute('disabled') || h.getAttribute('aria-disabled') === 'true') return false;
+  if (h.getAttribute('data-tv-focusable') === 'true') return true;
+  const tag = h.tagName;
+  if (tag === 'BUTTON' && h.getAttribute('tabindex') !== '-1') return true;
+  if (tag === 'A' && h.hasAttribute('href')) return true;
+  if (tag === 'INPUT') return true;
+  return h.getAttribute('tabindex') === '0';
+}
 
 function isVisibleFocusable(el: HTMLElement): boolean {
   if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
@@ -19,7 +44,7 @@ function isVisibleFocusable(el: HTMLElement): boolean {
 }
 
 function getScope(): ParentNode {
-  const modals = Array.from(document.querySelectorAll<HTMLElement>('[data-tv-modal="true"]'));
+  const modals = document.querySelectorAll<HTMLElement>('[data-tv-modal="true"]');
   return modals.length > 0 ? modals[modals.length - 1] : document;
 }
 
@@ -33,23 +58,63 @@ function getRowFocusables(row: HTMLElement): HTMLElement[] {
 }
 
 function syncFocusedClass(target: HTMLElement | null): void {
-  const prevs = document.querySelectorAll('.tv-focused');
-  for (let i = 0; i < prevs.length; i++) {
-    if (prevs[i] !== target) prevs[i].classList.remove('tv-focused');
+  if (lastFocusedEl && lastFocusedEl !== target) {
+    lastFocusedEl.classList.remove('tv-focused');
   }
-  if (target) target.classList.add('tv-focused');
+  if (target) {
+    target.classList.add('tv-focused');
+  }
+  lastFocusedEl = target;
 }
 
-function scrollRowToCenter(row: HTMLElement, el: HTMLElement, instant: boolean): void {
+function setFastRepeatMode(active: boolean): void {
+  if (fastRepeatClearTimer !== null) {
+    window.clearTimeout(fastRepeatClearTimer);
+    fastRepeatClearTimer = null;
+  }
+  if (active) {
+    document.documentElement.classList.add('tv-fast-repeat');
+    fastRepeatClearTimer = window.setTimeout(() => {
+      document.documentElement.classList.remove('tv-fast-repeat');
+      fastRepeatClearTimer = null;
+    }, 180);
+  } else {
+    document.documentElement.classList.remove('tv-fast-repeat');
+  }
+}
+
+/**
+ * 连续 60fps rAF 缓动滚动横向列表：
+ * - 单按时平滑滑向居中
+ * - 长按连续切集时不断更新 target，rAF 帧循环无缝匀速跟进，不会像浏览器 smooth 那样每步归零卡顿
+ */
+function animateRowScrollToCenter(row: HTMLElement, el: HTMLElement): void {
   const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
   if (maxScroll <= 0) return;
+
   const targetLeft = el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2;
   const clamped = Math.max(0, Math.min(maxScroll, targetLeft));
-  if (instant || typeof row.scrollTo !== 'function') {
-    row.scrollLeft = clamped;
-  } else {
-    row.scrollTo({ left: clamped, behavior: 'smooth' });
+
+  const existing = rowAnims.get(row);
+  if (existing) {
+    existing.target = clamped;
+    return;
   }
+
+  const state: RowScrollAnim = { target: clamped, rafId: 0 };
+  const step = () => {
+    const cur = row.scrollLeft;
+    const diff = state.target - cur;
+    if (Math.abs(diff) <= 0.8) {
+      row.scrollLeft = state.target;
+      rowAnims.delete(row);
+      return;
+    }
+    row.scrollLeft = cur + diff * 0.3;
+    state.rafId = window.requestAnimationFrame(step);
+  };
+  rowAnims.set(row, state);
+  state.rafId = window.requestAnimationFrame(step);
 }
 
 function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
@@ -86,7 +151,6 @@ function scrollVerticallyIntoView(el: HTMLElement, instant: boolean): void {
   }
 
   const pageTop = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
-  // 如果焦点回到了页面最顶部区域（例如返回按钮/播放按钮），直接平滑滚回顶展示完整头图
   if (pageTop > 0 && rect.top + pageTop < 260) {
     window.scrollTo({ top: 0, behavior: instant ? 'auto' : 'smooth' });
     document.documentElement.scrollTop = 0;
@@ -103,13 +167,37 @@ function scrollVerticallyIntoView(el: HTMLElement, instant: boolean): void {
   }
 }
 
-function focusElement(el: HTMLElement, isRepeat: boolean, insideRow?: HTMLElement | null): void {
+function focusElement(
+  el: HTMLElement,
+  isRepeat: boolean,
+  insideRow?: HTMLElement | null,
+  skipVerticalScroll = false
+): void {
   el.focus({ preventScroll: true });
   syncFocusedClass(el);
   if (insideRow) {
-    scrollRowToCenter(insideRow, el, isRepeat);
+    animateRowScrollToCenter(insideRow, el);
   }
-  scrollVerticallyIntoView(el, isRepeat);
+  if (!skipVerticalScroll) {
+    scrollVerticallyIntoView(el, isRepeat);
+  }
+}
+
+function findAdjacentInRowFast(row: HTMLElement, active: HTMLElement, dir: 'left' | 'right'): HTMLElement | null {
+  // O(1) 快速路径：active 是 row 的直接子元素（如剧集卡片、季标签、顶栏按钮）
+  if (active.parentElement === row) {
+    let cur: Element | null = dir === 'right' ? active.nextElementSibling : active.previousElementSibling;
+    while (cur) {
+      if (isDirectlyFocusable(cur)) return cur;
+      cur = dir === 'right' ? cur.nextElementSibling : cur.previousElementSibling;
+    }
+    return null;
+  }
+  // 兜底路径：嵌套子元素
+  const items = getRowFocusables(row);
+  const idx = items.indexOf(active);
+  if (idx === -1) return null;
+  return dir === 'right' ? items[idx + 1] ?? null : items[idx - 1] ?? null;
 }
 
 function isElementVisibleInRow(row: HTMLElement, el: HTMLElement): boolean {
@@ -139,67 +227,48 @@ function pickEntryElementForRow(row: HTMLElement, refX: number): HTMLElement | n
 }
 
 function moveFocus(dir: Direction, isRepeat: boolean): boolean {
-  const list = getAllFocusables();
-  if (!list.length) return false;
-
   const active = document.activeElement as HTMLElement | null;
-  if (!active || !list.includes(active)) {
-    focusElement(list[0], isRepeat, list[0].closest<HTMLElement>('[data-tv-row="true"]'));
-    return true;
-  }
 
   // 若焦点在文本输入框里且按左右键，保留光标移动能力
-  if ((active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) {
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) {
     return false;
   }
 
-  const currentRow = active.closest<HTMLElement>('[data-tv-row="true"]');
-
-  // 1. 横向选集/分类行内：左右键严格按顺序逐格移动，彻底杜绝跳去上方行或来回弹跳
-  if (currentRow && (dir === 'left' || dir === 'right')) {
-    const rowItems = getRowFocusables(currentRow);
-    const idx = rowItems.indexOf(active);
-    if (idx !== -1) {
-      if (dir === 'right') {
-        if (idx + 1 < rowItems.length) {
-          focusElement(rowItems[idx + 1], isRepeat, currentRow);
-        }
-        // 到最右一集时稳稳停住，不乱跳
+  // 1. O(1) 零回流高速通道：当前焦点在横向行 [data-tv-row="true"] 内且按左右键
+  if (active && (dir === 'left' || dir === 'right')) {
+    const currentRow = active.closest<HTMLElement>('[data-tv-row="true"]');
+    if (currentRow) {
+      const nextEl = findAdjacentInRowFast(currentRow, active, dir);
+      if (nextEl) {
+        // 横向行内平移：跳过垂直滚动检测，零额外回流，rAF 60fps 连续缓动居中
+        focusElement(nextEl, isRepeat, currentRow, true);
         return true;
       }
-      if (dir === 'left') {
-        if (idx > 0) {
-          focusElement(rowItems[idx - 1], isRepeat, currentRow);
-          return true;
-        }
-        // 已经是最左第 1 集：长按左键时稳稳停在第 1 集；松开后再按一次左键可回到左侧导航栏
-        if (isRepeat) return true;
+      // 到达最左或最右端：长按时稳稳停住；最左端单按时若存在桌面侧栏可切回侧栏
+      if (dir === 'left' && !isRepeat) {
         const sidebar = document.querySelector<HTMLElement>('[data-tv-sidebar="true"]');
-        if (sidebar) {
+        if (sidebar && sidebar.offsetParent !== null) {
           const sideItems = getRowFocusables(sidebar);
           if (sideItems.length > 0) {
-            const from = active.getBoundingClientRect();
-            const fy = from.top + from.height / 2;
-            let bestSide = sideItems[0];
-            let bestDy = Infinity;
-            for (const s of sideItems) {
-              const sr = s.getBoundingClientRect();
-              const dy = Math.abs(sr.top + sr.height / 2 - fy);
-              if (dy < bestDy) {
-                bestDy = dy;
-                bestSide = s;
-              }
-            }
-            focusElement(bestSide, false, null);
+            focusElement(sideItems[0], false, null, false);
             return true;
           }
         }
-        return true;
       }
+      return true;
     }
   }
 
   // 2. 通用二维空间导航（上下跨行或非横向行内）
+  const list = getAllFocusables();
+  if (!list.length) return false;
+
+  if (!active || !list.includes(active)) {
+    focusElement(list[0], isRepeat, list[0].closest<HTMLElement>('[data-tv-row="true"]'), false);
+    return true;
+  }
+
+  const currentRow = active.closest<HTMLElement>('[data-tv-row="true"]');
   const from = active.getBoundingClientRect();
   const fx = from.left + from.width / 2;
   const fy = from.top + from.height / 2;
@@ -210,11 +279,9 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
 
   for (const el of list) {
     if (el === active) continue;
-    // 在横向行内按上/下时，绝不落到同一行的其他卡片上
     if (currentRow && (dir === 'up' || dir === 'down') && currentRow.contains(el)) {
       continue;
     }
-    // 候选元素若在横向行内且当前完全在行视口外，仅当该行还有其他可视项时才跳过（避免整行被误跳过）
     const elRow = el.closest<HTMLElement>('[data-tv-row="true"]');
     if (elRow && elRow !== currentRow && !isElementVisibleInRow(elRow, el)) {
       const hasAnyVisible = getRowFocusables(elRow).some((item) => isElementVisibleInRow(elRow, item));
@@ -247,7 +314,6 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
       secondary = Math.abs(dx);
     }
 
-    // 左侧边栏按上下优先留在本栏；主内容区按上下尽量不跑偏进左侧边栏
     const candInSidebar = Boolean(el.closest('[data-tv-sidebar="true"]'));
     let penalty = 0;
     if ((dir === 'up' || dir === 'down') && candInSidebar !== inSidebar) {
@@ -265,9 +331,9 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
     const targetRow = best.closest<HTMLElement>('[data-tv-row="true"]');
     if (targetRow && targetRow !== currentRow && (dir === 'up' || dir === 'down')) {
       const picked = pickEntryElementForRow(targetRow, fx) || best;
-      focusElement(picked, isRepeat, targetRow);
+      focusElement(picked, isRepeat, targetRow, false);
     } else {
-      focusElement(best, isRepeat, targetRow);
+      focusElement(best, isRepeat, targetRow, false);
     }
     return true;
   }
@@ -299,10 +365,21 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
     else if (e.key === 'ArrowRight') dir = 'right';
 
     if (dir) {
+      e.preventDefault();
       document.documentElement.classList.add('tv-nav-active');
-      if (moveFocus(dir, Boolean(e.repeat))) {
-        e.preventDefault();
+      const isRepeat = Boolean(e.repeat);
+      if (isRepeat) {
+        const now = performance.now();
+        if (now - lastRepeatAt < REPEAT_INTERVAL_MS) {
+          return;
+        }
+        lastRepeatAt = now;
+        setFastRepeatMode(true);
+      } else {
+        lastRepeatAt = performance.now();
+        setFastRepeatMode(false);
       }
+      moveFocus(dir, isRepeat);
       return;
     }
 
@@ -313,10 +390,24 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
     }
   };
 
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight'
+    ) {
+      setFastRepeatMode(false);
+    }
+  };
+
   window.addEventListener('focusin', onFocusIn, true);
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
   return () => {
     window.removeEventListener('focusin', onFocusIn, true);
     window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    setFastRepeatMode(false);
   };
 }

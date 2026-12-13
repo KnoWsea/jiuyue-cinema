@@ -1,5 +1,5 @@
 import React from 'react';
-import { Folder, Info, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Folder, Info, RefreshCw } from 'lucide-react';
 import { useCinema } from '../store/useCinemaStore';
 
 export const LibraryPage: React.FC = () => {
@@ -14,6 +14,7 @@ export const LibraryPage: React.FC = () => {
     scanRoot,
     discoverAndScanBackupRoots,
     navigate,
+    switchTab,
   } = useCinema();
 
   const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
@@ -21,9 +22,22 @@ export const LibraryPage: React.FC = () => {
   return (
     <div className={`mx-auto ${isTv ? 'max-w-5xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-3xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-4`}>
       <header className="bistro-card p-4 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-base font-extrabold text-white">云盘片库目录</h1>
-          <div className="text-[11px] font-bold text-white/70">默认自动扫描 /我的备份 下所有视频文件夹</div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          {isTv && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => switchTab('home')}
+              className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
+              aria-label="返回片库"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-base font-extrabold text-white">云盘片库目录</h1>
+            <div className="text-[11px] font-bold text-white/70">默认自动扫描 /我的备份 下所有视频文件夹</div>
+          </div>
         </div>
         {authStatus === 'logged_in' ? (
           <button

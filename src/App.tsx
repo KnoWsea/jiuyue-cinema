@@ -65,7 +65,7 @@ const MainShell: React.FC = () => {
         </div>
       )}
 
-      <main className={isPlayer ? '' : isTv ? 'pl-56 lg:pl-64' : 'md:pl-56 lg:pl-64'}>
+      <main className={isPlayer || isTv ? '' : 'md:pl-56 lg:pl-64'}>
         {route.name === 'home' && <HomePage />}
         {route.name === 'library' && <LibraryPage />}
         {route.name === 'settings' && <SettingsPage />}

@@ -175,15 +175,21 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   return (
     <div className={`min-h-screen relative text-white ${isTv ? 'pb-16' : 'pb-28 md:pb-14'}`}>
-      {/* 全屏氛围毛玻璃背景层（仿 Emby / VidHub 详情页：头图色彩柔化渐变延伸至全屏） */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#101A26]">
+      {/* 全屏氛围毛玻璃背景层（独立 GPU 合成层，避免滑动选集时重复实时模糊掉帧） */}
+      <div
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#101A26]"
+        style={{ contain: 'strict', transform: 'translateZ(0)', willChange: 'transform' }}
+      >
         <CloudImage
           fileId={heroFileId}
           directUrl={show?.fallbackImage}
           alt=""
-          className="h-full w-full object-cover object-top scale-125"
+          className="h-full w-full object-cover object-top"
           style={{
-            filter: 'blur(34px) saturate(1.25) brightness(0.62)',
+            transform: 'translateZ(0) scale(1.22)',
+            filter: isTv
+              ? 'blur(22px) saturate(1.2) brightness(0.62)'
+              : 'blur(34px) saturate(1.25) brightness(0.62)',
             opacity: 0.85,
           }}
         />
@@ -450,7 +456,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                       <div className="absolute inset-0 flex items-center justify-center opacity-80 group-hover:opacity-100">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-xs">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
                           <Play className="h-4 w-4 fill-current ml-0.5" />
                         </span>
                       </div>

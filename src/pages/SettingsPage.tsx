@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
   ClipboardPaste,
   Clock,
   Cloud,
@@ -60,6 +61,7 @@ export const SettingsPage: React.FC = () => {
     availableUpdate,
     checkingUpdate,
     checkForUpdate,
+    switchTab,
     showToast,
   } = useCinema();
 
@@ -131,6 +133,17 @@ export const SettingsPage: React.FC = () => {
       {/* 顶栏 + 热更新检查（多国内节点并发测速，纯前端修改免重装秒更） */}
       <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
+          {isTv && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => switchTab('home')}
+              className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
+              aria-label="返回片库"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20" />
           <div className="min-w-0">
             <h1 className="text-base font-extrabold text-white">设置</h1>

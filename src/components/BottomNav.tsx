@@ -25,68 +25,65 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     { key: 'settings', label: '设置', icon: <Settings className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
   ];
 
+  // 投影仪 TV 版不显示左侧栏，目录与设置已直接集成到顶部卡片中，让影片展示占满整屏宽度
+  if (isTv) return null;
+
   return (
     <>
       {/* 手机端底部导航 */}
-      {!isTv && (
-        <nav
-          className={`md:hidden fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md safe-bottom transition-colors ${
-            dark
-              ? 'border-white/15 text-white'
-              : 'border-[var(--border-soft)] bg-white/95'
-          }`}
-          style={dark ? { backgroundColor: 'rgba(20, 34, 48, 0.86)' } : undefined}
-          aria-label="底部主导航"
-        >
-          <div className="mx-auto flex max-w-md items-center justify-around gap-1 px-2 pt-2 pb-1">
-            {tabs.map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => onChange(tab.key)}
-                  className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 transition-all cursor-pointer ${
-                    dark
-                      ? active
-                        ? 'text-white font-extrabold'
-                        : 'text-white/65 font-bold'
-                      : active
-                        ? 'text-[var(--primary-dark)] font-extrabold'
-                        : 'text-[#8C705F] font-bold'
+      <nav
+        className={`md:hidden fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md safe-bottom transition-colors ${
+          dark
+            ? 'border-white/15 text-white'
+            : 'border-[var(--border-soft)] bg-white/95'
+        }`}
+        style={dark ? { backgroundColor: 'rgba(20, 34, 48, 0.86)' } : undefined}
+        aria-label="底部主导航"
+      >
+        <div className="mx-auto flex max-w-md items-center justify-around gap-1 px-2 pt-2 pb-1">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => onChange(tab.key)}
+                className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 transition-all cursor-pointer ${
+                  dark
+                    ? active
+                      ? 'text-white font-extrabold'
+                      : 'text-white/65 font-bold'
+                    : active
+                      ? 'text-[var(--primary-dark)] font-extrabold'
+                      : 'text-[#8C705F] font-bold'
+                }`}
+              >
+                <div
+                  className={`relative flex h-8 w-12 items-center justify-center rounded-2xl transition-colors ${
+                    active
+                      ? dark
+                        ? 'bg-white/15'
+                        : 'bg-[var(--primary-soft)]'
+                      : ''
                   }`}
                 >
-                  <div
-                    className={`relative flex h-8 w-12 items-center justify-center rounded-2xl transition-colors ${
-                      active
-                        ? dark
-                          ? 'bg-white/15'
-                          : 'bg-[var(--primary-soft)]'
-                        : ''
-                    }`}
-                  >
-                    {tab.icon}
-                    {tab.dot && (
-                      <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-white ring-2 ring-[#142230]" />
-                    )}
-                  </div>
-                  <span className="text-[11px] leading-tight">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+                  {tab.icon}
+                  {tab.dot && (
+                    <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-white ring-2 ring-[#142230]" />
+                  )}
+                </div>
+                <span className="text-[11px] leading-tight">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
-      {/* 平板 & 投影仪 TV 左侧导航栏（支持遥控器方向键切换） */}
+      {/* 平板 / 桌面端左侧导航栏 */}
       <aside
         data-tv-sidebar="true"
-        className={`${isTv ? 'flex' : 'hidden md:flex'} fixed left-4 top-4 bottom-4 z-40 w-48 lg:w-56 flex-col justify-between rounded-[28px] border backdrop-blur-md p-4 transition-colors ${
-          dark
-            ? 'border-white/15 text-white shadow-[0_8px_28px_rgba(0,0,0,0.35)]'
-            : 'border-[var(--border-soft)] bg-white/95 shadow-[0_8px_24px_rgba(122,74,42,0.08)]'
-        }`}
-        style={dark ? { backgroundColor: 'rgba(16, 28, 40, 0.84)' } : undefined}
+        className="hidden md:flex fixed left-4 top-4 bottom-4 z-40 w-48 lg:w-56 flex-col justify-between rounded-[28px] border backdrop-blur-md p-4 transition-colors border-white/15 text-white shadow-[0_8px_28px_rgba(0,0,0,0.35)]"
+        style={{ backgroundColor: 'rgba(16, 28, 40, 0.84)' }}
         aria-label="侧边主导航"
       >
         <div className="space-y-5">

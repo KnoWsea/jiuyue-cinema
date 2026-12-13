@@ -14,6 +14,7 @@ function formatSpeed(bps?: number): string {
  */
 export const CinemaUpdateBanner: React.FC = () => {
   const {
+    isTv,
     showUpdateBanner,
     availableUpdate,
     updateNeedsApk,
@@ -37,7 +38,7 @@ export const CinemaUpdateBanner: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-x-0 top-0 z-50 px-3 md:pl-56 lg:pl-64 md:pr-6 pt-2 safe-top pointer-events-none flex justify-center"
+      className={`fixed inset-x-0 top-0 z-50 px-3 ${isTv ? 'px-6' : 'md:pl-56 lg:pl-64 md:pr-6'} pt-2 safe-top pointer-events-none flex justify-center`}
       role="dialog"
       aria-label="发现新版本"
     >

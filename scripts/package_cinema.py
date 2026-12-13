@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全线去红改纯白极简风格 + 统一四宝影院 App 图标"
+        title = "深色毛玻璃 + 纯白极简风格体验优化"
         notes = [
-            "彻底清理手机版与投影仪版所有红色样式，统一为深色毛玻璃 + 纯白极简高对比风格",
-            "App 内顶栏、侧边栏、登录页、更新弹窗等全部图标替换为「四宝影院」App 专属圆角图标",
+            "同步优化渲染性能与全屏背景 GPU 合成，滑动与选集更顺滑",
+            "保留手机端底部导航与纯白极简毛玻璃视觉、四宝影院统一图标",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪纯白满底色光标 + 全线去红改白 + 统一 App 图标"
+        title = "投影仪去左侧栏全屏展示 + 长按左右选集 60fps 丝滑优化"
         notes = [
-            "投影仪焦点光标升级为纯白满底色 + 深色文字 + 柔和白光晕，与深色毛玻璃完美融合且极其醒目",
-            "全 App 去除所有红色样式统一改白，应用内所有图标同步替换为「四宝影院」专属 App 图标",
+            "移除投影仪版左侧导航栏，将「目录」「设置」直接集成到首页顶部卡片中，观影视野铺满整屏",
+            "重构横向选集长按切集引擎（O(1) 零回流切焦 + 60fps 连续缓动滚动 + GPU 背景隔离），长按左/右丝滑顺畅无卡顿",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

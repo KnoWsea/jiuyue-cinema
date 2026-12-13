@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.2.8",
-  "versionCode": 128,
+  "appVersion": "1.2.9",
+  "versionCode": 129,
   "apkVersionCode": 126,
-  "bundleVersion": "1.2.8",
-  "bundleUrl": "ota/bundle-v1.2.8.zip",
+  "bundleVersion": "1.2.9",
+  "bundleUrl": "ota/bundle-v1.2.9.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.8.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.8.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.8.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.8.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.8.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.8.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.9.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.9.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "全线去红改纯白极简风格 + 统一四宝影院 App 图标",
+  "releaseTitle": "深色毛玻璃 + 纯白极简风格体验优化",
   "releaseNotes": [
-    "彻底清理手机版与投影仪版所有红色样式，统一为深色毛玻璃 + 纯白极简高对比风格",
-    "App 内顶栏、侧边栏、登录页、更新弹窗等全部图标替换为「四宝影院」App 专属圆角图标"
+    "同步优化渲染性能与全屏背景 GPU 合成，滑动与选集更顺滑",
+    "保留手机端底部导航与纯白极简毛玻璃视觉、四宝影院统一图标"
   ],
-  "updatedAt": "2026-12-13T20:04:09+08:00"
+  "updatedAt": "2026-12-13T20:07:02+08:00"
 }
