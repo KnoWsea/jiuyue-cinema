@@ -1,8 +1,10 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const CINEMA_APP_VERSION = '1.0.2';
-export const CINEMA_VERSION_CODE = 102;
+export const CINEMA_APP_VERSION = '1.1.0';
+export const CINEMA_VERSION_CODE = 110;
+export const IS_TV_EDITION =
+  ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {
@@ -91,12 +93,13 @@ export async function readClipboardTextSafe(): Promise<string> {
 /**
  * 实测国内低延迟高带宽多节点清单源（均支持实时同步最新 commit，无 12h CDN 旧缓存）
  */
+const MANIFEST_FILE = IS_TV_EDITION ? 'tv-version.json' : 'version.json';
 const MANIFEST_URLS = [
-  'https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/version.json',
-  'https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/version.json',
-  'https://knowsea.github.io/jiuyue-cinema/version.json',
-  'https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/version.json',
-  'https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/version.json',
+  `https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
+  `https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
+  `https://knowsea.github.io/jiuyue-cinema/${MANIFEST_FILE}`,
+  `https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
+  `https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
 ];
 
 export function compareVersion(a: string, b: string): number {
@@ -246,7 +249,9 @@ export async function applyCinemaUpdate(
       }
       const res = await ApkUpdater.downloadAndInstall({
         urls: apkUrls,
-        fileName: `jiuyue-cinema-v${manifest.appVersion}.apk`,
+        fileName: IS_TV_EDITION
+          ? `jiuyue-cinema-tv-v${manifest.appVersion}.apk`
+          : `jiuyue-cinema-v${manifest.appVersion}.apk`,
       });
       return {
         updated: false,

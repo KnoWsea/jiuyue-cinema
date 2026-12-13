@@ -30,6 +30,7 @@ interface Cloud189Native {
   setImmersive(options: { on: boolean }): Promise<void>;
   setOrientation(options: { mode: 'auto' | 'landscape' | 'portrait' }): Promise<void>;
   setKeepScreenOn(options: { on: boolean }): Promise<void>;
+  setBrightness(options: { level: number }): Promise<void>;
 }
 
 export const Cloud189 = registerPlugin<Cloud189Native>('Cloud189');

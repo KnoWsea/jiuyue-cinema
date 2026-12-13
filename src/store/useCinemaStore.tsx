@@ -15,6 +15,7 @@ import {
 import { scanShow } from '../engine/library';
 import {
   CINEMA_APP_VERSION,
+  IS_TV_EDITION,
   applyCinemaUpdate,
   checkCinemaUpdateSilent,
   readClipboardTextSafe,
@@ -168,8 +169,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const isTv = useMemo(() => {
     if (prefs.displayMode === 'tv') return true;
     if (prefs.displayMode === 'phone') return false;
-    return detectedTv;
+    return IS_TV_EDITION || detectedTv;
   }, [prefs.displayMode, detectedTv]);
+
+  // TV 模式下每次切换路由自动聚焦第一个可聚焦控件，避免遥控器刚进页找不到焦点
+  useEffect(() => {
+    if (!isTv || route.name === 'player') return;
+    const t = window.setTimeout(() => {
+      const first = document.querySelector<HTMLElement>('[data-tv-focusable="true"]');
+      if (first) first.focus({ preventScroll: true });
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [isTv, route]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('tv-mode', isTv);

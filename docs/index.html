@@ -3,118 +3,97 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>九月影院 · 安卓手机 &amp; 投影仪安装页</title>
+  <title>九月影院 · 安卓手机 &amp; 投影仪 TV 下载页</title>
   <link rel="icon" type="image/png" href="./app/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
       background-color: #FFF9F1;
       background-image: radial-gradient(rgba(217, 83, 79, 0.08) 1.2px, transparent 1.2px);
-      background-size: 22px 22px;
-      color: #3D261C;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 20px;
+      background-size: 22px 22px; color: #3D261C;
+      display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px;
     }
     .card {
-      background: #FFFCF8;
-      border: 1.5px solid #EFE0CF;
-      border-radius: 28px;
-      padding: 28px 22px 24px;
-      max-width: 420px;
-      width: 100%;
-      text-align: center;
+      background: #FFFCF8; border: 1.5px solid #EFE0CF; border-radius: 28px;
+      padding: 28px 22px 24px; max-width: 440px; width: 100%; text-align: center;
       box-shadow: 0 10px 28px rgba(122, 74, 42, 0.10);
     }
-    .logo {
-      width: 92px; height: 92px; border-radius: 22px;
-      border: 2px solid #F2DFC5;
-      box-shadow: 0 6px 14px rgba(122, 74, 42, 0.12);
-      margin-bottom: 12px;
-    }
+    .logo { width: 90px; height: 90px; border-radius: 22px; border: 2px solid #F2DFC5; margin-bottom: 12px; }
     h1 { margin: 0 0 6px; font-size: 22px; font-weight: 800; }
     .sub-title { font-size: 12px; color: #8C705F; font-weight: 700; margin-bottom: 12px; }
     .pill {
-      display: inline-block; background: #FFF0ED; color: #C43E3A;
-      border: 1px solid #F8C6BF; border-radius: 99px;
-      padding: 4px 13px; font-size: 12px; font-weight: 800; margin-bottom: 14px;
+      display: inline-block; background: #FFF0ED; color: #C43E3A; border: 1px solid #F8C6BF;
+      border-radius: 99px; padding: 4px 13px; font-size: 12px; font-weight: 800; margin-bottom: 14px;
     }
     .setup-badge {
       display: none; background: #E8F9F0; border: 1px solid #B5E8CE; color: #1F7A50;
-      border-radius: 14px; padding: 10px 12px; font-size: 12px; font-weight: 700;
-      line-height: 1.5; text-align: left; margin-bottom: 14px;
+      border-radius: 14px; padding: 10px 12px; font-size: 12px; font-weight: 700; text-align: left; margin-bottom: 14px;
     }
     .setup-badge.show { display: block; }
-    .setup-copy-btn {
-      margin-top: 6px; display: inline-block; background: #fff;
-      border: 1px solid #96DBB8; color: #1F7A50; border-radius: 10px;
-      padding: 4px 10px; font-size: 11px; font-weight: 800; cursor: pointer;
-    }
     a.btn {
-      display: block; background: #D9534F; color: #fff; text-decoration: none;
-      font-weight: 800; padding: 13.5px 14px; border-radius: 16px;
-      box-shadow: 0 4px 0 #B53B38; margin-bottom: 12px; font-size: 14.5px;
+      display: block; color: #fff; text-decoration: none; font-weight: 800;
+      padding: 13.5px 14px; border-radius: 16px; margin-bottom: 12px; font-size: 14.5px;
     }
+    a.btn-phone { background: #D9534F; box-shadow: 0 4px 0 #B53B38; }
+    a.btn-tv { background: #E8922D; box-shadow: 0 4px 0 #C06E12; }
     a.btn:active { transform: translateY(2px); }
     .tip {
-      font-size: 12px; color: #7D6354; line-height: 1.65;
-      background: #FFF7EC; border: 1px solid #F1DFC7; border-radius: 14px;
-      padding: 11px 13px; text-align: left; margin: 4px 0 14px;
+      font-size: 12px; color: #7D6354; line-height: 1.65; background: #FFF7EC;
+      border: 1px solid #F1DFC7; border-radius: 14px; padding: 11px 13px; text-align: left; margin: 4px 0 14px;
     }
     .mirrors { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
     a.sub { color: #8C705F; font-size: 12px; font-weight: 700; text-decoration: none; }
-    a.sub:hover { color: #C43E3A; }
   </style>
 </head>
 <body>
   <div class="card">
     <img class="logo" src="./app/icon-192.png" alt="九月影院" />
     <h1>九月影院</h1>
-    <div class="sub-title">天翼云盘直连原画 · 手机 &amp; 投影仪二合一</div>
-    <div id="ver" class="pill">v1.0.2 · 支持免重装热更新</div>
+    <div class="sub-title">天翼云盘直连原画 · 手机版 &amp; 投影仪 TV 专用版</div>
+    <div id="ver" class="pill">v1.1.0 · 支持免重装热更新</div>
 
     <div id="setupBadge" class="setup-badge">
-      <div id="setupBadgeText">✅ 已附带片库目录分享口令，下载安装后打开 App 即可自动导入目录！</div>
-      <button id="copySetupBtn" type="button" class="setup-copy-btn">复制分享口令（备用）</button>
+      ✅ 已附带片库目录分享口令，下载安装后打开 App 即可自动导入目录！
     </div>
 
-    <a id="apkBtn" class="btn" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.0.2.apk">
-      安卓手机 / 安卓投影仪 · 下载 APK
+    <a id="phoneBtn" class="btn btn-phone" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.1.0.apk">
+      安卓手机版 · 下载 APK（手势倍速 / 滑屏快进）
     </a>
+    <a id="tvBtn" class="btn btn-tv" href="https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.0.apk">
+      投影仪 / 电视 TV 版 · 下载 APK（横屏遥控器专用）
+    </a>
+
     <div class="tip">
-      <strong>安卓手机 / 投影仪（极米、当贝、坚果等）：</strong><br />
-      同一份 APK 同时适配手机触摸与投影仪遥控器方向键，安装后内置自动热更新，后续升级无需重装 APK。
+      <strong>怎么选？</strong><br />
+      • <strong>手机</strong>装红色按钮（支持长按 2 倍速、左右滑进度、亮度/音量手势）；<br />
+      • <strong>投影仪/电视</strong>装橙色按钮（强制横屏 + 兼容老旧系统 WebView + 遥控器方向键操作）。
     </div>
 
     <div class="mirrors">
-      <a class="sub" href="./releases/jiuyue-cinema-v1.0.2.apk">备用线路 1（Pages 直下）</a>
-      <a class="sub" href="https://github.com/KnoWsea/jiuyue-cinema/releases">备用线路 2（GitHub Releases）</a>
+      <a class="sub" href="./releases/jiuyue-cinema-v1.1.0.apk">手机版 Pages 直下</a>
+      <a class="sub" href="./releases/jiuyue-cinema-tv-v1.1.0.apk">TV 版 Pages 直下</a>
     </div>
   </div>
   <script>
     (function () {
       var m = (location.hash || '').match(/setup=([^&]+)/);
       var setupCode = m ? decodeURIComponent(m[1]) : '';
-      var badge = document.getElementById('setupBadge');
-      var apkBtn = document.getElementById('apkBtn');
-      var copyBtn = document.getElementById('copySetupBtn');
-      function copyStr(text) {
-        if (!text) return;
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
-      }
       if (setupCode) {
-        badge.classList.add('show');
-        apkBtn.addEventListener('click', function () { copyStr(setupCode); });
-        copyBtn.addEventListener('click', function () { copyStr(setupCode); copyBtn.textContent = '✓ 已复制分享口令'; });
+        document.getElementById('setupBadge').classList.add('show');
+        var copy = function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(setupCode).catch(function () {});
+        };
+        document.getElementById('phoneBtn').addEventListener('click', copy);
+        document.getElementById('tvBtn').addEventListener('click', copy);
       }
       fetch('./version.json?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
         if (d.appVersion) document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 支持免重装热更新';
-        if (d.androidDownloadUrl) apkBtn.href = d.androidDownloadUrl;
+        if (d.androidDownloadUrl) document.getElementById('phoneBtn').href = d.androidDownloadUrl;
+      }).catch(function () {});
+      fetch('./tv-version.json?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.androidDownloadUrl) document.getElementById('tvBtn').href = d.androidDownloadUrl;
       }).catch(function () {});
     })();
   </script>

@@ -232,6 +232,20 @@ public class Cloud189Plugin extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void setBrightness(PluginCall call) {
+        final float level = call.getFloat("level", -1f);
+        Activity act = getActivity();
+        act.runOnUiThread(() -> {
+            WindowManager.LayoutParams lp = act.getWindow().getAttributes();
+            lp.screenBrightness = level < 0f
+                ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                : Math.max(0.05f, Math.min(1f, level));
+            act.getWindow().setAttributes(lp);
+            call.resolve();
+        });
+    }
+
     // ---------------------------------------------------------------------
 
     private HttpURLConnection open(String url, String method, int timeout, JSObject headers) throws Exception {

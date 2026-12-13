@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <script type="module" crossorigin src="./assets/polyfills-6UtubfR2.js"></script>
+
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#FFF9F1" />
@@ -9,10 +11,49 @@
     <link rel="icon" type="image/png" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>九月影院 · 家庭云盘放映室</title>
-    <script type="module" crossorigin src="./assets/index-C3wNA-BD.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CsSmWYhO.css">
+    <style>
+      html, body { margin: 0; padding: 0; background: #FFF9F1; color: #3D261C; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      #jyc-boot-fallback { padding: 36px 24px; text-align: center; }
+    </style>
+    <script type="module" crossorigin src="./assets/index-D3Qtjayc.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D-I4Vkmn.css">
+    <script type="module">import.meta.url;import("_").catch(()=>1);(async function*(){})().next();if(location.protocol!="file:"){window.__vite_is_modern_browser=true}</script>
+    <script type="module">!function(){if(window.__vite_is_modern_browser)return;console.warn("vite: loading legacy chunks, syntax error above and the same error below should be ignored");var e=document.getElementById("vite-legacy-polyfill"),n=document.createElement("script");n.src=e.src,n.onload=function(){System.import(document.getElementById('vite-legacy-entry').getAttribute('data-src'))},document.body.appendChild(n)}();</script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="jyc-boot-fallback">
+        <div style="font-size:18px;font-weight:800;margin-bottom:8px;">九月影院启动中…</div>
+        <div id="jyc-boot-err" style="font-size:12px;color:#8C705F;word-break:break-all;max-width:560px;margin:0 auto;"></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var errs = [];
+        function show(msg) {
+          errs.push(msg);
+          var el = document.getElementById('jyc-boot-err');
+          if (el) {
+            el.style.color = '#B93B37';
+            el.textContent = errs.join(' | ') + ' | UA: ' + (navigator.userAgent || '');
+          }
+        }
+        window.addEventListener('error', function (e) {
+          show('ERR: ' + (e.message || e.error || 'unknown'));
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          show('PROMISE: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason || '')));
+        });
+        setTimeout(function () {
+          var fb = document.getElementById('jyc-boot-fallback');
+          if (fb && !errs.length) {
+            show('页面超过 5 秒未渲染，可能是系统 WebView 版本偏旧');
+          }
+        }, 5000);
+      })();
+    </script>
+    <script nomodule>!function(){var e=document,t=e.createElement("script");if(!("noModule"in t)&&"onbeforeload"in t){var n=!1;e.addEventListener("beforeload",(function(e){if(e.target===t)n=!0;else if(!e.target.hasAttribute("nomodule")||!n)return;e.preventDefault()}),!0),t.type="module",t.src=".",e.head.appendChild(t),t.remove()}}();</script>
+    <script nomodule crossorigin id="vite-legacy-polyfill" src="./assets/polyfills-legacy-BsmXdLLx.js"></script>
+    <script nomodule crossorigin id="vite-legacy-entry" data-src="./assets/index-legacy-Cn66gGSI.js">System.import(document.getElementById('vite-legacy-entry').getAttribute('data-src'))</script>
   </body>
 </html>

@@ -4,12 +4,20 @@ import {
   FastForward,
   ListVideo,
   Loader2,
+  Lock,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RefreshCw,
   Rewind,
+  RotateCw,
   SkipForward,
   Subtitles,
+  Sun,
+  Unlock,
+  Volume2,
+  Zap,
 } from 'lucide-react';
 import { Cloud189, getFileText, getPlayableUrl, isNativeCloud } from '../engine/cloud189';
 import { findEpisode } from '../engine/library';
@@ -24,6 +32,21 @@ interface PlayerPageProps {
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
+type GestureMode = 'none' | 'longpress' | 'seek' | 'volume' | 'brightness';
+
+interface GestureState {
+  active: boolean;
+  mode: GestureMode;
+  startX: number;
+  startY: number;
+  startTime: number;
+  startVolume: number;
+  startBrightness: number;
+  targetTime: number;
+  pointerId: number;
+  moved: boolean;
+}
 
 export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileId }) => {
   const { isTv, shows, progressMap, recordProgress, prefs, goBack, showToast } = useCinema();
@@ -44,7 +67,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [speedIdx, setSpeedIdx] = useState(1);
   const [hudVisible, setHudVisible] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
+  const [landscape, setLandscape] = useState(true);
+
   const [seekHint, setSeekHint] = useState('');
+  const [boost2x, setBoost2x] = useState(false);
+  const [seekPreview, setSeekPreview] = useState<{ target: number; delta: number } | null>(null);
+  const [meterHud, setMeterHud] = useState<{ kind: 'volume' | 'brightness'; pct: number } | null>(null);
+
   const [subUrl, setSubUrl] = useState('');
   const [subEnabled, setSubEnabled] = useState(false);
 
@@ -53,6 +84,24 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const hudTimerRef = useRef<number | null>(null);
   const seekHintTimerRef = useRef<number | null>(null);
   const lastSavedRef = useRef<number>(0);
+  const brightnessRef = useRef<number>(0.75);
+  const longPressTimerRef = useRef<number | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number }>({ time: 0, x: 0 });
+  const keyRightHoldRef = useRef<boolean>(false);
+
+  const gestureRef = useRef<GestureState>({
+    active: false,
+    mode: 'none',
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    startVolume: 1,
+    startBrightness: 0.75,
+    targetTime: 0,
+    pointerId: -1,
+    moved: false,
+  });
 
   // 进入全屏横屏 + 屏幕常亮，退出恢复
   useEffect(() => {
@@ -67,6 +116,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (isNativeCloud()) {
         void Cloud189.setImmersive({ on: false }).catch(() => {});
         void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
+        void Cloud189.setBrightness({ level: -1 }).catch(() => {});
         if (!isTv) void Cloud189.setOrientation({ mode: 'auto' }).catch(() => {});
       }
     };
@@ -111,23 +161,19 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     [duration, episode, loc, recordProgress, rootId]
   );
 
-  const fetchStream = useCallback(
-    async (targetFileId: string, resumeAt: number) => {
-      setLoading(true);
-      setError('');
-      resumePosRef.current = resumeAt;
-      try {
-        const res = await getPlayableUrl(targetFileId);
-        setStreamUrl(res.url);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '获取播放地址失败');
-        setLoading(false);
-      }
-    },
-    []
-  );
+  const fetchStream = useCallback(async (targetFileId: string, resumeAt: number) => {
+    setLoading(true);
+    setError('');
+    resumePosRef.current = resumeAt;
+    try {
+      const res = await getPlayableUrl(targetFileId);
+      setStreamUrl(res.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '获取播放地址失败');
+      setLoading(false);
+    }
+  }, []);
 
-  // 切集时读取历史进度并获取新 CDN 地址
   useEffect(() => {
     if (!episode) return;
     retriedRef.current = false;
@@ -143,9 +189,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [episode?.fileId]);
 
-  // 卸载时落盘进度
   useEffect(() => {
     return () => {
+      if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+      if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
       persistProgress(true);
     };
   }, [persistProgress]);
@@ -209,9 +256,186 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     bumpHud();
   }, [bumpHud, flashHint, speedIdx]);
 
-  // 遥控器按键接管（左右 15 秒快进退、确认键播放/暂停、上下唤出控制条/选集）
+  const toggleOrientation = useCallback(() => {
+    if (!isNativeCloud()) return;
+    const next = !landscape;
+    setLandscape(next);
+    void Cloud189.setOrientation({ mode: next ? 'landscape' : 'portrait' }).catch(() => {});
+    flashHint(next ? '横屏播放' : '竖屏播放');
+    bumpHud();
+  }, [bumpHud, flashHint, landscape]);
+
+  // ---------------- 触摸手势：长按 2x、左右滑进度、左侧滑亮度、右侧滑音量、双击快进退/暂停 ----------------
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const end2xBoost = useCallback(() => {
+    setBoost2x(false);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = SPEEDS[speedIdx];
+    }
+  }, [speedIdx]);
+
+  const handleSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drawerOpen || error) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const v = videoRef.current;
+    const g = gestureRef.current;
+    g.active = true;
+    g.mode = 'none';
+    g.startX = e.clientX;
+    g.startY = e.clientY;
+    g.startTime = v ? v.currentTime : currentTime;
+    g.startVolume = v ? v.volume : 1;
+    g.startBrightness = brightnessRef.current;
+    g.targetTime = g.startTime;
+    g.pointerId = e.pointerId;
+    g.moved = false;
+
+    if (locked) return;
+
+    cancelLongPress();
+    // 长按屏幕任意位置超过 0.7 秒（按住超过 1 秒持续生效）-> 2.0x 倍速播放，松手恢复
+    longPressTimerRef.current = window.setTimeout(() => {
+      if (!gestureRef.current.active || gestureRef.current.moved) return;
+      gestureRef.current.mode = 'longpress';
+      if (videoRef.current) {
+        if (videoRef.current.paused) void videoRef.current.play().catch(() => {});
+        videoRef.current.playbackRate = 2.0;
+      }
+      setBoost2x(true);
+    }, 650);
+  };
+
+  const handleSurfacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g.active || g.pointerId !== e.pointerId || locked) return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (g.mode === 'longpress') return;
+
+    if (g.mode === 'none') {
+      if (absX < 14 && absY < 14) return;
+      g.moved = true;
+      cancelLongPress();
+      if (absX >= absY * 1.15) {
+        g.mode = 'seek';
+      } else {
+        const vw = window.innerWidth || 800;
+        g.mode = g.startX < vw / 2 ? 'brightness' : 'volume';
+      }
+    }
+
+    if (g.mode === 'seek') {
+      const vw = Math.max(320, window.innerWidth || 800);
+      const dur = videoRef.current?.duration || duration || 0;
+      if (dur <= 0) return;
+      // 滑满一整屏约对应 3 分钟（短片按总时长比例），微调丝滑不漂移
+      const span = Math.min(240, Math.max(90, dur * 0.12));
+      const delta = Math.round((dx / vw) * span);
+      const target = Math.max(0, Math.min(dur - 1, g.startTime + delta));
+      g.targetTime = target;
+      setSeekPreview({ target, delta: Math.round(target - g.startTime) });
+    } else if (g.mode === 'volume') {
+      const vh = Math.max(240, window.innerHeight || 400);
+      const nextVol = Math.max(0, Math.min(1, g.startVolume - dy / (vh * 0.65)));
+      if (videoRef.current) videoRef.current.volume = nextVol;
+      setMeterHud({ kind: 'volume', pct: Math.round(nextVol * 100) });
+    } else if (g.mode === 'brightness') {
+      const vh = Math.max(240, window.innerHeight || 400);
+      const nextBri = Math.max(0.08, Math.min(1, g.startBrightness - dy / (vh * 0.65)));
+      brightnessRef.current = nextBri;
+      if (isNativeCloud()) {
+        void Cloud189.setBrightness({ level: nextBri }).catch(() => {});
+      }
+      setMeterHud({ kind: 'brightness', pct: Math.round(nextBri * 100) });
+    }
+  };
+
+  const handleSurfacePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g.active || g.pointerId !== e.pointerId) return;
+    g.active = false;
+    cancelLongPress();
+
+    if (g.mode === 'longpress') {
+      end2xBoost();
+      g.mode = 'none';
+      return;
+    }
+
+    if (g.mode === 'seek') {
+      if (videoRef.current && Number.isFinite(g.targetTime)) {
+        videoRef.current.currentTime = g.targetTime;
+        setCurrentTime(g.targetTime);
+      }
+      setSeekPreview(null);
+      g.mode = 'none';
+      return;
+    }
+
+    if (g.mode === 'volume' || g.mode === 'brightness') {
+      setMeterHud(null);
+      g.mode = 'none';
+      return;
+    }
+
+    // 单击 / 双击判定
+    if (drawerOpen) {
+      setDrawerOpen(false);
+      return;
+    }
+    if (locked) {
+      bumpHud();
+      return;
+    }
+
+    const now = Date.now();
+    const prev = lastTapRef.current;
+    if (now - prev.time < 260 && Math.abs(e.clientX - prev.x) < 80) {
+      if (tapTimerRef.current !== null) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      lastTapRef.current = { time: 0, x: 0 };
+      const vw = window.innerWidth || 800;
+      if (e.clientX < vw * 0.28) seekBy(-15);
+      else if (e.clientX > vw * 0.72) seekBy(15);
+      else togglePlay();
+    } else {
+      lastTapRef.current = { time: now, x: e.clientX };
+      tapTimerRef.current = window.setTimeout(() => {
+        tapTimerRef.current = null;
+        setHudVisible((v) => {
+          const next = !v;
+          if (next) bumpHud();
+          return next;
+        });
+      }, 240);
+    }
+  };
+
+  const handleSurfacePointerCancel = () => {
+    gestureRef.current.active = false;
+    cancelLongPress();
+    if (boost2x) end2xBoost();
+    setSeekPreview(null);
+    setMeterHud(null);
+  };
+
+  // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、确认键暂停、下键选集） ----------------
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKeyDown = (e: KeyboardEvent) => {
       if (drawerOpen) {
         if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') {
           e.preventDefault();
@@ -221,7 +445,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        seekBy(15);
+        if (e.repeat) {
+          if (!keyRightHoldRef.current && videoRef.current) {
+            keyRightHoldRef.current = true;
+            videoRef.current.playbackRate = 2.0;
+            setBoost2x(true);
+          }
+        } else {
+          seekBy(15);
+        }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         seekBy(-15);
@@ -230,13 +462,23 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         togglePlay();
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        setHudVisible(true);
+        bumpHud();
         if (e.key === 'ArrowDown') setDrawerOpen(true);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen, seekBy, togglePlay]);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && keyRightHoldRef.current) {
+        keyRightHoldRef.current = false;
+        end2xBoost();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [bumpHud, drawerOpen, end2xBoost, seekBy, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -251,11 +493,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black select-none overflow-hidden"
-      onClick={() => {
-        if (drawerOpen) setDrawerOpen(false);
-        else setHudVisible((v) => !v);
-      }}
+      className="fixed inset-0 z-50 bg-black select-none overflow-hidden touch-none"
+      onPointerDown={handleSurfacePointerDown}
+      onPointerMove={handleSurfacePointerMove}
+      onPointerUp={handleSurfacePointerUp}
+      onPointerCancel={handleSurfacePointerCancel}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <video
         ref={videoRef}
@@ -263,7 +506,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         playsInline
         autoPlay
         crossOrigin="anonymous"
-        className="h-full w-full object-contain bg-black"
+        className={`h-full w-full bg-black ${fillMode === 'cover' ? 'object-cover' : 'object-contain'}`}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(v.duration || 0);
@@ -298,7 +541,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           }
         }}
         onError={() => {
-          // 天翼 CDN 链接过期时自动刷新一次并在当前时间点续播
           if (!retriedRef.current && episode) {
             retriedRef.current = true;
             const at = videoRef.current?.currentTime || resumePosRef.current || 0;
@@ -313,7 +555,52 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         {subEnabled && subUrl && <track kind="subtitles" src={subUrl} srcLang="zh" label="中文字幕" default />}
       </video>
 
-      {/* 加载中 / 报错覆盖层 */}
+      {/* 长按 2.0x 倍速顶部胶囊 */}
+      {boost2x && (
+        <div className="pointer-events-none absolute inset-x-0 top-6 flex justify-center z-30">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-black/75 border border-white/20 px-4 py-1.5 text-xs font-extrabold text-white shadow-lg backdrop-blur-md">
+            <Zap className="h-3.5 w-3.5 text-[#F59E3F] fill-current animate-pulse" />
+            <span>2.0x 倍速播放中</span>
+          </div>
+        </div>
+      )}
+
+      {/* 左右滑快进/快退实时预览卡片 */}
+      {seekPreview && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-30">
+          <div className="w-60 rounded-2xl bg-black/80 border border-white/15 px-5 py-3.5 text-center text-white backdrop-blur-md space-y-2 tabular-nums">
+            <div className="text-base font-extrabold text-[#FFD666]">
+              {seekPreview.delta >= 0 ? `快进 +${formatDuration(seekPreview.delta)}` : `快退 -${formatDuration(-seekPreview.delta)}`}
+            </div>
+            <div className="text-xs font-bold text-white/90">
+              {formatDuration(seekPreview.target)} / {formatDuration(duration)}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
+              <div
+                className="h-full bg-[#D9534F]"
+                style={{ width: `${duration > 0 ? Math.min(100, (seekPreview.target / duration) * 100) : 0}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 音量 / 亮度调节卡片 */}
+      {meterHud && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-30">
+          <div className="w-48 rounded-2xl bg-black/80 border border-white/15 px-4 py-3 text-white backdrop-blur-md space-y-2 tabular-nums">
+            <div className="flex items-center justify-center gap-2 text-xs font-extrabold">
+              {meterHud.kind === 'volume' ? <Volume2 className="h-4 w-4 text-[#F59E3F]" /> : <Sun className="h-4 w-4 text-[#FFD666]" />}
+              <span>{meterHud.kind === 'volume' ? `音量 ${meterHud.pct}%` : `亮度 ${meterHud.pct}%`}</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
+              <div className="h-full bg-[#F59E3F]" style={{ width: `${meterHud.pct}%` }} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 加载中 */}
       {loading && !error && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/35 text-white">
           <Loader2 className="h-10 w-10 animate-spin text-[#D9534F]" />
@@ -321,10 +608,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
+      {/* 错误提示 */}
       {error && (
         <div
           className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-white"
-          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="text-sm font-extrabold text-[#FF9D9A]">{error}</div>
           <div className="flex gap-3">
@@ -350,8 +638,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 快进/倍速轻提示 */}
-      {seekHint && (
+      {/* 轻提示 */}
+      {seekHint && !seekPreview && !boost2x && (
         <div className="pointer-events-none absolute inset-x-0 top-1/4 flex justify-center">
           <div className="rounded-2xl bg-black/75 px-4 py-2 text-sm font-extrabold text-white backdrop-blur-md tabular-nums">
             {seekHint}
@@ -359,15 +647,34 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 顶底控制条 */}
-      {hudVisible && !error && (
+      {/* 锁屏浮钮（锁屏时仅显示解锁按钮） */}
+      {hudVisible && locked && !error && (
         <div
-          className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none"
+          className="absolute left-5 top-1/2 -translate-y-1/2 z-20"
+          onPointerDown={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            onClick={() => {
+              setLocked(false);
+              bumpHud();
+              flashHint('已解锁屏幕');
+            }}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-black/70 border border-white/25 text-white shadow-lg cursor-pointer"
+            aria-label="解锁屏幕"
+          >
+            <Lock className="h-5 w-5 text-[#F59E3F]" />
+          </button>
+        </div>
+      )}
+
+      {/* 顶底控制条 */}
+      {hudVisible && !locked && !error && (
+        <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none">
           {/* 顶栏 */}
           <div
             className="pointer-events-auto flex items-center justify-between gap-3 px-4 md:px-6 pt-4 safe-top text-white"
-            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -392,30 +699,51 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={cycleSpeed}
-                className="rounded-xl bg-white/15 hover:bg-white/25 px-3 py-2 text-xs font-extrabold tabular-nums cursor-pointer"
+                className="rounded-xl bg-white/15 hover:bg-white/25 px-2.5 py-2 text-xs font-extrabold tabular-nums cursor-pointer"
               >
                 {SPEEDS[speedIdx]}x
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFillMode((m) => (m === 'contain' ? 'cover' : 'contain'));
+                  flashHint(fillMode === 'contain' ? '画面：铺满裁剪' : '画面：完整适应');
+                }}
+                className="rounded-xl bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+                aria-label="切换画面比例"
+              >
+                {fillMode === 'contain' ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
+              </button>
+              {!isTv && isNativeCloud() && (
+                <button
+                  type="button"
+                  onClick={toggleOrientation}
+                  className="rounded-xl bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+                  aria-label="旋转横竖屏"
+                >
+                  <RotateCw className="h-4 w-4" />
+                </button>
+              )}
               {episode.subtitleFileId && (
                 <button
                   type="button"
                   onClick={() => void toggleSubtitle()}
-                  className={`rounded-xl px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`rounded-xl px-2.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${
                     subEnabled ? 'bg-[#D9534F] text-white' : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
                   <Subtitles className="h-4 w-4" />
-                  字幕
+                  <span className="hidden sm:inline">字幕</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setDrawerOpen((v) => !v)}
-                className="rounded-xl bg-white/15 hover:bg-white/25 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="rounded-xl bg-white/15 hover:bg-white/25 px-2.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
               >
                 <ListVideo className="h-4 w-4" />
                 选集
@@ -423,10 +751,30 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             </div>
           </div>
 
-          {/* 底部进度条与操作按钮 */}
+          {/* 左侧锁屏按钮（手机端防误触） */}
+          {!isTv && (
+            <div
+              className="pointer-events-auto self-start pl-4"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setLocked(true);
+                  flashHint('已锁屏，轻点左侧解锁');
+                }}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white/90 hover:bg-black/70 cursor-pointer"
+                aria-label="锁屏防误触"
+              >
+                <Unlock className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {/* 底部进度条与按钮 */}
           <div
             className="pointer-events-auto px-4 md:px-8 pb-5 safe-bottom space-y-2.5 text-white"
-            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-xs font-extrabold tabular-nums">
               <span>{formatDuration(currentTime)}</span>
@@ -447,7 +795,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               <span>{formatDuration(duration)}</span>
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -487,7 +835,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   </button>
                 )}
               </div>
-              {isTv && <span className="text-[11px] font-bold text-white/65">←/→ 快进15s · OK 暂停 · ↓ 选集</span>}
+              <span className="hidden md:inline text-[11px] font-bold text-white/65">
+                {isTv
+                  ? '←/→ 快进15s · 长按→ 2倍速 · OK 暂停 · ↓ 选集'
+                  : '长按任意处 2倍速 · 左右滑进度 · 左侧亮度 · 右侧音量 · 双击快进/暂停'}
+              </span>
             </div>
           </div>
         </div>
@@ -498,7 +850,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         <div
           data-tv-modal="true"
           className="absolute inset-y-0 right-0 z-20 w-80 max-w-[85vw] bg-[#1E1410]/95 backdrop-blur-md border-l border-white/15 p-4 flex flex-col gap-3 text-white"
-          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between">
             <div className="text-sm font-extrabold">
