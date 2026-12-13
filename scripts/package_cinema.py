@@ -106,10 +106,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "免重装热更 · 投影仪满底色光标 / 尺寸统一 / 切季定位"
+        title = "投影仪登录页新增遥控器虚拟鼠标（可点选30天自动登录）"
         notes = [
-            "投影仪遥控器光标升级为醒目满底色高亮填充；继续观看与片库卡片统一为相同精致尺寸；每片只显示最新续播记录",
-            "切换分类自动将上次观看的那集定位到中间；看过的视频封面下方显示进度条；未登录网盘时不展示缓存片库",
+            "天翼云盘登录页内置遥控器虚拟鼠标：方向键移动红色箭头指针，按确认键即可直接勾选「30天内自动登录」、切换登录方式或刷新二维码",
+            "同时内置全部 v1.1.4 体验优化（满底色高亮光标、片库尺寸统一、切季居中定位与进度条）",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

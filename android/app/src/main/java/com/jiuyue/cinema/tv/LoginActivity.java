@@ -2,14 +2,24 @@ package com.jiuyue.cinema.tv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.UiModeManager;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -18,6 +28,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.core.graphics.Insets;
@@ -27,11 +38,9 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 /**
- * 内嵌天翼云盘官方登录页（v1.0.2）：
- * - 用户本人扫码 / 短信 / 密码登录，登录成功跳转到 /web/main 后自动返回 App；
- * - 显式处理 ColorOS / Android 15 顶部状态栏避让（WindowInsets + status_bar_height 双保险）；
- * - 竖屏手机关闭 wideViewPort（使用真实屏宽），并定位官方登录框 #udb_login / .login-pannel 居中按屏宽缩放，
- *   彻底消除桌面 1280px 布局导致的右侧白条与二维码截断。
+ * 内嵌天翼云盘官方登录页：
+ * - 手机竖屏：禁用 wideViewPort + 居中缩放 #udb_login 登录框，避让顶部状态栏，切出再切回不丢失；
+ * - 投影仪 / TV 版：内置遥控器虚拟鼠标指针，方向键移动、确认键直接点击跨域 iframe 内的「30天内自动登录」复选框、扫码/密码切换与刷新二维码。
  */
 public class LoginActivity extends Activity {
 
@@ -81,8 +90,12 @@ public class LoginActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;
+    private CursorOverlayView cursorView;
     private boolean finished = false;
     private boolean isPortrait = true;
+    private boolean virtualMouseEnabled = false;
+    private float cursorX = -1f;
+    private float cursorY = -1f;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -91,6 +104,7 @@ public class LoginActivity extends Activity {
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         isPortrait = dm.widthPixels < dm.heightPixels;
+        virtualMouseEnabled = detectTvOrNoTouch();
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.parseColor("#FFF3E4"));
@@ -107,7 +121,7 @@ public class LoginActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         final int padH = dp(12);
-        final int padV = dp(10);
+        final int padV = dp(8);
         final int fallbackTop = getFallbackStatusBarHeight();
         bar.setPadding(padH, padV + fallbackTop, padH, padV);
         bar.setBackgroundColor(Color.parseColor("#FFF3E4"));
@@ -121,31 +135,38 @@ public class LoginActivity extends Activity {
         });
 
         TextView title = new TextView(this);
-        title.setText("登录天翼云盘 · 切出再切回不丢失");
+        title.setText(
+            virtualMouseEnabled
+                ? "遥控鼠标已开启：方向键移动指针 · 确认键点击「30天内自动登录」再扫码 · 菜单键刷新 · 返回键退出"
+                : "登录天翼云盘 · 切出再切回不丢失"
+        );
         title.setTextColor(Color.parseColor("#3D261C"));
-        title.setTextSize(15);
+        title.setTextSize(virtualMouseEnabled ? 13 : 15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         bar.addView(title, tlp);
 
-        Button reloadBtn = new Button(this);
-        reloadBtn.setText("刷新");
-        reloadBtn.setAllCaps(false);
-        reloadBtn.setTextColor(Color.parseColor("#3D261C"));
-        reloadBtn.setOnClickListener(v -> {
-            if (webView != null) webView.reload();
-        });
-        bar.addView(reloadBtn);
+        if (!virtualMouseEnabled) {
+            Button reloadBtn = new Button(this);
+            reloadBtn.setText("刷新");
+            reloadBtn.setAllCaps(false);
+            reloadBtn.setTextColor(Color.parseColor("#3D261C"));
+            reloadBtn.setOnClickListener(v -> {
+                if (webView != null) webView.reload();
+            });
+            bar.addView(reloadBtn);
 
-        Button close = new Button(this);
-        close.setText("关闭");
-        close.setAllCaps(false);
-        close.setTextColor(Color.parseColor("#3D261C"));
-        close.setOnClickListener(v -> done(false));
-        bar.addView(close);
+            Button close = new Button(this);
+            close.setText("关闭");
+            close.setAllCaps(false);
+            close.setTextColor(Color.parseColor("#3D261C"));
+            close.setOnClickListener(v -> done(false));
+            bar.addView(close);
+        }
 
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        FrameLayout webContainer = new FrameLayout(this);
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#FFF9F1"));
         WebSettings s = webView.getSettings();
@@ -181,7 +202,24 @@ public class LoginActivity extends Activity {
                 }
             }
         });
-        root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        webContainer.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (virtualMouseEnabled) {
+            cursorView = new CursorOverlayView(this);
+            webContainer.addView(cursorView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            webContainer.post(() -> {
+                int w = webContainer.getWidth();
+                int h = webContainer.getHeight();
+                if (w > 0 && h > 0) {
+                    // 默认初始位置停在右侧登录卡片中下方（靠近「30天内自动登录」复选框附近）
+                    cursorX = w * 0.66f;
+                    cursorY = h * 0.62f;
+                    cursorView.setCursorPos(cursorX, cursorY);
+                }
+            });
+        }
+
+        root.addView(webContainer, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
         ViewCompat.requestApplyInsets(root);
@@ -189,6 +227,94 @@ public class LoginActivity extends Activity {
         String url = getIntent().getStringExtra(EXTRA_URL);
         webView.loadUrl(url != null && !url.isEmpty() ? url : LOGIN_URL);
         webView.requestFocus();
+    }
+
+    private boolean detectTvOrNoTouch() {
+        try {
+            if (getPackageName() != null && getPackageName().endsWith(".tvbox")) return true;
+        } catch (Exception ignored) {}
+        try {
+            UiModeManager ui = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+            if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        } catch (Exception ignored) {}
+        PackageManager pm = getPackageManager();
+        if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return true;
+        return !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (virtualMouseEnabled && webView != null && cursorView != null) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_DPAD_UP
+                || code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_LEFT
+                || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int repeat = event.getRepeatCount();
+                    // 短按 16dp 精准对准小复选框，长按平滑加速至 36dp 快速移动
+                    float stepPx = dp(repeat < 2 ? 16 : (repeat < 6 ? 26 : 36));
+                    moveVirtualCursor(code, stepPx);
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    simulateTapAtCursor();
+                }
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MENU) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    webView.reload();
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void moveVirtualCursor(int keyCode, float stepPx) {
+        int w = webView.getWidth();
+        int h = webView.getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (cursorX < 0 || cursorY < 0) {
+            cursorX = w * 0.66f;
+            cursorY = h * 0.62f;
+        }
+        float margin = dp(4);
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            cursorX = Math.max(margin, cursorX - stepPx);
+        } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            cursorX = Math.min(w - margin, cursorX + stepPx);
+        } else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+            if (cursorY <= margin + dp(12)) {
+                webView.scrollBy(0, -dp(48));
+            }
+            cursorY = Math.max(margin, cursorY - stepPx);
+        } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (cursorY >= h - margin - dp(12)) {
+                webView.scrollBy(0, dp(48));
+            }
+            cursorY = Math.min(h - margin, cursorY + stepPx);
+        }
+        cursorView.setCursorPos(cursorX, cursorY);
+    }
+
+    private void simulateTapAtCursor() {
+        if (webView == null || cursorX < 0 || cursorY < 0) return;
+        cursorView.triggerClickPulse();
+        long downTime = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, cursorX, cursorY, 0);
+        webView.dispatchTouchEvent(down);
+        down.recycle();
+        handler.postDelayed(() -> {
+            if (webView == null || finished) return;
+            long upTime = SystemClock.uptimeMillis();
+            MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, cursorX, cursorY, 0);
+            webView.dispatchTouchEvent(up);
+            up.recycle();
+        }, 45);
     }
 
     private int getFallbackStatusBarHeight() {
@@ -263,5 +389,69 @@ public class LoginActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** 醒目的高对比度红色箭头鼠标指针 + 点击波纹提示 */
+    private final class CursorOverlayView extends View {
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path arrowPath = new Path();
+        private float cx = -100f;
+        private float cy = -100f;
+        private boolean pulsing = false;
+
+        CursorOverlayView(Context ctx) {
+            super(ctx);
+            setClickable(false);
+            setFocusable(false);
+            fillPaint.setStyle(Paint.Style.FILL);
+            fillPaint.setColor(Color.parseColor("#D9534F"));
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(dp(2));
+            strokePaint.setColor(Color.WHITE);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            pulsePaint.setStyle(Paint.Style.STROKE);
+            pulsePaint.setStrokeWidth(dp(3));
+            pulsePaint.setColor(Color.parseColor("#FFD666"));
+        }
+
+        void setCursorPos(float x, float y) {
+            this.cx = x;
+            this.cy = y;
+            invalidate();
+        }
+
+        void triggerClickPulse() {
+            pulsing = true;
+            invalidate();
+            handler.postDelayed(() -> {
+                pulsing = false;
+                invalidate();
+            }, 220);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (cx < 0 || cy < 0) return;
+            float s = dp(1);
+            if (pulsing) {
+                canvas.drawCircle(cx, cy, 16f * s, pulsePaint);
+            }
+            // 针尖精准落在 (cx, cy)
+            arrowPath.reset();
+            arrowPath.moveTo(cx, cy);
+            arrowPath.lineTo(cx, cy + 28f * s);
+            arrowPath.lineTo(cx + 8f * s, cy + 21f * s);
+            arrowPath.lineTo(cx + 15f * s, cy + 31f * s);
+            arrowPath.lineTo(cx + 20f * s, cy + 28f * s);
+            arrowPath.lineTo(cx + 13f * s, cy + 18f * s);
+            arrowPath.lineTo(cx + 23f * s, cy + 17f * s);
+            arrowPath.close();
+
+            canvas.drawPath(arrowPath, fillPaint);
+            canvas.drawPath(arrowPath, strokePaint);
+        }
     }
 }

@@ -1,10 +1,10 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
-export const CINEMA_APP_VERSION = '1.1.4';
 export const IS_TV_EDITION =
   ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
-export const CINEMA_VERSION_CODE = IS_TV_EDITION ? 110 : 112;
+export const CINEMA_APP_VERSION = IS_TV_EDITION ? '1.1.5' : '1.1.4';
+export const CINEMA_VERSION_CODE = IS_TV_EDITION ? 115 : 112;
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {
