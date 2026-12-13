@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复 tvshow.nfo 演员简介读取 + 刮削防丢失保护"
+        title = "投影仪详情页按返回先平滑回顶再退出"
         notes = [
-            "优化天翼云盘 tvshow.nfo 文本直读链路与 XML 解析兼容性，彻底修复重新扫描后丢失评分、简介与演员资料的问题",
-            "进入详情页自动静默补拉最新演员简介（含 9 位常驻成员资料），无需手动重扫",
+            "投影仪版进入影片详情页浏览下方演员/选集后，按返回键先平滑推镜回到最顶部返回按钮，再按一次返回退出到片库主页",
+            "主页与详情页回顶均使用 60fps 防抢滚平滑推镜滚动，操作体验高度统一",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪主页返回先回顶栏再弹窗确认退出 + 修复演员简介读取"
+        title = "投影仪详情页退出也先回顶部 + 60fps 丝滑回顶"
         notes = [
-            "投影仪主页按返回键先自动切到最顶部 Tab（「目录」），再次按返回弹出「退出 / 取消」确认框（默认光标在退出）",
-            "修复 tvshow.nfo 直读与老旧 WebView XML 解析兼容性，自动补拉全部 9 位演员简介、角色、生日与代表作",
+            "投影仪进入影片详情页后，无论光标停在演员、季分类还是选集，按返回先柔和推镜回到最顶部返回按钮，再按一次才退出到主页",
+            "主页与详情页统一采用同帧防抢滚 60fps 平滑回顶动效，彻底杜绝瞬跳",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

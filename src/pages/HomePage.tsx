@@ -17,6 +17,7 @@ import { CloudImage } from '../components/CloudImage';
 import { PetMascot } from '../components/PetMascot';
 import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
+import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
 
@@ -71,9 +72,9 @@ export const HomePage: React.FC = () => {
       }
       const active = document.activeElement as HTMLElement | null;
       const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));
-      if (!inTopBar && topTabBtnRef.current) {
-        topTabBtnRef.current.focus({ preventScroll: true });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      const pageTop = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+      if ((!inTopBar || pageTop > 16) && topTabBtnRef.current) {
+        focusAndSmoothScrollToTop(topTabBtnRef.current, 340);
         return true;
       }
       setExitAppModalOpen(true);

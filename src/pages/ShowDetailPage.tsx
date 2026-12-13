@@ -14,6 +14,7 @@ import {
 import { CloudImage } from '../components/CloudImage';
 import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
+import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Actor } from '../types';
 
@@ -41,6 +42,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
 
+  const topBarRef = useRef<HTMLDivElement | null>(null);
   const playBtnRef = useRef<HTMLButtonElement | null>(null);
   const backBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeActorBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -62,27 +64,43 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     }
   }, [rootId, scanRoot, scanning, show]);
 
-  // 演员资料弹窗打开时自动聚焦关闭按钮，并接管系统/遥控器返回键（关闭弹窗并恢复焦点到原演员卡片）
+  // 详情页返回键拦截：
+  // 1. 演员弹窗打开时 -> 关闭弹窗并恢复焦点到原演员卡片
+  // 2. 投影仪下未处于最顶部栏（或页面已下滑）时 -> 先平滑推镜回到最顶部并聚焦「返回」按钮
+  // 3. 光标已在最顶部栏时 -> 再次按返回才退出详情页回到片库主页
   useEffect(() => {
-    if (!selectedActor) return;
-    const closeModal = () => {
-      setSelectedActor(null);
-      window.setTimeout(() => {
-        lastActorBtnRef.current?.focus({ preventScroll: true });
-      }, 30);
-    };
     const win = window as unknown as { __jycModalBack?: () => boolean };
     win.__jycModalBack = () => {
-      closeModal();
-      return true;
+      if (selectedActor) {
+        setSelectedActor(null);
+        window.setTimeout(() => {
+          lastActorBtnRef.current?.focus({ preventScroll: true });
+        }, 30);
+        return true;
+      }
+      if (isTv && backBtnRef.current) {
+        const active = document.activeElement as HTMLElement | null;
+        const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));
+        const pageTop = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+        if (!inTopBar || pageTop > 16) {
+          focusAndSmoothScrollToTop(backBtnRef.current, 340);
+          return true;
+        }
+      }
+      return false;
     };
+    return () => {
+      delete win.__jycModalBack;
+    };
+  }, [isTv, selectedActor]);
+
+  // 演员资料弹窗打开时自动聚焦关闭按钮
+  useEffect(() => {
+    if (!selectedActor) return;
     const t = window.setTimeout(() => {
       closeActorBtnRef.current?.focus({ preventScroll: true });
     }, 40);
-    return () => {
-      window.clearTimeout(t);
-      delete win.__jycModalBack;
-    };
+    return () => window.clearTimeout(t);
   }, [selectedActor]);
 
   const seasons = show?.seasons || [];
@@ -264,7 +282,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         />
 
         {/* 悬浮返回 & 刷新 */}
-        <div className="absolute inset-x-0 top-0 safe-top px-4 md:px-6 pt-3 flex items-center justify-between">
+        <div ref={topBarRef} className="absolute inset-x-0 top-0 safe-top px-4 md:px-6 pt-3 flex items-center justify-between">
           <button
             ref={backBtnRef}
             type="button"

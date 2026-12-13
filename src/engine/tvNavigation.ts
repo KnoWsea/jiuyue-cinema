@@ -474,6 +474,22 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
   return false;
 }
 
+/**
+ * 将焦点切到指定顶部按钮并柔和推镜滚回页面最顶端（同帧锁死 WebView 聚焦抢滚，消除瞬跳）
+ */
+export function focusAndSmoothScrollToTop(el: HTMLElement | null, durationMs = 340): void {
+  if (!el) return;
+  const prevPageY = getPageScrollTop();
+  el.focus({ preventScroll: true });
+  if (getPageScrollTop() !== prevPageY) {
+    setPageScrollTop(prevPageY);
+  }
+  syncFocusedClass(el);
+  if (prevPageY > 1) {
+    animateVerticalScroll(null, 0, durationMs);
+  }
+}
+
 export function installTvKeyNavigator(onBack: () => boolean): () => void {
   const onFocusIn = (e: FocusEvent) => {
     const el = e.target as HTMLElement | null;
