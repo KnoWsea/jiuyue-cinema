@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   ClipboardPaste,
+  Clock,
   Cloud,
-  KeyRound,
+  CloudUpload,
   Link2,
   LogIn,
   LogOut,
@@ -10,14 +12,35 @@ import {
   PlayCircle,
   RefreshCw,
   Share2,
+  ShieldCheck,
   Smartphone,
   Tv,
+  UserCheck,
+  UserPlus,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
+import { DEFAULT_SYNC_REPO } from '../engine/accountSyncService';
 import { CINEMA_APP_VERSION, readClipboardTextSafe } from '../engine/otaService';
 import { buildCinemaShareLink, copyTextSafe } from '../engine/shareService';
 import { useCinema } from '../store/useCinemaStore';
 import type { DisplayMode } from '../types';
+
+function formatDateYmd(ts: number): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateTimeShort(ts: number): string {
+  const d = new Date(ts);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${m}-${day} ${hh}:${mm}`;
+}
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -25,13 +48,21 @@ export const SettingsPage: React.FC = () => {
     deviceModel,
     authStatus,
     user,
+    cloudSession,
     loginCloud,
     logoutCloud,
+    refreshAuth,
+    syncConfig,
+    accountSession,
+    syncingAccount,
+    openAccountModal,
+    logoutAccount,
+    disconnectSyncConfig,
+    syncAccountNow,
     roots,
+    progressMap,
     prefs,
     updatePrefs,
-    syncConfig,
-    saveSyncConfig,
     applyInviteCode,
     availableUpdate,
     checkingUpdate,
@@ -41,10 +72,26 @@ export const SettingsPage: React.FC = () => {
 
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [invitePaste, setInvitePaste] = useState('');
-  const [showSyncForm, setShowSyncForm] = useState(false);
-  const [syncRepo, setSyncRepo] = useState(syncConfig?.repo || 'KnoWsea/jiuyue-cinema-sync');
-  const [syncToken, setSyncToken] = useState(syncConfig?.token || '');
-  const [savingSync, setSavingSync] = useState(false);
+  const [checkingCloud, setCheckingCloud] = useState(false);
+
+  const cloudValidity = useMemo(() => {
+    if (!cloudSession || authStatus !== 'logged_in') return null;
+    const totalMs = 30 * 24 * 60 * 60 * 1000;
+    const remainMs = Math.max(0, cloudSession.expiresAt - Date.now());
+    const remainDays = Math.ceil(remainMs / (24 * 60 * 60 * 1000));
+    const pct = Math.max(2, Math.min(100, Math.round((remainMs / totalMs) * 100)));
+    const level: 'ok' | 'warn' | 'expired' =
+      remainMs <= 0 ? 'expired' : remainDays <= 5 ? 'warn' : 'ok';
+    return {
+      remainDays,
+      pct,
+      level,
+      expiresYmd: formatDateYmd(cloudSession.expiresAt),
+      loggedInText: formatDateTimeShort(cloudSession.loggedInAt),
+      verifiedText: formatDateTimeShort(cloudSession.lastVerifiedAt),
+      estimated: Boolean(cloudSession.estimated),
+    };
+  }, [cloudSession, authStatus]);
 
   const handleCopyShareLink = async () => {
     const link = buildCinemaShareLink({
@@ -55,36 +102,30 @@ export const SettingsPage: React.FC = () => {
     const ok = await copyTextSafe(link);
     showToast(
       ok
-        ? roots.length > 0
-          ? `已复制分享安装链接（已附带 ${roots.length} 个片库目录）`
-          : '已复制 App 下载安装链接'
+        ? syncConfig
+          ? '已复制家庭分享链接（含片库目录与同步库激活口令）'
+          : roots.length > 0
+            ? `已复制分享安装链接（已附带 ${roots.length} 个片库目录）`
+            : '已复制 App 下载安装链接'
         : '复制失败'
     );
   };
 
   const handleQuickPaste = async () => {
     const txt = await readClipboardTextSafe();
-    if (txt && (txt.includes('JYC1:') || txt.includes('setup='))) {
+    if (txt && (txt.includes('JYC1:') || txt.includes('LDD1:') || txt.includes('setup=') || txt.includes('sync='))) {
       const ok = await applyInviteCode(txt);
       if (ok) return;
     }
     setShowPasteBox((v) => !v);
   };
 
-  const handleSaveSync = async () => {
-    if (!syncToken.trim()) {
-      await saveSyncConfig(null);
-      setShowSyncForm(false);
-      return;
-    }
-    setSavingSync(true);
+  const handleVerifyCloud = async () => {
+    setCheckingCloud(true);
     try {
-      await saveSyncConfig({ repo: syncRepo.trim(), token: syncToken.trim() });
-      setShowSyncForm(false);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '绑定同步失败');
+      await refreshAuth(true);
     } finally {
-      setSavingSync(false);
+      setCheckingCloud(false);
     }
   };
 
@@ -94,11 +135,13 @@ export const SettingsPage: React.FC = () => {
     { value: 'tv', label: '投影仪 TV', icon: <Tv className="h-3.5 w-3.5" /> },
   ];
 
+  const watchedCount = Object.keys(progressMap).length;
+
   return (
     <div
       className={`mx-auto ${isTv ? 'max-w-4xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-3xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-3.5`}
     >
-      {/* 顶栏 + 热更新检查（完全对齐小厨房 SettingsPage） */}
+      {/* 顶栏 + 热更新检查（多国内节点并发测速，纯前端修改免重装秒更） */}
       <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
@@ -132,7 +175,103 @@ export const SettingsPage: React.FC = () => {
         </button>
       </header>
 
-      {/* 天翼云盘账号 */}
+      {/* 个人账号 & 跨设备独立进度同步（与老丢丢背诵共用同一仓库） */}
+      <section className="bistro-card p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {accountSession ? (
+              <UserCheck className="h-4 w-4 text-[#2E9E6B]" />
+            ) : (
+              <UserPlus className="h-4 w-4 text-[var(--primary)]" />
+            )}
+            <h2 className="text-sm font-extrabold text-[#3D261C]">个人账号与进度同步</h2>
+          </div>
+          {accountSession ? (
+            <span className="rounded-full bg-[#E8F9F0] px-2.5 py-0.5 text-[10px] font-extrabold text-[#217D53]">
+              {accountSession.username} · 独立档案
+            </span>
+          ) : (
+            <span className="text-[10px] font-bold text-[#9A7F6E]">本机访客模式</span>
+          )}
+        </div>
+
+        {accountSession ? (
+          <>
+            <div className="rounded-2xl border border-[#DFEFE6] bg-[#F4FBF7] px-3 py-2.5 space-y-1 text-[11px] font-bold text-[#3D5A4C]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 truncate">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#2E9E6B] shrink-0" />
+                  同库：{syncConfig?.repo || DEFAULT_SYNC_REPO}
+                </span>
+                <span className="shrink-0 tabular-nums text-[#217D53]">已记录 {watchedCount} 集</span>
+              </div>
+              <div className="text-[10px] text-[#6A8476] flex items-center justify-between gap-2 tabular-nums">
+                <span>档案路径：cinema/{accountSession.usernameKey}.json</span>
+                <span>
+                  {accountSession.lastSyncedAt ? `同步于 ${formatDateTimeShort(accountSession.lastSyncedAt)}` : '待同步'}
+                </span>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-tv-focusable="true"
+                disabled={syncingAccount}
+                onClick={() => void syncAccountNow(false)}
+                className="bistro-btn-primary flex-1 py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <CloudUpload className={`h-3.5 w-3.5 ${syncingAccount ? 'animate-pulse' : ''}`} />
+                {syncingAccount ? '同步中…' : '立即同步进度'}
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={openAccountModal}
+                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#3D261C]"
+              >
+                切换账号
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={logoutAccount}
+                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#C43E3A]"
+              >
+                退出
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-[11px] font-bold text-[#8C705F] leading-relaxed">
+              与「老丢丢背诵」共用同一套账号和私有同步库（{syncConfig?.repo || DEFAULT_SYNC_REPO}），支持直接用背诵账号登录，每个家人的观影进度单独保存，手机与投影仪自动接力续播。
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={openAccountModal}
+                className="bistro-btn-primary flex-1 py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                登录 / 注册账号
+              </button>
+              {syncConfig && (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={disconnectSyncConfig}
+                  className="bistro-btn-soft px-3 py-2.5 text-xs font-extrabold text-[#9A7F6E]"
+                >
+                  解绑库
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* 天翼云盘账号与 30 天登录有效期维护 */}
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -147,6 +286,61 @@ export const SettingsPage: React.FC = () => {
             <span className="text-[10px] font-bold text-[#9A7F6E]">未登录</span>
           )}
         </div>
+
+        {/* 30 天有效期可视化追踪条 */}
+        {cloudValidity && (
+          <div className="rounded-2xl border border-[var(--border-soft)] bg-[#FFF9F1] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-extrabold text-[#3D261C]">
+                <Clock
+                  className={`h-3.5 w-3.5 ${
+                    cloudValidity.level === 'ok'
+                      ? 'text-[#2E9E6B]'
+                      : cloudValidity.level === 'warn'
+                        ? 'text-[#E8922D]'
+                        : 'text-[#D9534F]'
+                  }`}
+                />
+                <span>
+                  {cloudValidity.level === 'expired'
+                    ? '预计已到 30 天有效期，建议重新登录'
+                    : `预计剩余约 ${cloudValidity.remainDays} 天（至 ${cloudValidity.expiresYmd}）`}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                disabled={checkingCloud}
+                onClick={() => void handleVerifyCloud()}
+                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--primary-dark)] shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {checkingCloud ? '探活中' : '检测有效'}
+              </button>
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-[#EFE0CF] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  cloudValidity.level === 'ok'
+                    ? 'bg-[#2E9E6B]'
+                    : cloudValidity.level === 'warn'
+                      ? 'bg-[#E8922D]'
+                      : 'bg-[#D9534F]'
+                }`}
+                style={{ width: `${cloudValidity.pct}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#8C705F] tabular-nums">
+              <span>
+                {cloudValidity.estimated ? '起算（旧登录推算）' : '登录时间'}：{cloudValidity.loggedInText}
+              </span>
+              <span>最近探活：{cloudValidity.verifiedText}</span>
+            </div>
+          </div>
+        )}
+
         <div className="flex gap-2">
           <button
             type="button"
@@ -155,7 +349,7 @@ export const SettingsPage: React.FC = () => {
             className="bistro-btn-primary flex-1 py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
           >
             <LogIn className="h-3.5 w-3.5" />
-            {authStatus === 'logged_in' ? '重新登录 / 切换账号' : '登录天翼云盘'}
+            {authStatus === 'logged_in' ? '重新登录 / 刷新30天' : '登录天翼云盘'}
           </button>
           {authStatus === 'logged_in' && (
             <button
@@ -171,14 +365,14 @@ export const SettingsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 分享安装与片库配置（对齐背诵 & 小厨房分享机制） */}
+      {/* 分享安装与片库配置（自动附带片库目录 + 家庭同步库激活口令） */}
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Share2 className="h-4 w-4 text-[#E8922D]" />
             <h2 className="text-sm font-extrabold text-[#3D261C]">分享给家人 / 投影仪</h2>
           </div>
-          <span className="text-[10px] font-bold text-[#9A7F6E]">自动附带片库目录</span>
+          <span className="text-[10px] font-bold text-[#9A7F6E]">附带目录与同步口令</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -208,7 +402,7 @@ export const SettingsPage: React.FC = () => {
               type="text"
               value={invitePaste}
               onChange={(e) => setInvitePaste(e.target.value)}
-              placeholder="粘贴收到的下载链接或 JYC1:... 口令"
+              placeholder="粘贴九月影院 JYC1:... 或老丢丢背诵 LDD1:... 链接"
               className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
             />
             <button
@@ -276,55 +470,6 @@ export const SettingsPage: React.FC = () => {
             {prefs.autoNext ? '已开启' : '已关闭'}
           </button>
         </div>
-      </section>
-
-      {/* 多端播放进度云同步（可选） */}
-      <section className="bistro-card p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <KeyRound className="h-4 w-4 text-[#2E9E6B]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">手机 ↔ 投影仪 进度同步</h2>
-          </div>
-          <button
-            type="button"
-            data-tv-focusable="true"
-            onClick={() => setShowSyncForm((v) => !v)}
-            className="text-xs font-extrabold text-[var(--primary-dark)] cursor-pointer"
-          >
-            {syncConfig ? '已开启 · 管理' : showSyncForm ? '收起' : '配置'}
-          </button>
-        </div>
-        <p className="text-[11px] font-bold text-[#8C705F]">
-          本机默认自动保存进度；如需手机和投影仪互通观看进度，可绑定私有 GitHub 仓库（和小厨房同一套机制）。
-        </p>
-
-        {showSyncForm && (
-          <div className="space-y-2 pt-1">
-            <input
-              type="text"
-              value={syncRepo}
-              onChange={(e) => setSyncRepo(e.target.value)}
-              placeholder="仓库名，例如 KnoWsea/jiuyue-cinema-sync"
-              className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none"
-            />
-            <input
-              type="password"
-              value={syncToken}
-              onChange={(e) => setSyncToken(e.target.value)}
-              placeholder="GitHub Fine-grained Token（留空保存即解绑）"
-              className="w-full rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-bold text-[#3D261C] outline-none"
-            />
-            <button
-              type="button"
-              data-tv-focusable="true"
-              disabled={savingSync}
-              onClick={() => void handleSaveSync()}
-              className="bistro-btn-primary w-full py-2 text-xs font-extrabold"
-            >
-              {savingSync ? '校验中…' : '保存进度同步配置'}
-            </button>
-          </div>
-        )}
       </section>
     </div>
   );

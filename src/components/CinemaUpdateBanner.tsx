@@ -16,6 +16,7 @@ export const CinemaUpdateBanner: React.FC = () => {
   const {
     showUpdateBanner,
     availableUpdate,
+    updateNeedsApk,
     updatingApp,
     updateProgress,
     applyUpdateNow,
@@ -29,8 +30,10 @@ export const CinemaUpdateBanner: React.FC = () => {
   const speed = formatSpeed(updateProgress?.speedBytesPerSec);
 
   const subtitle = updatingApp
-    ? ['极速热更中', pct !== null ? `${pct}%` : '', speed].filter(Boolean).join(' · ')
-    : availableUpdate.releaseNotes?.[0] || availableUpdate.releaseTitle || '点击右侧免重装极速更新';
+    ? [updateNeedsApk ? '高速下载安装包' : '免重装热更中', pct !== null ? `${pct}%` : '', speed].filter(Boolean).join(' · ')
+    : availableUpdate.releaseNotes?.[0] ||
+      availableUpdate.releaseTitle ||
+      (updateNeedsApk ? '含原生能力升级，点击下载安装' : '免重装极速热更新，点击右侧秒更');
 
   return (
     <div
@@ -45,7 +48,7 @@ export const CinemaUpdateBanner: React.FC = () => {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)] shrink-0">
-                新版本 v{ver}
+                {updateNeedsApk ? `安装包 v${ver}` : `热更新 v${ver}`}
               </span>
               <span className="text-xs font-extrabold text-[#3D261C] truncate">
                 {availableUpdate.releaseTitle || '发现九月影院更新'}
@@ -65,7 +68,7 @@ export const CinemaUpdateBanner: React.FC = () => {
               className="bistro-btn-primary inline-flex items-center gap-1 px-3 py-2 text-xs font-extrabold disabled:opacity-70 tabular-nums"
             >
               {updatingApp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {updatingApp ? (pct !== null ? `${pct}%` : '更新中') : '秒更'}
+              {updatingApp ? (pct !== null ? `${pct}%` : '更新中') : updateNeedsApk ? '升级' : '秒更'}
             </button>
             {!updatingApp && (
               <button

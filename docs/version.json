@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.1.0",
-  "versionCode": 110,
+  "appVersion": "1.1.1",
+  "versionCode": 111,
   "apkVersionCode": 110,
-  "bundleVersion": "1.1.0",
-  "bundleUrl": "ota/bundle-v1.1.0.zip",
+  "bundleVersion": "1.1.1",
+  "bundleUrl": "ota/bundle-v1.1.1.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.0.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.0.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.0.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.0.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.1.0.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.0.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.1.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.1.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.1.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.1.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.1.1.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.1.1.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.1.0.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.0/jiuyue-cinema-v1.1.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "播放器手势升级 + 手机/投影仪独立版",
+  "releaseTitle": "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期",
   "releaseNotes": [
-    "播放器新增：长按屏幕任意处 2 倍速、左右滑精准拖动进度、左侧调亮度、右侧调音量、双击快进/暂停、锁屏与横竖屏切换",
-    "新增独立投影仪 TV 版，兼容旧版 Android 投影仪 WebView 彻底解决白屏"
+    "新增账号登录/注册（与老丢丢背诵共用私有同步库，支持直接用背诵账号登录，每人观影进度独立保存）",
+    "新增天翼云盘 30 天登录有效期进度条与一键探活；播放器选集支持分季切换并默认定位当前集，底栏更矮更精简"
   ],
-  "updatedAt": "2026-12-13T16:51:03+08:00"
+  "updatedAt": "2026-12-13T17:09:14+08:00"
 }

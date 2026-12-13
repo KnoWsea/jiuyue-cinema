@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccountAuthModal } from './components/AccountAuthModal';
 import { BottomNav, type CinemaTab } from './components/BottomNav';
 import { CinemaUpdateBanner } from './components/CinemaUpdateBanner';
 import { HomePage } from './pages/HomePage';
@@ -9,7 +10,7 @@ import { ShowDetailPage } from './pages/ShowDetailPage';
 import { CinemaProvider, useCinema } from './store/useCinemaStore';
 
 const MainShell: React.FC = () => {
-  const { isTv, route, switchTab, toastMessage, availableUpdate } = useCinema();
+  const { isTv, route, switchTab, toastMessage, availableUpdate, accountModalOpen, closeAccountModal } = useCinema();
 
   const isPlayer = route.name === 'player';
   const activeTab: CinemaTab =
@@ -18,6 +19,7 @@ const MainShell: React.FC = () => {
   return (
     <div className="min-h-screen bg-cinema-paper safe-top relative">
       {!isPlayer && <CinemaUpdateBanner />}
+      <AccountAuthModal open={accountModalOpen} onClose={closeAccountModal} />
 
       {toastMessage && (
         <div className="fixed inset-x-0 bottom-28 md:bottom-16 z-[60] flex justify-center px-4 pointer-events-none">

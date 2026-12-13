@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.1.0",
-  "versionCode": 110,
+  "appVersion": "1.1.1",
+  "versionCode": 111,
   "apkVersionCode": 110,
-  "bundleVersion": "1.1.0",
-  "bundleUrl": "ota/bundle-tv-v1.1.0.zip",
+  "bundleVersion": "1.1.1",
+  "bundleUrl": "ota/bundle-tv-v1.1.1.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.0.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.0.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.0.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.0.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.0.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.0.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.1.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.1.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.1.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.1.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.1.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.1.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.0.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.0/jiuyue-cinema-tv-v1.1.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "投影仪 TV 专用版（兼容旧版 WebView）",
+  "releaseTitle": "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期",
   "releaseNotes": [
-    "专门为安卓投影仪优化：ES2015 兼容包 + 解包 Tailwind CSS @layer，解决老旧系统 WebView 白屏",
-    "默认横屏 TV 遥控器模式，方向键空间寻焦，支持长按右键 2 倍速与下键选集"
+    "支持账号登录/注册与老丢丢背诵同库互通，手机与投影仪按用户独立同步观影进度",
+    "新增天翼云盘 30 天登录有效期追踪；播放器支持按季分类选集并自动聚焦当前集，底部控制条更紧凑"
   ],
-  "updatedAt": "2026-12-13T16:51:47+08:00"
+  "updatedAt": "2026-12-13T17:09:31+08:00"
 }

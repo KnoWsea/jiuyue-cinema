@@ -52,10 +52,40 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const { isTv, shows, progressMap, recordProgress, prefs, goBack, showToast } = useCinema();
 
   const show = shows[rootId];
+  const [curSeasonKey, setCurSeasonKey] = useState(seasonKey);
   const [curFileId, setCurFileId] = useState(fileId);
-  const loc = useMemo(() => (show ? findEpisode(show, seasonKey, curFileId) : null), [show, seasonKey, curFileId]);
+  const loc = useMemo(
+    () => (show ? findEpisode(show, curSeasonKey, curFileId) : null),
+    [show, curSeasonKey, curFileId]
+  );
   const episode = loc ? loc.season.episodes[loc.index] : null;
-  const nextEpisode = loc && loc.index + 1 < loc.season.episodes.length ? loc.season.episodes[loc.index + 1] : null;
+  const nextTarget = useMemo(() => {
+    if (!show || !loc) return null;
+    if (loc.index + 1 < loc.season.episodes.length) {
+      return {
+        seasonKey: loc.season.key,
+        seasonLabel: loc.season.label,
+        index: loc.index + 1,
+        episode: loc.season.episodes[loc.index + 1],
+      };
+    }
+    const sIdx = show.seasons.findIndex((s) => s.key === loc.season.key);
+    if (sIdx >= 0 && sIdx + 1 < show.seasons.length && show.seasons[sIdx + 1].episodes.length > 0) {
+      const nextSeason = show.seasons[sIdx + 1];
+      return {
+        seasonKey: nextSeason.key,
+        seasonLabel: nextSeason.label,
+        index: 0,
+        episode: nextSeason.episodes[0],
+      };
+    }
+    return null;
+  }, [show, loc]);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSeasonKey, setDrawerSeasonKey] = useState(seasonKey);
+  const activeEpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const activeSeasonTabRef = useRef<HTMLButtonElement | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [streamUrl, setStreamUrl] = useState('');
@@ -66,7 +96,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [duration, setDuration] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [hudVisible, setHudVisible] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [locked, setLocked] = useState(false);
   const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [landscape, setLandscape] = useState(true);
@@ -102,6 +131,29 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     pointerId: -1,
     moved: false,
   });
+
+  // 打开选集抽屉时，默认切到当前正在播放的季，并平滑定位到当前集
+  useEffect(() => {
+    if (!drawerOpen || !loc) return;
+    setDrawerSeasonKey(loc.season.key);
+  }, [drawerOpen, loc]);
+
+  useEffect(() => {
+    if (!drawerOpen || !loc) return;
+    const t = window.setTimeout(() => {
+      activeSeasonTabRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
+      if (drawerSeasonKey === loc.season.key && activeEpBtnRef.current) {
+        activeEpBtnRef.current.scrollIntoView({ block: 'center', behavior: 'auto' });
+        if (isTv) activeEpBtnRef.current.focus({ preventScroll: true });
+      }
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [drawerOpen, drawerSeasonKey, loc, isTv]);
+
+  const drawerSeason = useMemo(() => {
+    if (!show) return null;
+    return show.seasons.find((s) => s.key === drawerSeasonKey) || loc?.season || show.seasons[0] || null;
+  }, [show, drawerSeasonKey, loc]);
 
   // 进入全屏横屏 + 屏幕常亮，退出恢复
   useEffect(() => {
@@ -533,9 +585,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }}
         onEnded={() => {
           persistProgress(true);
-          if (prefs.autoNext && nextEpisode) {
-            showToast(`即将连播下一集：${loc.index + 2}、${nextEpisode.title}`);
-            setCurFileId(nextEpisode.fileId);
+          if (prefs.autoNext && nextTarget) {
+            showToast(`即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`);
+            setCurSeasonKey(nextTarget.seasonKey);
+            setCurFileId(nextTarget.episode.fileId);
           } else {
             setHudVisible(true);
           }
@@ -668,42 +721,42 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 顶底控制条 */}
+      {/* 顶底控制条（更低矮紧凑，减少遮挡画面） */}
       {hudVisible && !locked && !error && (
-        <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none">
+        <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 pointer-events-none">
           {/* 顶栏 */}
           <div
-            className="pointer-events-auto flex items-center justify-between gap-3 px-4 md:px-6 pt-4 safe-top text-white"
+            className="pointer-events-auto flex items-center justify-between gap-2.5 px-3 md:px-6 pt-2.5 pb-1 safe-top text-white"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => {
                   persistProgress(true);
                   goBack();
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
                 aria-label="返回"
               >
-                <ChevronLeft className="h-6 w-6" />
+                <ChevronLeft className="h-5 w-5" />
               </button>
               <div className="min-w-0">
-                <div className="text-sm md:text-base font-extrabold truncate">
+                <div className="text-xs md:text-sm font-extrabold truncate">
                   {loc.index + 1}、{episode.title}
                 </div>
-                <div className="text-[11px] font-bold text-white/70 truncate">
+                <div className="text-[10px] font-bold text-white/70 truncate">
                   {show.root.name} · {loc.season.label}
                   {episode.date ? ` · ${episode.date}` : ''}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={cycleSpeed}
-                className="rounded-xl bg-white/15 hover:bg-white/25 px-2.5 py-2 text-xs font-extrabold tabular-nums cursor-pointer"
+                className="rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-extrabold tabular-nums cursor-pointer"
               >
                 {SPEEDS[speedIdx]}x
               </button>
@@ -713,39 +766,39 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   setFillMode((m) => (m === 'contain' ? 'cover' : 'contain'));
                   flashHint(fillMode === 'contain' ? '画面：铺满裁剪' : '画面：完整适应');
                 }}
-                className="rounded-xl bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+                className="rounded-lg bg-white/15 hover:bg-white/25 p-1.5 text-white cursor-pointer"
                 aria-label="切换画面比例"
               >
-                {fillMode === 'contain' ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
+                {fillMode === 'contain' ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
               </button>
               {!isTv && isNativeCloud() && (
                 <button
                   type="button"
                   onClick={toggleOrientation}
-                  className="rounded-xl bg-white/15 hover:bg-white/25 p-2 text-white cursor-pointer"
+                  className="rounded-lg bg-white/15 hover:bg-white/25 p-1.5 text-white cursor-pointer"
                   aria-label="旋转横竖屏"
                 >
-                  <RotateCw className="h-4 w-4" />
+                  <RotateCw className="h-3.5 w-3.5" />
                 </button>
               )}
               {episode.subtitleFileId && (
                 <button
                   type="button"
                   onClick={() => void toggleSubtitle()}
-                  className={`rounded-xl px-2.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                  className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
                     subEnabled ? 'bg-[#D9534F] text-white' : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
-                  <Subtitles className="h-4 w-4" />
+                  <Subtitles className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">字幕</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setDrawerOpen((v) => !v)}
-                className="rounded-xl bg-white/15 hover:bg-white/25 px-2.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
               >
-                <ListVideo className="h-4 w-4" />
+                <ListVideo className="h-3.5 w-3.5" />
                 选集
               </button>
             </div>
@@ -754,7 +807,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           {/* 左侧锁屏按钮（手机端防误触） */}
           {!isTv && (
             <div
-              className="pointer-events-auto self-start pl-4"
+              className="pointer-events-auto self-start pl-3"
               onPointerDown={(e) => e.stopPropagation()}
             >
               <button
@@ -763,21 +816,21 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   setLocked(true);
                   flashHint('已锁屏，轻点左侧解锁');
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white/90 hover:bg-black/70 cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white/90 hover:bg-black/70 cursor-pointer"
                 aria-label="锁屏防误触"
               >
-                <Unlock className="h-4 w-4" />
+                <Unlock className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
 
-          {/* 底部进度条与按钮 */}
+          {/* 精简低矮底部控制条 */}
           <div
-            className="pointer-events-auto px-4 md:px-8 pb-5 safe-bottom space-y-2.5 text-white"
+            className="pointer-events-auto px-3 md:px-6 pb-2 pt-0.5 safe-bottom space-y-1 text-white"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 text-xs font-extrabold tabular-nums">
-              <span>{formatDuration(currentTime)}</span>
+            <div className="flex items-center gap-2 text-[11px] font-extrabold tabular-nums">
+              <span className="min-w-[38px] text-right">{formatDuration(currentTime)}</span>
               <input
                 type="range"
                 min={0}
@@ -790,101 +843,174 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   if (videoRef.current) videoRef.current.currentTime = t;
                   bumpHud();
                 }}
-                className="flex-1 accent-[#D9534F] h-1.5 cursor-pointer"
+                className="flex-1 accent-[#D9534F] h-1 cursor-pointer"
               />
-              <span>{formatDuration(duration)}</span>
+              <span className="min-w-[38px]">{formatDuration(duration)}</span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={togglePlay}
-                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[#D9534F] text-white cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D9534F] text-white cursor-pointer"
                   aria-label={playing ? '暂停' : '播放'}
                 >
-                  {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 fill-current ml-0.5" />}
+                  {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => seekBy(-15)}
-                  className="flex h-10 px-3 items-center gap-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+                  className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
-                  <Rewind className="h-4 w-4" />
+                  <Rewind className="h-3.5 w-3.5" />
                   15s
                 </button>
                 <button
                   type="button"
                   onClick={() => seekBy(15)}
-                  className="flex h-10 px-3 items-center gap-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+                  className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
                   15s
-                  <FastForward className="h-4 w-4" />
+                  <FastForward className="h-3.5 w-3.5" />
                 </button>
-                {nextEpisode && (
+                {nextTarget && (
                   <button
                     type="button"
                     onClick={() => {
                       persistProgress(true);
-                      setCurFileId(nextEpisode.fileId);
+                      setCurSeasonKey(nextTarget.seasonKey);
+                      setCurFileId(nextTarget.episode.fileId);
                     }}
-                    className="flex h-10 px-3.5 items-center gap-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+                    className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                   >
-                    <SkipForward className="h-4 w-4" />
+                    <SkipForward className="h-3.5 w-3.5" />
                     下一集
                   </button>
                 )}
               </div>
-              <span className="hidden md:inline text-[11px] font-bold text-white/65">
-                {isTv
-                  ? '←/→ 快进15s · 长按→ 2倍速 · OK 暂停 · ↓ 选集'
-                  : '长按任意处 2倍速 · 左右滑进度 · 左侧亮度 · 右侧音量 · 双击快进/暂停'}
-              </span>
+
+              <div className="flex items-center gap-2">
+                <span className="hidden lg:inline text-[10px] font-bold text-white/60">
+                  {isTv
+                    ? '←/→ 快进 · 长按→ 2倍速 · OK 暂停 · ↓ 选集'
+                    : '长按任意处 2倍速 · 左右滑进度 · 左亮度右音量'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen((v) => !v)}
+                  className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+                >
+                  <ListVideo className="h-3.5 w-3.5 text-[#F59E3F]" />
+                  <span>
+                    {loc.season.label} · 第{loc.index + 1}集
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* 右侧选集抽屉 */}
-      {drawerOpen && (
+      {/* 右侧分季选集抽屉（按季分类，默认自动定位到当前季和当前集） */}
+      {drawerOpen && drawerSeason && (
         <div
           data-tv-modal="true"
-          className="absolute inset-y-0 right-0 z-20 w-80 max-w-[85vw] bg-[#1E1410]/95 backdrop-blur-md border-l border-white/15 p-4 flex flex-col gap-3 text-white"
+          className="absolute inset-y-0 right-0 z-20 w-80 md:w-96 max-w-[88vw] bg-[#1E1410]/96 backdrop-blur-md border-l border-white/15 p-3.5 flex flex-col gap-2.5 text-white"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-extrabold">
-              {loc.season.label}（{loc.season.episodes.length} 集）
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold truncate">
+                {show.root.name} · 选集
+              </div>
+              <div className="text-[10px] font-bold text-white/65">
+                当前：{loc.season.label} 第 {loc.index + 1} 集（共 {show.episodeCount} 集）
+              </div>
             </div>
             <button
               type="button"
+              data-tv-focusable="true"
               onClick={() => setDrawerOpen(false)}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold cursor-pointer"
+              className="rounded-lg bg-white/12 hover:bg-white/22 px-2.5 py-1 text-xs font-bold shrink-0 cursor-pointer"
             >
               关闭
             </button>
           </div>
+
+          {/* 季分类切换栏 */}
+          {show.seasons.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0">
+              {show.seasons.map((s) => {
+                const selected = s.key === drawerSeason.key;
+                const isPlayingSeason = s.key === loc.season.key;
+                return (
+                  <button
+                    key={s.key}
+                    ref={selected ? activeSeasonTabRef : undefined}
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setDrawerSeasonKey(s.key)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-[#D9534F] text-white shadow-sm'
+                        : 'bg-white/10 hover:bg-white/20 text-white/80'
+                    }`}
+                  >
+                    {isPlayingSeason && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-[#FFD666]' : 'bg-[#D9534F]'}`}
+                      />
+                    )}
+                    <span>{s.label}</span>
+                    <span className="text-[10px] opacity-75 tabular-nums">{s.episodes.length}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 该季剧集列表 */}
           <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-            {loc.season.episodes.map((ep, idx) => {
+            {drawerSeason.episodes.map((ep, idx) => {
               const active = ep.fileId === episode.fileId;
+              const prog = progressMap[ep.fileId];
               return (
                 <button
                   key={ep.fileId}
+                  ref={active ? activeEpBtnRef : undefined}
                   type="button"
                   data-tv-focusable="true"
                   onClick={() => {
                     persistProgress(true);
+                    setCurSeasonKey(drawerSeason.key);
                     setCurFileId(ep.fileId);
                     setDrawerOpen(false);
                   }}
-                  className={`w-full rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer ${
-                    active ? 'bg-[#D9534F] text-white font-extrabold' : 'bg-white/10 hover:bg-white/20 text-white/90 font-bold'
+                  className={`w-full rounded-xl px-3 py-2 text-left transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#D9534F] text-white font-extrabold ring-1 ring-[#FFD666]/60'
+                      : 'bg-white/10 hover:bg-white/20 text-white/90 font-bold'
                   }`}
                 >
-                  <div className="text-xs line-clamp-2">
-                    {idx + 1}、{ep.title}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs line-clamp-2 leading-snug">
+                      {idx + 1}、{ep.title}
+                    </div>
+                    {active && (
+                      <span className="shrink-0 rounded-md bg-black/25 px-1.5 py-0.5 text-[9px] font-extrabold text-[#FFD666]">
+                        播放中
+                      </span>
+                    )}
                   </div>
-                  {ep.date && <div className="mt-0.5 text-[10px] opacity-75 tabular-nums">{ep.date}</div>}
+                  <div className="mt-0.5 flex items-center gap-2 text-[10px] opacity-75 tabular-nums">
+                    {ep.date && <span>{ep.date}</span>}
+                    {prog?.finished ? (
+                      <span className="text-[#8CE6B4]">已看完</span>
+                    ) : prog && prog.position >= 5 ? (
+                      <span className="text-[#FFD666]">看到 {formatDuration(prog.position)}</span>
+                    ) : null}
+                  </div>
                 </button>
               );
             })}

@@ -2,6 +2,18 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
+  DEFAULT_SYNC_REPO,
+  loadAccountSession,
+  loadAccountSyncConfig,
+  loginCinemaAccount,
+  parseAccountSyncInput,
+  registerCinemaAccount,
+  saveAccountSession,
+  saveAccountSyncConfig,
+  syncCinemaUserWithCloud,
+  verifyAccountSyncConfig,
+} from '../engine/accountSyncService';
+import {
   Cloud189,
   SessionExpiredError,
   getFileText,
@@ -22,23 +34,25 @@ import {
   type CinemaDownloadProgress,
   type CinemaVersionManifest,
 } from '../engine/otaService';
-import {
-  loadLocalProgress,
-  loadSyncConfig,
-  mergeProgressMaps,
-  pullRemoteProgress,
-  pushRemoteProgress,
-  saveLocalProgress,
-  saveSyncConfigLocal,
-  type ProgressSyncConfig,
-} from '../engine/progressService';
+import { loadLocalProgress, mergeProgressMaps, saveLocalProgress } from '../engine/progressService';
 import { decodeCinemaInviteCode, extractCinemaInviteFromLocation } from '../engine/shareService';
 import { installTvKeyNavigator } from '../engine/tvNavigation';
-import type { CinemaPrefs, LibraryRoot, PlaybackProgress, Route, ShowData } from '../types';
+import type {
+  CinemaAuthSession,
+  CinemaPrefs,
+  CinemaSyncConfig,
+  CloudSessionMeta,
+  LibraryRoot,
+  PlaybackProgress,
+  Route,
+  ShowData,
+} from '../types';
 
 const ROOTS_KEY = 'jyc_roots_v1';
 const SHOWS_CACHE_KEY = 'jyc_shows_cache_v1';
 const PREFS_KEY = 'jyc_prefs_v1';
+const CLOUD_SESSION_KEY = 'jyc_cloud_session_v1';
+const CLOUD_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 天翼云盘勾选 30 天免登录周期
 
 const DEFAULT_PREFS: CinemaPrefs = {
   displayMode: 'auto',
@@ -57,7 +71,8 @@ function loadJson<T>(key: string, fallback: T): T {
 
 function saveJson(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    if (value === null || value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore storage quota errors
   }
@@ -72,12 +87,27 @@ interface CinemaContextValue {
   goBack: () => boolean;
   switchTab: (tab: 'home' | 'library' | 'settings') => void;
 
-  // 天翼云盘会话
+  // 天翼云盘会话与 30 天有效期追踪
   authStatus: 'checking' | 'logged_in' | 'logged_out';
   user: CloudUser | null;
+  cloudSession: CloudSessionMeta | null;
   loginCloud: () => Promise<boolean>;
   logoutCloud: () => Promise<void>;
-  refreshAuth: () => Promise<boolean>;
+  refreshAuth: (manual?: boolean) => Promise<boolean>;
+
+  // 用户账号与云端独立进度同步（与老丢丢背诵同库互通）
+  syncConfig: CinemaSyncConfig | null;
+  accountSession: CinemaAuthSession | null;
+  syncingAccount: boolean;
+  accountModalOpen: boolean;
+  openAccountModal: () => void;
+  closeAccountModal: () => void;
+  activateSyncByInput: (raw: string) => Promise<CinemaSyncConfig>;
+  disconnectSyncConfig: () => void;
+  loginAccount: (username: string, password: string, overrideSyncInput?: string) => Promise<void>;
+  registerAccount: (username: string, password: string, overrideSyncInput?: string) => Promise<void>;
+  logoutAccount: () => void;
+  syncAccountNow: (silent?: boolean) => Promise<void>;
 
   // 片库与刮削数据
   roots: LibraryRoot[];
@@ -88,12 +118,9 @@ interface CinemaContextValue {
   scanRoot: (rootId: string, silent?: boolean) => Promise<void>;
   scanAllRoots: (silent?: boolean) => Promise<void>;
 
-  // 播放进度与同步
+  // 播放进度（按账号完全隔离）
   progressMap: Record<string, PlaybackProgress>;
   recordProgress: (entry: PlaybackProgress, flushCloud?: boolean) => void;
-  syncConfig: ProgressSyncConfig | null;
-  saveSyncConfig: (cfg: ProgressSyncConfig | null) => Promise<void>;
-  syncProgressNow: () => Promise<void>;
 
   // 偏好与邀请导入
   prefs: CinemaPrefs;
@@ -102,6 +129,7 @@ interface CinemaContextValue {
 
   // OTA 热更新（对齐背诵 & 小厨房）
   availableUpdate: CinemaVersionManifest | null;
+  updateNeedsApk: boolean;
   showUpdateBanner: boolean;
   checkingUpdate: boolean;
   updatingApp: boolean;
@@ -130,8 +158,28 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const routeStackRef = useRef(routeStack);
   routeStackRef.current = routeStack;
 
+  // 天翼云盘状态 + 30天有效期元数据
   const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>('checking');
   const [user, setUser] = useState<CloudUser | null>(null);
+  const [cloudSession, setCloudSession] = useState<CloudSessionMeta | null>(() =>
+    loadJson<CloudSessionMeta | null>(CLOUD_SESSION_KEY, null)
+  );
+  const cloudSessionRef = useRef(cloudSession);
+  cloudSessionRef.current = cloudSession;
+
+  // 用户账号与云同步状态
+  const [syncConfig, setSyncConfig] = useState<CinemaSyncConfig | null>(() => loadAccountSyncConfig());
+  const syncCfgRef = useRef(syncConfig);
+  syncCfgRef.current = syncConfig;
+
+  const [accountSession, setAccountSession] = useState<CinemaAuthSession | null>(() => loadAccountSession());
+  const accountSessionRef = useRef(accountSession);
+  accountSessionRef.current = accountSession;
+
+  const [syncingAccount, setSyncingAccount] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const syncingAccountRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
 
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
   const [shows, setShows] = useState<Record<string, ShowData>>(() => loadJson<Record<string, ShowData>>(SHOWS_CACHE_KEY, {}));
@@ -139,15 +187,15 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
 
-  const [progressMap, setProgressMap] = useState<Record<string, PlaybackProgress>>(() => loadLocalProgress());
+  // 按当前登录用户加载专属播放进度桶（未登录则用本机访客桶）
+  const [progressMap, setProgressMap] = useState<Record<string, PlaybackProgress>>(() =>
+    loadLocalProgress(loadAccountSession()?.usernameKey)
+  );
   const progressRef = useRef(progressMap);
   progressRef.current = progressMap;
-  const [syncConfig, setSyncConfig] = useState<ProgressSyncConfig | null>(() => loadSyncConfig());
-  const syncCfgRef = useRef(syncConfig);
-  syncCfgRef.current = syncConfig;
-  const pushTimerRef = useRef<number | null>(null);
 
   const [availableUpdate, setAvailableUpdate] = useState<CinemaVersionManifest | null>(null);
+  const [updateNeedsApk, setUpdateNeedsApk] = useState(false);
   const [showUpdateBanner, setShowUpdateBanner] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updatingApp, setUpdatingApp] = useState(false);
@@ -166,13 +214,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2800);
   }, []);
 
+  const updateCloudSession = useCallback((meta: CloudSessionMeta | null) => {
+    setCloudSession(meta);
+    saveJson(CLOUD_SESSION_KEY, meta);
+  }, []);
+
   const isTv = useMemo(() => {
     if (prefs.displayMode === 'tv') return true;
     if (prefs.displayMode === 'phone') return false;
     return IS_TV_EDITION || detectedTv;
   }, [prefs.displayMode, detectedTv]);
 
-  // TV 模式下每次切换路由自动聚焦第一个可聚焦控件，避免遥控器刚进页找不到焦点
+  // TV 模式下每次切换路由自动聚焦第一个可聚焦控件
   useEffect(() => {
     if (!isTv || route.name === 'player') return;
     const t = window.setTimeout(() => {
@@ -186,7 +239,6 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     document.documentElement.classList.toggle('tv-mode', isTv);
   }, [isTv]);
 
-  // 探测设备是否是安卓投影仪/电视
   useEffect(() => {
     if (isNativeCloud()) {
       Cloud189.getEnv()
@@ -211,6 +263,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const goBack = useCallback((): boolean => {
+    if (accountModalOpen) {
+      setAccountModalOpen(false);
+      return true;
+    }
     const stack = routeStackRef.current;
     if (stack.length > 1) {
       setRouteStack((prev) => prev.slice(0, -1));
@@ -222,9 +278,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return true;
     }
     return false;
-  }, []);
+  }, [accountModalOpen]);
 
-  // 注册 Android 物理返回键 + TV 遥控器方向键空间导航
   useEffect(() => {
     const uninstallKeys = installTvKeyNavigator(goBack);
     let capHandle: { remove: () => Promise<void> } | null = null;
@@ -253,7 +308,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
-  // ---------------- 天翼云盘认证与片库扫描 ----------------
+  // ---------------- 天翼云盘认证、30天有效期维护与片库扫描 ----------------
 
   const scanRootInternal = useCallback(
     async (root: LibraryRoot, silent = false) => {
@@ -265,6 +320,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           saveJson(SHOWS_CACHE_KEY, next);
           return next;
         });
+        if (cloudSessionRef.current) {
+          updateCloudSession({ ...cloudSessionRef.current, lastVerifiedAt: Date.now() });
+        }
         if (!silent) {
           showToast(`已更新「${data.meta.title || root.name}」，共 ${data.episodeCount} 集`);
         }
@@ -272,6 +330,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (err instanceof SessionExpiredError) {
           setAuthStatus('logged_out');
           setUser(null);
+          updateCloudSession(null);
           if (!silent) showToast('天翼云盘登录已失效，请重新登录');
         } else if (!silent) {
           showToast(err instanceof Error ? err.message : '扫描目录失败');
@@ -280,7 +339,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setScanningIds((prev) => ({ ...prev, [root.id]: false }));
       }
     },
-    [showToast]
+    [showToast, updateCloudSession]
   );
 
   const scanRoot = useCallback(
@@ -300,31 +359,59 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [scanRootInternal]
   );
 
-  const refreshAuth = useCallback(async (): Promise<boolean> => {
-    if (!isNativeCloud()) {
-      setAuthStatus('logged_out');
-      setUser(null);
-      return false;
-    }
-    setAuthStatus('checking');
-    try {
-      const info = await getUserInfo();
-      setUser(info);
-      setAuthStatus('logged_in');
-      return true;
-    } catch {
-      setUser(null);
-      setAuthStatus('logged_out');
-      return false;
-    }
-  }, []);
+  const refreshAuth = useCallback(
+    async (manual = false): Promise<boolean> => {
+      if (!isNativeCloud()) {
+        setAuthStatus('logged_out');
+        setUser(null);
+        return false;
+      }
+      setAuthStatus('checking');
+      try {
+        const info = await getUserInfo();
+        const now = Date.now();
+        setUser(info);
+        setAuthStatus('logged_in');
+        const cur = cloudSessionRef.current;
+        if (cur && cur.loggedInAt > 0) {
+          updateCloudSession({ ...cur, lastVerifiedAt: now });
+        } else {
+          // 兼容从旧版已登录升级上来的情况：按当前时间起算并标注为推算值
+          updateCloudSession({
+            loggedInAt: now,
+            expiresAt: now + CLOUD_SESSION_TTL_MS,
+            lastVerifiedAt: now,
+            estimated: true,
+          });
+        }
+        if (manual) showToast('天翼云盘登录会话正常有效');
+        return true;
+      } catch {
+        setUser(null);
+        setAuthStatus('logged_out');
+        updateCloudSession(null);
+        if (manual) showToast('天翼云盘登录已失效，请重新登录');
+        return false;
+      }
+    },
+    [showToast, updateCloudSession]
+  );
 
   const loginCloud = useCallback(async (): Promise<boolean> => {
     try {
-      await cloudOpenLogin();
-      const ok = await refreshAuth();
+      const completed = await cloudOpenLogin();
+      const ok = await refreshAuth(false);
       if (ok) {
-        showToast('天翼云盘已登录');
+        if (completed) {
+          const now = Date.now();
+          updateCloudSession({
+            loggedInAt: now,
+            expiresAt: now + CLOUD_SESSION_TTL_MS,
+            lastVerifiedAt: now,
+            estimated: false,
+          });
+        }
+        showToast('天翼云盘已登录（预计有效 30 天）');
         if (rootsRef.current.length > 0) {
           void scanAllRoots(true);
         }
@@ -334,13 +421,177 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       showToast(err instanceof Error ? err.message : '打开登录页失败');
       return false;
     }
-  }, [refreshAuth, scanAllRoots, showToast]);
+  }, [refreshAuth, scanAllRoots, showToast, updateCloudSession]);
 
   const logoutCloud = useCallback(async () => {
     await cloudLogout();
     setUser(null);
     setAuthStatus('logged_out');
+    updateCloudSession(null);
     showToast('已退出天翼云盘登录');
+  }, [showToast, updateCloudSession]);
+
+  // ---------------- 用户账号注册 / 登录 / 独立进度云同步 ----------------
+
+  const activateSyncByInput = useCallback(async (raw: string): Promise<CinemaSyncConfig> => {
+    const parsed = parseAccountSyncInput(raw, syncCfgRef.current?.repo || DEFAULT_SYNC_REPO);
+    if (!parsed) {
+      throw new Error('未能识别邀请链接或口令，请粘贴背诵/影院邀请链接或 GitHub Token');
+    }
+    await verifyAccountSyncConfig(parsed);
+    saveAccountSyncConfig(parsed);
+    setSyncConfig(parsed);
+    return parsed;
+  }, []);
+
+  const disconnectSyncConfig = useCallback(() => {
+    saveAccountSyncConfig(null);
+    setSyncConfig(null);
+    saveAccountSession(null);
+    setAccountSession(null);
+    const guest = loadLocalProgress(null);
+    setProgressMap(guest);
+    showToast('已解绑家庭同步库并切回本机访客进度');
+  }, [showToast]);
+
+  const syncAccountNow = useCallback(
+    async (silent = true) => {
+      const cfg = syncCfgRef.current;
+      const sess = accountSessionRef.current;
+      if (!cfg || !sess || syncingAccountRef.current) return;
+      syncingAccountRef.current = true;
+      setSyncingAccount(true);
+      try {
+        const res = await syncCinemaUserWithCloud(cfg, sess, progressRef.current, rootsRef.current);
+        if (res.status === 'auth_invalid') {
+          saveAccountSession(null);
+          setAccountSession(null);
+          setProgressMap(loadLocalProgress(null));
+          if (!silent) showToast('账号密码已在其他设备变更，请重新登录');
+          return;
+        }
+        setProgressMap(res.mergedProgress);
+        saveLocalProgress(res.mergedProgress, sess.usernameKey);
+
+        if (res.mergedRoots.length > rootsRef.current.length) {
+          setRoots(res.mergedRoots);
+          saveJson(ROOTS_KEY, res.mergedRoots);
+        }
+
+        const updatedSess: CinemaAuthSession = {
+          ...sess,
+          lastSyncedAt: res.syncedAt,
+          remoteSha: res.remoteSha,
+        };
+        setAccountSession(updatedSess);
+        saveAccountSession(updatedSess);
+
+        if (!silent) {
+          showToast(
+            res.pulled && res.pushed
+              ? '已完成双向同步'
+              : res.pulled
+                ? '已拉取云端最新观影进度'
+                : res.pushed
+                  ? '已上传本地观影进度到云端'
+                  : '观影进度已是最新'
+          );
+        }
+      } catch (err) {
+        if (!silent) showToast(err instanceof Error ? err.message : '同步失败，请稍后重试');
+      } finally {
+        syncingAccountRef.current = false;
+        setSyncingAccount(false);
+      }
+    },
+    [showToast]
+  );
+
+  const loginAccount = useCallback(
+    async (username: string, password: string, overrideSyncInput?: string) => {
+      const cfg = overrideSyncInput ? await activateSyncByInput(overrideSyncInput) : syncCfgRef.current;
+      if (!cfg) throw new Error('请先粘贴邀请链接或 Token 激活家庭同步库');
+
+      const key = username.trim().toLowerCase();
+      const userLocal = loadLocalProgress(key);
+      // 若该用户本地尚无记录且当前处于未登录访客态，可继承本机访客刚看的进度，避免丢进度
+      const seedProgress =
+        Object.keys(userLocal).length > 0
+          ? userLocal
+          : !accountSessionRef.current
+            ? loadLocalProgress(null)
+            : {};
+
+      const { session, file, migratedFromMemo } = await loginCinemaAccount(
+        cfg,
+        username,
+        password,
+        seedProgress,
+        rootsRef.current
+      );
+
+      const mergedProgress = mergeProgressMaps(seedProgress, file.progress || {});
+      saveLocalProgress(mergedProgress, session.usernameKey);
+      setProgressMap(mergedProgress);
+
+      if (Array.isArray(file.roots) && file.roots.length > 0) {
+        setRoots((prev) => {
+          const map = new Map(prev.map((r) => [r.id, r]));
+          for (const r of file.roots!) {
+            if (r?.id && r?.name) map.set(r.id, r);
+          }
+          const next = Array.from(map.values());
+          saveJson(ROOTS_KEY, next);
+          return next;
+        });
+      }
+
+      saveAccountSession(session);
+      setAccountSession(session);
+      showToast(
+        migratedFromMemo
+          ? `已用老丢丢背诵账号「${session.username}」自动登录并开启独立影院进度！`
+          : `欢迎回来，${session.username}！已切换为你的专属进度`
+      );
+      window.setTimeout(() => void syncAccountNow(true), 500);
+    },
+    [activateSyncByInput, showToast, syncAccountNow]
+  );
+
+  const registerAccount = useCallback(
+    async (username: string, password: string, overrideSyncInput?: string) => {
+      const cfg = overrideSyncInput ? await activateSyncByInput(overrideSyncInput) : syncCfgRef.current;
+      if (!cfg) throw new Error('请先粘贴邀请链接或 Token 激活家庭同步库');
+
+      const seedProgress = !accountSessionRef.current ? loadLocalProgress(null) : {};
+      const { session, linkedMemoAccount } = await registerCinemaAccount(
+        cfg,
+        username,
+        password,
+        seedProgress,
+        rootsRef.current
+      );
+
+      saveLocalProgress(seedProgress, session.usernameKey);
+      setProgressMap(seedProgress);
+      saveAccountSession(session);
+      setAccountSession(session);
+
+      showToast(
+        linkedMemoAccount
+          ? `已关联背诵账号「${session.username}」，观影进度将单独保存`
+          : `账号「${session.username}」注册成功，进度已开启云同步！`
+      );
+    },
+    [activateSyncByInput, showToast]
+  );
+
+  const logoutAccount = useCallback(() => {
+    saveAccountSession(null);
+    setAccountSession(null);
+    const guestProgress = loadLocalProgress(null);
+    setProgressMap(guestProgress);
+    showToast('已退出账号，切换回本机访客模式');
   }, [showToast]);
 
   const addRoot = useCallback(
@@ -352,8 +603,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return next;
       });
       await scanRootInternal(root, false);
+      if (accountSessionRef.current && syncCfgRef.current) {
+        void syncAccountNow(true);
+      }
     },
-    [scanRootInternal]
+    [scanRootInternal, syncAccountNow]
   );
 
   const removeRoot = useCallback(
@@ -374,10 +628,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
 
-  // 启动时检查登录态，已登录则刷新过期缓存
+  // 启动时检查天翼云盘登录态与账号云同步
   useEffect(() => {
     let alive = true;
-    refreshAuth().then((ok) => {
+    refreshAuth(false).then((ok) => {
       if (!alive || !ok) return;
       const now = Date.now();
       for (const r of rootsRef.current) {
@@ -387,109 +641,97 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     });
+    if (accountSessionRef.current && syncCfgRef.current) {
+      void syncAccountNow(true);
+    }
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---------------- 播放进度本地保存 + 可选云同步 ----------------
-
-  const syncProgressNow = useCallback(async () => {
-    const cfg = syncCfgRef.current;
-    if (!cfg) return;
-    try {
-      const remote = await pullRemoteProgress(cfg);
-      if (remote) {
-        const merged = mergeProgressMaps(progressRef.current, remote);
-        setProgressMap(merged);
-        saveLocalProgress(merged);
-        await pushRemoteProgress(cfg, merged);
-      }
-    } catch {
-      // 静默忽略网络抖动，不影响播放
-    }
-  }, []);
-
-  const recordProgress = useCallback((entry: PlaybackProgress, flushCloud = false) => {
-    setProgressMap((prev) => {
-      const next = { ...prev, [entry.fileId]: entry };
-      saveLocalProgress(next);
-      return next;
-    });
-    const cfg = syncCfgRef.current;
-    if (!cfg) return;
-    if (pushTimerRef.current !== null) window.clearTimeout(pushTimerRef.current);
-    pushTimerRef.current = window.setTimeout(() => {
-      pushTimerRef.current = null;
-      void pushRemoteProgress(cfg, progressRef.current).catch(() => {});
-    }, flushCloud ? 400 : 12_000);
-  }, []);
-
-  const saveSyncConfig = useCallback(
-    async (cfg: ProgressSyncConfig | null) => {
-      if (!cfg) {
-        saveSyncConfigLocal(null);
-        setSyncConfig(null);
-        showToast('已关闭跨设备进度同步');
-        return;
-      }
-      const remote = await pullRemoteProgress(cfg);
-      saveSyncConfigLocal(cfg);
-      setSyncConfig(cfg);
-      if (remote) {
-        const merged = mergeProgressMaps(progressRef.current, remote);
-        setProgressMap(merged);
-        saveLocalProgress(merged);
-        await pushRemoteProgress(cfg, merged);
-      }
-      showToast('已绑定跨设备进度同步');
+  // 记录播放进度：按当前账号写入独立本地桶，若已登录账号则自动防抖同步到云端
+  const recordProgress = useCallback(
+    (entry: PlaybackProgress, flushCloud = false) => {
+      const userKey = accountSessionRef.current?.usernameKey || null;
+      setProgressMap((prev) => {
+        const next = { ...prev, [entry.fileId]: entry };
+        saveLocalProgress(next, userKey);
+        return next;
+      });
+      if (!syncCfgRef.current || !accountSessionRef.current) return;
+      if (pushTimerRef.current !== null) window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = window.setTimeout(() => {
+        pushTimerRef.current = null;
+        void syncAccountNow(true);
+      }, flushCloud ? 600 : 12_000);
     },
-    [showToast]
+    [syncAccountNow]
   );
 
-  useEffect(() => {
-    if (syncConfig) void syncProgressNow();
-  }, [syncConfig, syncProgressNow]);
-
-  // ---------------- 分享链接 / 剪贴板自动激活 ----------------
+  // ---------------- 分享链接 / 剪贴板自动激活（同时兼容 JYC1 与背诵 LDD1） ----------------
 
   const applyInviteCode = useCallback(
     async (raw: string): Promise<boolean> => {
-      const payload = decodeCinemaInviteCode(raw);
-      if (!payload) return false;
+      let handled = false;
       let addedCount = 0;
-      if (Array.isArray(payload.roots) && payload.roots.length > 0) {
-        setRoots((prev) => {
-          const existing = new Set(prev.map((r) => r.id));
-          const added = payload.roots!.filter((r) => r?.id && r?.name && !existing.has(r.id));
-          addedCount = added.length;
-          if (!added.length) return prev;
-          const next = [...prev, ...added];
-          saveJson(ROOTS_KEY, next);
-          return next;
-        });
-      }
-      if (payload.syncToken && payload.syncRepo) {
-        try {
-          await saveSyncConfig({ repo: payload.syncRepo, token: payload.syncToken });
-        } catch {
-          // ignore
+
+      const payload = decodeCinemaInviteCode(raw);
+      if (payload) {
+        handled = true;
+        if (Array.isArray(payload.roots) && payload.roots.length > 0) {
+          setRoots((prev) => {
+            const existing = new Set(prev.map((r) => r.id));
+            const added = payload.roots!.filter((r) => r?.id && r?.name && !existing.has(r.id));
+            addedCount = added.length;
+            if (!added.length) return prev;
+            const next = [...prev, ...added];
+            saveJson(ROOTS_KEY, next);
+            return next;
+          });
+        }
+        if (payload.syncToken) {
+          try {
+            const parsed: CinemaSyncConfig = {
+              repo: payload.syncRepo || DEFAULT_SYNC_REPO,
+              token: payload.syncToken,
+              updatedAt: Date.now(),
+            };
+            await verifyAccountSyncConfig(parsed);
+            saveAccountSyncConfig(parsed);
+            setSyncConfig(parsed);
+          } catch {
+            // ignore
+          }
+        }
+        if (authStatus === 'logged_in' && payload.roots?.length) {
+          for (const r of payload.roots) void scanRootInternal(r, true);
+        }
+      } else {
+        // 兼容直接粘贴老丢丢背诵的 LDD1:... 链接
+        const ldd = parseAccountSyncInput(raw);
+        if (ldd) {
+          handled = true;
+          try {
+            await verifyAccountSyncConfig(ldd);
+            saveAccountSyncConfig(ldd);
+            setSyncConfig(ldd);
+            showToast('已识别老丢丢背诵同步链接，请登录账号同步进度！');
+            return true;
+          } catch {
+            return false;
+          }
         }
       }
-      if (authStatus === 'logged_in' && payload.roots?.length) {
-        for (const r of payload.roots) {
-          void scanRootInternal(r, true);
-        }
+
+      if (handled) {
+        showToast(
+          addedCount > 0 ? `已导入 ${addedCount} 个片库目录！登录天翼云盘即可观看` : '已同步家庭配置'
+        );
       }
-      showToast(
-        addedCount > 0
-          ? `已导入 ${addedCount} 个片库目录！登录天翼云盘即可观看`
-          : '已同步分享配置'
-      );
-      return true;
+      return handled;
     },
-    [authStatus, saveSyncConfig, scanRootInternal, showToast]
+    [authStatus, scanRootInternal, showToast]
   );
 
   useEffect(() => {
@@ -503,7 +745,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const tryClipboard = async () => {
       const txt = await readClipboardTextSafe();
-      if (!txt || (!txt.includes('JYC1:') && !txt.includes('setup='))) return;
+      if (!txt || (!txt.includes('JYC1:') && !txt.includes('LDD1:') && !txt.includes('setup=') && !txt.includes('sync='))) {
+        return;
+      }
       if (appliedInviteRef.current === txt.trim()) return;
       appliedInviteRef.current = txt.trim();
       await applyInviteCode(txt);
@@ -516,7 +760,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [applyInviteCode]);
 
-  // ---------------- OTA 热更新（对齐背诵 & 小厨房） ----------------
+  // ---------------- OTA 热更新（多国内节点并发测速 + 免重装热更） ----------------
 
   const checkForUpdate = useCallback(
     async (manual = false) => {
@@ -528,17 +772,20 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         lastUpdateCheckRef.current = Date.now();
         if (res.hasUpdate && res.manifest) {
           setAvailableUpdate(res.manifest);
+          setUpdateNeedsApk(res.needsApkInstall);
           if (manual || dismissedUpdateVerRef.current !== res.remoteVersion) {
             setShowUpdateBanner(true);
           }
           if (manual) {
-            showToast(`发现新版本 v${res.remoteVersion}，点顶部弹窗一键秒更`);
+            showToast(
+              res.needsApkInstall
+                ? `发现新版安装包 v${res.remoteVersion}，点顶部弹窗下载安装`
+                : `发现免重装热更新 v${res.remoteVersion}，点顶部「秒更」即可`
+            );
           }
         } else if (manual) {
           showToast(
-            res.manifest
-              ? `当前已是最新版本 v${CINEMA_APP_VERSION}`
-              : '暂未连上更新源，请检查网络后重试'
+            res.manifest ? `当前已是最新版本 v${CINEMA_APP_VERSION}` : '暂未连上更新源，请检查网络后重试'
           );
         }
       } finally {
@@ -556,7 +803,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const res = await applyCinemaUpdate(availableUpdate, (p) => setUpdateProgress(p));
       showToast(res.message);
-      if (res.updated) {
+      if (res.updated && !Capacitor.isNativePlatform()) {
         window.setTimeout(() => window.location.reload(), 900);
       }
     } catch (err) {
@@ -573,7 +820,6 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setShowUpdateBanner(false);
   }, [availableUpdate]);
 
-  // 启动 1.2 秒检查 + 每 60 秒轮询 + 切回前台立即检查（5 秒防抖）
   useEffect(() => {
     const timer = window.setTimeout(() => void checkForUpdate(false), 1200);
     const interval = window.setInterval(() => {
@@ -583,6 +829,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (document.visibilityState === 'hidden') return;
       if (Date.now() - lastUpdateCheckRef.current > 5_000) {
         void checkForUpdate(false);
+      }
+      if (accountSessionRef.current && syncCfgRef.current) {
+        void syncAccountNow(true);
       }
     };
     document.addEventListener('visibilitychange', onForeground);
@@ -595,7 +844,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.removeEventListener('focus', onForeground);
       window.removeEventListener('jyc-app-resume', onForeground);
     };
-  }, [checkForUpdate]);
+  }, [checkForUpdate, syncAccountNow]);
 
   const value: CinemaContextValue = {
     isTv,
@@ -606,9 +855,22 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     switchTab,
     authStatus,
     user,
+    cloudSession,
     loginCloud,
     logoutCloud,
     refreshAuth,
+    syncConfig,
+    accountSession,
+    syncingAccount,
+    accountModalOpen,
+    openAccountModal: () => setAccountModalOpen(true),
+    closeAccountModal: () => setAccountModalOpen(false),
+    activateSyncByInput,
+    disconnectSyncConfig,
+    loginAccount,
+    registerAccount,
+    logoutAccount,
+    syncAccountNow,
     roots,
     shows,
     scanningIds,
@@ -618,13 +880,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     scanAllRoots,
     progressMap,
     recordProgress,
-    syncConfig,
-    saveSyncConfig,
-    syncProgressNow,
     prefs,
     updatePrefs,
     applyInviteCode,
     availableUpdate,
+    updateNeedsApk,
     showUpdateBanner,
     checkingUpdate,
     updatingApp,

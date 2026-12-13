@@ -95,6 +95,29 @@ export interface CinemaPrefs {
   autoNext: boolean;
 }
 
+export interface CloudSessionMeta {
+  loggedInAt: number;
+  expiresAt: number;
+  lastVerifiedAt: number;
+  estimated?: boolean;
+}
+
+export interface CinemaSyncConfig {
+  repo: string;
+  token: string;
+  updatedAt: number;
+}
+
+export interface CinemaAuthSession {
+  username: string;
+  usernameKey: string;
+  passwordSalt: string;
+  passwordHash: string;
+  loggedInAt: number;
+  lastSyncedAt: number | null;
+  remoteSha: string | null;
+}
+
 export type Route =
   | { name: 'home' }
   | { name: 'library' }

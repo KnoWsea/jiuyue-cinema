@@ -4,14 +4,18 @@ const PROGRESS_KEY = 'jyc_progress_v1';
 const SYNC_CFG_KEY = 'jyc_sync_cfg_v1';
 const SYNC_FILE_PATH = 'cinema-progress.json';
 
+function progressKeyForUser(usernameKey?: string | null): string {
+  return usernameKey ? `jyc_progress_u_${usernameKey}` : PROGRESS_KEY;
+}
+
 export interface ProgressSyncConfig {
-  repo: string; // e.g. KnoWsea/jiuyue-cinema-sync
+  repo: string; // e.g. KnoWsea/wenzhi-memo-sync
   token: string;
 }
 
-export function loadLocalProgress(): Record<string, PlaybackProgress> {
+export function loadLocalProgress(usernameKey?: string | null): Record<string, PlaybackProgress> {
   try {
-    const raw = localStorage.getItem(PROGRESS_KEY);
+    const raw = localStorage.getItem(progressKeyForUser(usernameKey));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -20,9 +24,9 @@ export function loadLocalProgress(): Record<string, PlaybackProgress> {
   }
 }
 
-export function saveLocalProgress(map: Record<string, PlaybackProgress>): void {
+export function saveLocalProgress(map: Record<string, PlaybackProgress>, usernameKey?: string | null): void {
   try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(map));
+    localStorage.setItem(progressKeyForUser(usernameKey), JSON.stringify(map));
   } catch {
     // ignore quota error
   }

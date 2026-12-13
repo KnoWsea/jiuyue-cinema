@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放器手势升级 + 手机/投影仪独立版"
+        title = "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期"
         notes = [
-            "播放器新增：长按屏幕任意处 2 倍速、左右滑精准拖动进度、左侧调亮度、右侧调音量、双击快进/暂停、锁屏与横竖屏切换",
-            "新增独立投影仪 TV 版，兼容旧版 Android 投影仪 WebView 彻底解决白屏",
+            "新增账号登录/注册（与老丢丢背诵共用私有同步库，支持直接用背诵账号登录，每人观影进度独立保存）",
+            "新增天翼云盘 30 天登录有效期进度条与一键探活；播放器选集支持分季切换并默认定位当前集，底栏更矮更精简",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪 TV 专用版（兼容旧版 WebView）"
+        title = "免重装热更 · 账号独立进度 + 分季选集 + 30天有效期"
         notes = [
-            "专门为安卓投影仪优化：ES2015 兼容包 + 解包 Tailwind CSS @layer，解决老旧系统 WebView 白屏",
-            "默认横屏 TV 遥控器模式，方向键空间寻焦，支持长按右键 2 倍速与下键选集",
+            "支持账号登录/注册与老丢丢背诵同库互通，手机与投影仪按用户独立同步观影进度",
+            "新增天翼云盘 30 天登录有效期追踪；播放器支持按季分类选集并自动聚焦当前集，底部控制条更紧凑",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
@@ -117,7 +117,7 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
     print(f"[OK] ({variant}) OTA: {ota_path} ({ota_mb:.2f} MB)")
 
     apk_dst = os.path.join(DOCS_RELEASES_DIR, apk_name)
-    if os.path.isfile(apk_src):
+    if apk_ver == version and os.path.isfile(apk_src):
         shutil.copy2(apk_src, apk_dst)
         print(f"[OK] ({variant}) APK: {apk_dst} ({os.path.getsize(apk_dst)/1048576:.2f} MB)")
 

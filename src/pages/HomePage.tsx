@@ -8,6 +8,8 @@ import {
   Play,
   RefreshCw,
   Tv,
+  UserCheck,
+  UserPlus,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { FolderPickerModal } from '../components/FolderPickerModal';
@@ -29,7 +31,10 @@ export const HomePage: React.FC = () => {
     isTv,
     authStatus,
     user,
+    cloudSession,
     loginCloud,
+    accountSession,
+    openAccountModal,
     roots,
     shows,
     scanningIds,
@@ -38,6 +43,11 @@ export const HomePage: React.FC = () => {
     progressMap,
     navigate,
   } = useCinema();
+
+  const cloudDaysLeft = useMemo(() => {
+    if (!cloudSession?.expiresAt) return null;
+    return Math.max(0, Math.ceil((cloudSession.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)));
+  }, [cloudSession]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const existingIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
@@ -74,7 +84,7 @@ export const HomePage: React.FC = () => {
             <PetMascot variant="duo" className="h-9 w-[54px]" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg font-extrabold text-[#3D261C] truncate">九月影院</h1>
               {isTv && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)]">
@@ -82,10 +92,25 @@ export const HomePage: React.FC = () => {
                   TV
                 </span>
               )}
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={openAccountModal}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold cursor-pointer transition-colors ${
+                  accountSession
+                    ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
+                    : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
+                }`}
+              >
+                {accountSession ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
+                <span>{accountSession ? accountSession.username : '登录同步进度'}</span>
+              </button>
             </div>
-            <div className="text-[11px] font-bold text-[#8C705F] truncate">
+            <div className="text-[11px] font-bold text-[#8C705F] truncate tabular-nums">
               {authStatus === 'logged_in'
-                ? `天翼云盘已连${user?.nickname || user?.loginName ? ` · ${user.nickname || user.loginName}` : ''}`
+                ? `天翼云盘已连${user?.nickname || user?.loginName ? ` · ${user.nickname || user.loginName}` : ''}${
+                    cloudDaysLeft !== null ? ` · 剩余约 ${cloudDaysLeft} 天` : ''
+                  }`
                 : authStatus === 'checking'
                   ? '正在检查天翼云盘登录状态…'
                   : '未登录天翼云盘'}
