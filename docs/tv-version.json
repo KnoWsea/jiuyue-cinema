@@ -1,32 +1,32 @@
 {
-  "appVersion": "1.1.5",
-  "versionCode": 115,
-  "apkVersionCode": 115,
-  "bundleVersion": "1.1.5",
-  "bundleUrl": "ota/bundle-tv-v1.1.5.zip",
+  "appVersion": "1.1.6",
+  "versionCode": 116,
+  "apkVersionCode": 116,
+  "bundleVersion": "1.1.6",
+  "bundleUrl": "ota/bundle-tv-v1.1.6.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.5.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.5.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.5.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.5.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.5.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.5.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.6.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.6.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.6.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.6.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.1.6.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.1.6.zip"
   ],
-  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
   "androidDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.5.apk",
-    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.5/jiuyue-cinema-tv-v1.1.5.apk"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.1.6.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.1.6/jiuyue-cinema-tv-v1.1.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "投影仪登录页新增遥控器虚拟鼠标（可点选30天自动登录）",
+  "releaseTitle": "投影仪登录二维码居中完整展示 + 遥控鼠标支持左右滚屏",
   "releaseNotes": [
-    "天翼云盘登录页内置遥控器虚拟鼠标：方向键移动红色箭头指针，按确认键即可直接勾选「30天内自动登录」、切换登录方式或刷新二维码",
-    "同时内置全部 v1.1.4 体验优化（满底色高亮光标、片库尺寸统一、切季居中定位与进度条）"
+    "修复投影仪登录页右侧二维码被截断的问题：官方扫码登录框完整居中放大展示，无需滚屏即可直接勾选「30天内自动登录」并扫码",
+    "同时支持遥控鼠标移动到左右边缘时自动横向滚动网页"
   ],
-  "updatedAt": "2026-12-13T18:36:44+08:00"
+  "updatedAt": "2026-12-13T18:58:36+08:00"
 }

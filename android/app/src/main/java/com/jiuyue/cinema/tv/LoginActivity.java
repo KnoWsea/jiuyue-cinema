@@ -49,8 +49,9 @@ public class LoginActivity extends Activity {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private static final String LOGIN_URL = "https://cloud.189.cn/web/login.html";
 
-    // 竖屏手机专用：把官方登录卡片 #udb_login / .login-pannel 居中并按真实屏宽缩放，不触碰表单或验证逻辑
-    private static final String PORTRAIT_CENTER_JS =
+    // 通用居中放大脚本（手机竖屏 + 投影仪横屏均生效）：
+    // 把官方登录卡片 #udb_login / .login-pannel 精准居中并按屏宽自适应缩放，彻底消除右侧二维码截断与留白
+    private static final String LOGIN_CENTER_JS =
         "(function(){"
             + "if(window.__jycFixTimer)return;"
             + "function apply(){"
@@ -61,7 +62,7 @@ public class LoginActivity extends Activity {
             + "  var panel=document.querySelector('.login-pannel')||(iframe?iframe.parentElement:null);"
             + "  if(!panel)return false;"
             + "  var bg=document.getElementById('jyc-backdrop');"
-            + "  if(!bg){bg=document.createElement('div');bg.id='jyc-backdrop';bg.style.cssText='position:fixed;inset:0;background:#FFF9F1;z-index:999990;pointer-events:none;';document.body.appendChild(bg);}"
+            + "  if(!bg){bg=document.createElement('div');bg.id='jyc-backdrop';bg.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;background:#FFF9F1;z-index:999990;pointer-events:none;';document.body.appendChild(bg);}"
             + "  var cur=panel.parentElement;"
             + "  while(cur&&cur!==document.documentElement){"
             + "    cur.style.setProperty('transform','none','important');"
@@ -71,9 +72,12 @@ public class LoginActivity extends Activity {
             + "    cur=cur.parentElement;"
             + "  }"
             + "  var vw=Math.min(window.innerWidth||360,document.documentElement.clientWidth||360);"
-            + "  var cardW=400;"
-            + "  var sc=Math.min(1,Math.max(0.72,(vw-16)/cardW));"
-            + "  panel.style.cssText='position:fixed!important;top:24px!important;left:50%!important;right:auto!important;bottom:auto!important;width:400px!important;min-height:440px!important;height:auto!important;margin:0!important;padding:0!important;background:#ffffff!important;border-radius:20px!important;box-shadow:0 10px 28px rgba(61,38,28,0.14)!important;z-index:999999!important;overflow:hidden!important;transform-origin:top center!important;transform:translateX(-50%) scale('+sc.toFixed(3)+')!important;';"
+            + "  var vh=Math.min(window.innerHeight||500,document.documentElement.clientHeight||500);"
+            + "  var cardW=400,cardH=440;"
+            + "  var isLand=vw>vh;"
+            + "  var sc=isLand?Math.min(1.18,Math.max(0.72,Math.min((vw-48)/cardW,(vh-28)/cardH))):Math.min(1,Math.max(0.72,(vw-16)/cardW));"
+            + "  var topPx=isLand?Math.max(8,Math.round((vh-cardH*sc)/2)):24;"
+            + "  panel.style.cssText='position:fixed!important;top:'+topPx+'px!important;left:50%!important;right:auto!important;bottom:auto!important;width:400px!important;min-height:440px!important;height:auto!important;margin:0!important;padding:0!important;background:#ffffff!important;border-radius:20px!important;box-shadow:0 12px 32px rgba(61,38,28,0.16)!important;z-index:999999!important;overflow:hidden!important;transform-origin:top center!important;transform:translateX(-50%) scale('+sc.toFixed(3)+')!important;';"
             + "  var form=panel.querySelector('.login-form');"
             + "  if(form){form.style.cssText='width:400px!important;min-height:440px!important;height:auto!important;margin:0!important;background:#fff!important;border:0!important;overflow:visible!important;';}"
             + "  if(iframe){iframe.style.cssText='width:400px!important;height:440px!important;border:0!important;display:block!important;';}"
@@ -172,9 +176,9 @@ public class LoginActivity extends Activity {
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        // 竖屏手机禁用 wideViewPort（避免 980px 虚拟视口把页面挤偏），横屏/投影仪保留宽视口
-        s.setUseWideViewPort(!isPortrait);
-        s.setLoadWithOverviewMode(!isPortrait);
+        // 统一关闭 wideViewPort，直接按真实视口居中渲染登录卡片，彻底避免 1280px 桌面版把右侧二维码挤出屏幕
+        s.setUseWideViewPort(false);
+        s.setLoadWithOverviewMode(false);
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -196,9 +200,10 @@ public class LoginActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (checkLoggedIn(url)) return;
-                if (isPortrait && url != null && url.contains("cloud.189.cn/web/login")) {
-                    injectPortraitFix(view);
-                    handler.postDelayed(() -> injectPortraitFix(webView), 500);
+                if (url != null && url.contains("cloud.189.cn/web/login")) {
+                    injectCenterFix(view);
+                    handler.postDelayed(() -> injectCenterFix(webView), 500);
+                    handler.postDelayed(() -> injectCenterFix(webView), 1200);
                 }
             }
         });
@@ -211,9 +216,9 @@ public class LoginActivity extends Activity {
                 int w = webContainer.getWidth();
                 int h = webContainer.getHeight();
                 if (w > 0 && h > 0) {
-                    // 默认初始位置停在右侧登录卡片中下方（靠近「30天内自动登录」复选框附近）
-                    cursorX = w * 0.66f;
-                    cursorY = h * 0.62f;
+                    // 登录卡片已居中展示，默认初始位置停在居中卡片左下方的「30天内自动登录」附近
+                    cursorX = w * 0.44f;
+                    cursorY = h * 0.76f;
                     cursorView.setCursorPos(cursorX, cursorY);
                 }
             });
@@ -284,8 +289,14 @@ public class LoginActivity extends Activity {
         }
         float margin = dp(4);
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (cursorX <= margin + dp(12)) {
+                webView.scrollBy(-dp(48), 0);
+            }
             cursorX = Math.max(margin, cursorX - stepPx);
         } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (cursorX >= w - margin - dp(12)) {
+                webView.scrollBy(dp(48), 0);
+            }
             cursorX = Math.min(w - margin, cursorX + stepPx);
         } else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             if (cursorY <= margin + dp(12)) {
@@ -322,10 +333,10 @@ public class LoginActivity extends Activity {
         return resId > 0 ? getResources().getDimensionPixelSize(resId) : dp(28);
     }
 
-    private void injectPortraitFix(WebView view) {
+    private void injectCenterFix(WebView view) {
         if (finished || view == null) return;
         try {
-            view.evaluateJavascript(PORTRAIT_CENTER_JS, null);
+            view.evaluateJavascript(LOGIN_CENTER_JS, null);
         } catch (Exception ignored) {}
     }
 
