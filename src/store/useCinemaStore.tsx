@@ -287,6 +287,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setRouteStack([{ name: 'home' }]);
       return true;
     }
+    const homeHandler = (window as unknown as { __jycHomeBack?: () => boolean }).__jycHomeBack;
+    if (typeof homeHandler === 'function' && homeHandler()) {
+      return true;
+    }
     return false;
   }, [accountModalOpen]);
 
@@ -326,7 +330,17 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const data = await scanShow(root, listFolder, getFileText);
         setShows((prev) => {
-          const next = { ...prev, [root.id]: data };
+          const old = prev[root.id];
+          // 若本次网络抖动导致 tvshow.nfo 临时读取为空，保留上次已成功解析的刮削信息不误清空
+          const mergedData =
+            old &&
+            !data.meta.plot &&
+            !data.meta.rating &&
+            data.meta.actors.every((a) => !a.role && !a.bio) &&
+            (old.meta.plot || old.meta.rating || old.meta.actors.some((a) => a.bio || a.role))
+              ? { ...data, meta: old.meta }
+              : data;
+          const next = { ...prev, [root.id]: mergedData };
           saveJson(SHOWS_CACHE_KEY, next);
           return next;
         });

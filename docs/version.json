@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.3",
-  "versionCode": 133,
+  "appVersion": "1.3.4",
+  "versionCode": 134,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.3",
-  "bundleUrl": "ota/bundle-v1.3.3.zip",
+  "bundleVersion": "1.3.4",
+  "bundleUrl": "ota/bundle-v1.3.4.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.3.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.3.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.4.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.4.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.4.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.4.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.4.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.4.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "投影仪上下切换防抖与焦点清晰度深度优化",
+  "releaseTitle": "修复 tvshow.nfo 演员简介读取 + 刮削防丢失保护",
   "releaseNotes": [
-    "修复老旧 WebView 聚焦瞬间自动抢滚导致的页面来回上下跳动，统一为防抢滚 + 垂直居中平滑推镜",
-    "投影仪未聚焦状态下的「继续播放」和当前季改为透亮白框毛玻璃，确保全屏任何时刻只有一个纯白实体焦点光标"
+    "优化天翼云盘 tvshow.nfo 文本直读链路与 XML 解析兼容性，彻底修复重新扫描后丢失评分、简介与演员资料的问题",
+    "进入详情页自动静默补拉最新演员简介（含 9 位常驻成员资料），无需手动重扫"
   ],
-  "updatedAt": "2026-12-13T20:39:54+08:00"
+  "updatedAt": "2026-12-13T20:47:56+08:00"
 }

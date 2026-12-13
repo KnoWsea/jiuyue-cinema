@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪上下切换防抖与焦点清晰度深度优化"
+        title = "修复 tvshow.nfo 演员简介读取 + 刮削防丢失保护"
         notes = [
-            "修复老旧 WebView 聚焦瞬间自动抢滚导致的页面来回上下跳动，统一为防抢滚 + 垂直居中平滑推镜",
-            "投影仪未聚焦状态下的「继续播放」和当前季改为透亮白框毛玻璃，确保全屏任何时刻只有一个纯白实体焦点光标",
+            "优化天翼云盘 tvshow.nfo 文本直读链路与 XML 解析兼容性，彻底修复重新扫描后丢失评分、简介与演员资料的问题",
+            "进入详情页自动静默补拉最新演员简介（含 9 位常驻成员资料），无需手动重扫",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "彻底修复上下切换来回跳动 + 唯一纯白焦点光标"
+        title = "投影仪主页返回先回顶栏再弹窗确认退出 + 修复演员简介读取"
         notes = [
-            "同帧锁死 WebView 聚焦自带抢滚 + 垂直居中平滑推镜滚动，上下切换返回/继续播放/演员/季分类/剧集丝滑流畅不来回跳",
-            "未聚焦的「继续播放」与当前季改为半透明亮框，全屏严格只高亮唯一纯白焦点光标，去掉简介冗余焦点停顿",
+            "投影仪主页按返回键先自动切到最顶部 Tab（「目录」），再次按返回弹出「退出 / 取消」确认框（默认光标在退出）",
+            "修复 tvshow.nfo 直读与老旧 WebView XML 解析兼容性，自动补拉全部 9 位演员简介、角色、生日与代表作",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

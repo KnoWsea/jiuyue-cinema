@@ -103,37 +103,56 @@ function textOf(el: Element | null | undefined): string | undefined {
 export function parseShowNfo(xml: string): ShowMeta {
   const meta: ShowMeta = { genres: [], actors: [] };
   try {
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const clean = (xml || '').replace(/^\uFEFF/, '').trim();
+    if (!clean) return meta;
+    const doc = new DOMParser().parseFromString(clean, 'application/xml');
     const root = doc.documentElement;
     if (!root || root.nodeName === 'parsererror') return meta;
-    const q = (sel: string) => root.querySelector(sel);
-    meta.title = textOf(q(':scope > title'));
-    meta.originalTitle = textOf(q(':scope > originaltitle'));
-    meta.plot = textOf(q(':scope > plot')) || textOf(q(':scope > outline'));
-    meta.premiered = textOf(q(':scope > premiered')) || textOf(q(':scope > aired'));
-    meta.year = textOf(q(':scope > year'));
-    meta.studio = textOf(q(':scope > studio'));
-    root.querySelectorAll(':scope > genre').forEach((g) => {
-      const v = textOf(g);
-      if (v) meta.genres.push(v);
-    });
-    // <ratings><rating name="douban" default="true"><value>9.1</value></rating></ratings> 或 <rating>9.1</rating>
-    const ratings = Array.from(root.querySelectorAll(':scope > ratings > rating'));
+
+    // 使用直接子节点遍历，彻底规避老旧 Android WebView 在 XMLDocument 上对 :scope 选择器兼容差异
+    const children = Array.from(root.children);
+    const firstChild = (tag: string) =>
+      children.find((el) => el.tagName.toLowerCase() === tag.toLowerCase());
+    const childText = (parent: Element, tag: string) => {
+      const el = Array.from(parent.children).find((c) => c.tagName.toLowerCase() === tag.toLowerCase());
+      return textOf(el);
+    };
+
+    meta.title = textOf(firstChild('title'));
+    meta.originalTitle = textOf(firstChild('originaltitle'));
+    meta.plot = textOf(firstChild('plot')) || textOf(firstChild('outline'));
+    meta.premiered = textOf(firstChild('premiered')) || textOf(firstChild('aired'));
+    meta.year = textOf(firstChild('year'));
+    meta.studio = textOf(firstChild('studio'));
+
+    for (const el of children) {
+      if (el.tagName.toLowerCase() === 'genre') {
+        const v = textOf(el);
+        if (v) meta.genres.push(v);
+      }
+    }
+
+    const ratingsNode = firstChild('ratings');
+    const ratings = ratingsNode
+      ? Array.from(ratingsNode.children).filter((c) => c.tagName.toLowerCase() === 'rating')
+      : [];
     const preferred =
       ratings.find((r) => /douban/i.test(r.getAttribute('name') || '')) ||
       ratings.find((r) => r.getAttribute('default') === 'true') ||
       ratings[0];
     if (preferred) {
-      meta.rating = parseFloat(textOf(preferred.querySelector('value')) || '') || undefined;
+      meta.rating = parseFloat(childText(preferred, 'value') || '') || undefined;
       meta.ratingSource = preferred.getAttribute('name') || undefined;
     } else {
-      const r = parseFloat(textOf(q(':scope > rating')) || '');
+      const r = parseFloat(textOf(firstChild('rating')) || '');
       if (r) meta.rating = r;
     }
-    root.querySelectorAll(':scope > actor').forEach((a) => {
-      const name = textOf(a.querySelector('name'));
-      if (!name) return;
-      const worksRaw = textOf(a.querySelector('works'));
+
+    for (const a of children) {
+      if (a.tagName.toLowerCase() !== 'actor') continue;
+      const name = childText(a, 'name');
+      if (!name) continue;
+      const worksRaw = childText(a, 'works');
       const works = worksRaw
         ? worksRaw
             .split(/[/／、,，|]/)
@@ -142,17 +161,14 @@ export function parseShowNfo(xml: string): ShowMeta {
         : undefined;
       meta.actors.push({
         name,
-        originalName: textOf(a.querySelector('originalname')) || textOf(a.querySelector('altname')),
-        role: textOf(a.querySelector('role')),
-        birthday: textOf(a.querySelector('birthday')) || textOf(a.querySelector('born')),
-        bio:
-          textOf(a.querySelector('bio')) ||
-          textOf(a.querySelector('biography')) ||
-          textOf(a.querySelector('profile')),
+        originalName: childText(a, 'originalname') || childText(a, 'altname'),
+        role: childText(a, 'role'),
+        birthday: childText(a, 'birthday') || childText(a, 'born'),
+        bio: childText(a, 'bio') || childText(a, 'biography') || childText(a, 'profile'),
         works,
-        thumb: textOf(a.querySelector('thumb')),
+        thumb: childText(a, 'thumb'),
       });
-    });
+    }
   } catch {
     // ignore malformed nfo
   }

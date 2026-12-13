@@ -1,4 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   Cloud,
   Film,
@@ -49,6 +51,54 @@ export const HomePage: React.FC = () => {
   const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
   const cloudLoggedIn = authStatus === 'logged_in';
 
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const topTabBtnRef = useRef<HTMLButtonElement | null>(null);
+  const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
+
+  // 投影仪主页返回键逻辑：
+  // 1. 退出确认框已打开 -> 关闭确认框
+  // 2. 光标不在顶部 Tab 卡片内 -> 平滑滚回顶部并把光标切到最顶部第一个 Tab（「目录」）
+  // 3. 光标已在顶部 Tab 卡片内 -> 弹出「退出 / 取消」确认框（默认光标停在「退出」）
+  useEffect(() => {
+    if (!isTv) return;
+    const win = window as unknown as { __jycHomeBack?: () => boolean };
+    win.__jycHomeBack = () => {
+      if (exitAppModalOpen) {
+        setExitAppModalOpen(false);
+        window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+        return true;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));
+      if (!inTopBar && topTabBtnRef.current) {
+        topTabBtnRef.current.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+      setExitAppModalOpen(true);
+      return true;
+    };
+    return () => {
+      delete win.__jycHomeBack;
+    };
+  }, [exitAppModalOpen, isTv]);
+
+  useEffect(() => {
+    if (!exitAppModalOpen) return;
+    const t = window.setTimeout(() => {
+      confirmAppExitBtnRef.current?.focus({ preventScroll: true });
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [exitAppModalOpen]);
+
+  const confirmExitApp = () => {
+    setExitAppModalOpen(false);
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.exitApp().catch(() => CapApp.minimizeApp().catch(() => {}));
+    }
+  };
+
   const cloudDaysLeft = useMemo(() => {
     if (!cloudSession?.expiresAt) return null;
     return Math.max(0, Math.ceil((cloudSession.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)));
@@ -92,10 +142,11 @@ export const HomePage: React.FC = () => {
             <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
           </div>
 
-          <div data-tv-row="true" className="flex items-center gap-2 shrink-0">
+          <div ref={topBarRef} data-tv-row="true" className="flex items-center gap-2 shrink-0">
             {isTv && (
               <>
                 <button
+                  ref={topTabBtnRef}
                   type="button"
                   data-tv-focusable="true"
                   onClick={() => switchTab('library')}
@@ -405,6 +456,53 @@ export const HomePage: React.FC = () => {
             )}
           </section>
         </>
+      )}
+
+      {/* 投影仪主页退出 App 确认弹窗（默认光标停在「退出」） */}
+      {exitAppModalOpen && (
+        <div
+          data-tv-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.62)' }}
+          onClick={() => {
+            setExitAppModalOpen(false);
+            window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+          }}
+        >
+          <div
+            className="w-full max-w-xs rounded-[24px] border border-white/25 p-5 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl animate-pop-up"
+            style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <div className="text-base font-extrabold text-white">退出四宝影院？</div>
+              <div className="text-xs font-bold text-white/70">确定要退出应用吗？</div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                ref={confirmAppExitBtnRef}
+                type="button"
+                data-tv-focusable="true"
+                onClick={confirmExitApp}
+                className="rounded-xl bg-white text-[#141E2B] py-2.5 text-sm font-extrabold cursor-pointer shadow"
+              >
+                退出
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => {
+                  setExitAppModalOpen(false);
+                  window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+                }}
+                className="rounded-xl border border-white/25 py-2.5 text-sm font-extrabold text-white cursor-pointer"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.14)' }}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -234,10 +234,20 @@ export async function getFileUrl(fileId: string, forceRefresh = false): Promise<
 }
 
 export async function getFileText(fileId: string): Promise<string> {
-  const url = await getFileUrl(fileId);
-  const r = await Cloud189.request({ url, followRedirects: true, timeout: 20000 });
-  if (r.status >= 400) throw new Error(`读取文件失败（HTTP ${r.status}）`);
-  return r.body || '';
+  // 文本小文件（tvshow.nfo / .srt）直接向官方下载接口取一次直链并用 followRedirects 读取正文，
+  // 避免 resolveRedirect 的 Range: bytes=0-0 消耗一次性下载票据导致部分天翼 CDN 节点拒绝二次请求
+  const d = await apiGet(`/api/open/file/getFileDownloadUrl.action?fileId=${encodeURIComponent(fileId)}`);
+  const raw = String(d?.fileDownloadUrl || '').replace(/&amp;/g, '&');
+  if (!raw) throw new Error(d?.res_message || '获取文件地址失败');
+  const r = await Cloud189.request({ url: raw, followRedirects: true, timeout: 20000 });
+  if (r.status >= 200 && r.status < 300 && r.body) {
+    return r.body;
+  }
+  // 兜底重试一次走解析后的 CDN 地址
+  const url = await getFileUrl(fileId, true);
+  const r2 = await Cloud189.request({ url, followRedirects: true, timeout: 20000 });
+  if (r2.status >= 400) throw new Error(`读取文件失败（HTTP ${r2.status}）`);
+  return r2.body || '';
 }
 
 // ---------------- 视频播放地址 ----------------

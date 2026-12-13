@@ -48,6 +48,20 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  // 若当前节目缓存缺少刮削信息或演员简介，静默后台自动补扫一次（每个节目仅触发一次防循环）
+  const autoRefreshedRef = useRef<string>('');
+  useEffect(() => {
+    if (!show || scanning) return;
+    if (autoRefreshedRef.current === rootId) return;
+    const missingMeta =
+      !show.meta.plot ||
+      (show.meta.actors.length > 0 && show.meta.actors.every((a) => !a.bio));
+    if (missingMeta) {
+      autoRefreshedRef.current = rootId;
+      void scanRoot(rootId, true);
+    }
+  }, [rootId, scanRoot, scanning, show]);
+
   // 演员资料弹窗打开时自动聚焦关闭按钮，并接管系统/遥控器返回键（关闭弹窗并恢复焦点到原演员卡片）
   useEffect(() => {
     if (!selectedActor) return;
