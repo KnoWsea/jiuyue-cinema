@@ -7,8 +7,8 @@ android {
         applicationId "com.jiuyue.cinema.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 125
-        versionName "1.2.5"
+        versionCode 126
+        versionName "1.2.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [appName: "四宝影院", screenOrientation: "unspecified"]
         aaptOptions {
@@ -22,8 +22,6 @@ android {
         phone {
             dimension "device"
             applicationId "com.jiuyue.cinema.tv"
-            versionCode 122
-            versionName "1.2.2"
             resValue "string", "app_name", "四宝影院"
             resValue "string", "title_activity_main", "四宝影院"
             manifestPlaceholders = [appName: "四宝影院", screenOrientation: "unspecified"]
@@ -31,8 +29,6 @@ android {
         tv {
             dimension "device"
             applicationId "com.jiuyue.cinema.tvbox"
-            versionCode 122
-            versionName "1.2.2"
             resValue "string", "app_name", "四宝影院 TV"
             resValue "string", "title_activity_main", "四宝影院 TV"
             manifestPlaceholders = [appName: "四宝影院 TV", screenOrientation: "sensorLandscape"]
