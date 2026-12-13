@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF5E6"/>
+      <stop offset="100%" stop-color="#FDE5D2"/>
+    </linearGradient>
+    <pattern id="gingham" width="48" height="48" patternUnits="userSpaceOnUse">
+      <rect width="48" height="48" fill="#FFF8F0"/>
+      <rect width="24" height="48" fill="#E86452" fill-opacity="0.16"/>
+      <rect width="48" height="24" fill="#E86452" fill-opacity="0.16"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="28" y="316" width="456" height="168" rx="48" fill="url(#gingham)"/>
+  <!-- Steam curls -->
+  <path d="M196 150 C180 118, 214 96, 198 66" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.9"/>
+  <path d="M256 138 C240 104, 274 82, 258 50" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" opacity="0.95"/>
+  <path d="M316 150 C300 118, 334 96, 318 66" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" opacity="0.9"/>
+  <!-- Cute Cat Ceramic Bowl -->
+  <path d="M108 232 L138 170 Q152 150 172 174 L196 206 L316 206 L340 174 Q360 150 374 170 L404 232 Z" fill="#FFFDF8" stroke="#4A2E20" stroke-width="12" stroke-linejoin="round"/>
+  <!-- Dish food peek inside bowl -->
+  <ellipse cx="256" cy="222" rx="134" ry="38" fill="#E96D43" stroke="#4A2E20" stroke-width="10"/>
+  <circle cx="210" cy="216" r="24" fill="#FFD166" stroke="#4A2E20" stroke-width="8"/>
+  <circle cx="272" cy="214" r="22" fill="#FF9F7A" stroke="#4A2E20" stroke-width="8"/>
+  <circle cx="318" cy="222" r="18" fill="#52B788" stroke="#4A2E20" stroke-width="8"/>
+  <!-- Bowl body -->
+  <path d="M106 232 Q106 392 256 392 Q406 392 406 232 Z" fill="#FFFDF8" stroke="#4A2E20" stroke-width="12" stroke-linejoin="round"/>
+  <!-- Forehead stripes -->
+  <line x1="234" y1="256" x2="234" y2="274" stroke="#E8922D" stroke-width="10" stroke-linecap="round"/>
+  <line x1="256" y1="252" x2="256" y2="276" stroke="#E8922D" stroke-width="10" stroke-linecap="round"/>
+  <line x1="278" y1="256" x2="278" y2="274" stroke="#E8922D" stroke-width="10" stroke-linecap="round"/>
+  <!-- Smiling eyes -->
+  <path d="M174 316 Q192 294 210 316" fill="none" stroke="#4A2E20" stroke-width="11" stroke-linecap="round"/>
+  <path d="M302 316 Q320 294 338 316" fill="none" stroke="#4A2E20" stroke-width="11" stroke-linecap="round"/>
+  <!-- Blush -->
+  <ellipse cx="160" cy="336" rx="18" ry="10" fill="#F4978E" opacity="0.65"/>
+  <ellipse cx="352" cy="336" rx="18" ry="10" fill="#F4978E" opacity="0.65"/>
+  <!-- Cat mouth -->
+  <path d="M236 330 Q246 346 256 332 Q266 346 276 330" fill="none" stroke="#4A2E20" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

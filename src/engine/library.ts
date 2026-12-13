@@ -1,0 +1,301 @@
+import type { Actor, CloudFile, CloudFolder, Episode, LibraryRoot, Season, ShowData, ShowMeta } from '../types';
+
+export const VIDEO_EXT = /\.(mp4|m4v|mkv|mov|ts|webm|avi|flv|rmvb|wmv)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
+
+// ---------------- 季文件夹识别 ----------------
+
+const CN_NUM: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+export function chineseToNumber(s: string): number | null {
+  if (/^\d+$/.test(s)) return parseInt(s, 10);
+  if (!/^[零〇一二两三四五六七八九十百]+$/.test(s)) return null;
+  let total = 0;
+  let current = 0;
+  for (const ch of s) {
+    if (ch === '百') {
+      total += (current || 1) * 100;
+      current = 0;
+    } else if (ch === '十') {
+      total += (current || 1) * 10;
+      current = 0;
+    } else {
+      current = CN_NUM[ch] ?? 0;
+    }
+  }
+  return total + current;
+}
+
+/** 识别“第X季 / S1 / S01 / Season 1 / 2022 年份”，返回 { label, sortKey }；不是季文件夹返回 null */
+export function detectSeason(folderName: string): { label: string; sortKey: number } | null {
+  const name = folderName.trim();
+  let m = name.match(/第\s*([0-9零〇一二两三四五六七八九十百]+)\s*季/);
+  if (m) {
+    const n = chineseToNumber(m[1]);
+    if (n !== null) return { label: `第 ${n} 季`, sortKey: n };
+  }
+  m = name.match(/(?:^|[^a-z])s(?:eason)?\s*[._-]?\s*(\d{1,3})(?!\d)/i);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    return { label: `第 ${n} 季`, sortKey: n };
+  }
+  m = name.match(/^(19|20)\d{2}(?:\s*年)?$/);
+  if (m) {
+    const y = parseInt(name, 10);
+    return { label: `${y}`, sortKey: y };
+  }
+  if (/^(specials?|特别篇|番外|SP)$/i.test(name)) return { label: '特别篇', sortKey: 0 };
+  return null;
+}
+
+// ---------------- 日期与标题 ----------------
+
+export function parseDate(name: string): string | undefined {
+  let m = name.match(/(?<!\d)((?:19|20)\d{2})[-._年]?(0[1-9]|1[0-2])[-._月]?(0[1-9]|[12]\d|3[01])(?!\d)/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = name.match(/(?<!\d)(\d{2})[._-](0[1-9]|1[0-2])[._-](0[1-9]|[12]\d|3[01])(?!\d)/);
+  if (m) return `20${m[1]}-${m[2]}-${m[3]}`;
+  return undefined;
+}
+
+const DATE_TOKEN = /(?<!\d)(?:(?:19|20)\d{2}[-._年]?(?:0[1-9]|1[0-2])[-._月]?(?:0[1-9]|[12]\d|3[01])日?|\d{2}[._-](?:0[1-9]|1[0-2])[._-](?:0[1-9]|[12]\d|3[01]))(?!\d)/g;
+const NOISE = /(中文字幕|中字|简体中字|繁中|字幕版|硬字幕|无水印|1080[pP]|720[pP]|2160[pP]|4[kK]|HDTV|WEB-?DL|x26[45]|HEVC|AAC)/g;
+
+/** 求同一季内文件名的公共前缀（如“人类观察_”），用于去掉重复的节目名 */
+export function commonPrefix(names: string[]): string {
+  if (names.length < 2) {
+    const one = names[0] || '';
+    const m = one.match(/^([^_\s]+)[_\s]/);
+    return m ? m[0] : '';
+  }
+  let p = names[0];
+  for (const n of names.slice(1)) {
+    let i = 0;
+    while (i < p.length && i < n.length && p[i] === n[i]) i++;
+    p = p.slice(0, i);
+    if (!p) break;
+  }
+  // 只在分隔符处截断，避免截掉半个词
+  const cut = Math.max(p.lastIndexOf('_'), p.lastIndexOf(' '), p.lastIndexOf('.'), p.lastIndexOf('-'));
+  return cut > 0 ? p.slice(0, cut + 1) : '';
+}
+
+export function cleanTitle(fileName: string, prefix: string): string {
+  let t = fileName.replace(/\.[^.]+$/, '');
+  if (prefix && t.startsWith(prefix)) t = t.slice(prefix.length);
+  t = t.replace(DATE_TOKEN, ' ').replace(NOISE, ' ');
+  t = t.replace(/[_.]+/g, ' ').replace(/\s*[-–—]\s*$/g, '').replace(/^\s*[-–—]\s*/g, '');
+  t = t.replace(/\s{2,}/g, ' ').trim();
+  return t;
+}
+
+function baseName(name: string): string {
+  return name.replace(/\.[^.]+$/, '');
+}
+
+// ---------------- NFO 解析（Kodi / Emby 标准） ----------------
+
+function textOf(el: Element | null | undefined): string | undefined {
+  const v = el?.textContent?.trim();
+  return v ? v : undefined;
+}
+
+export function parseShowNfo(xml: string): ShowMeta {
+  const meta: ShowMeta = { genres: [], actors: [] };
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const root = doc.documentElement;
+    if (!root || root.nodeName === 'parsererror') return meta;
+    const q = (sel: string) => root.querySelector(sel);
+    meta.title = textOf(q(':scope > title'));
+    meta.originalTitle = textOf(q(':scope > originaltitle'));
+    meta.plot = textOf(q(':scope > plot')) || textOf(q(':scope > outline'));
+    meta.premiered = textOf(q(':scope > premiered')) || textOf(q(':scope > aired'));
+    meta.year = textOf(q(':scope > year'));
+    meta.studio = textOf(q(':scope > studio'));
+    root.querySelectorAll(':scope > genre').forEach((g) => {
+      const v = textOf(g);
+      if (v) meta.genres.push(v);
+    });
+    // <ratings><rating name="douban" default="true"><value>9.1</value></rating></ratings> 或 <rating>9.1</rating>
+    const ratings = Array.from(root.querySelectorAll(':scope > ratings > rating'));
+    const preferred =
+      ratings.find((r) => /douban/i.test(r.getAttribute('name') || '')) ||
+      ratings.find((r) => r.getAttribute('default') === 'true') ||
+      ratings[0];
+    if (preferred) {
+      meta.rating = parseFloat(textOf(preferred.querySelector('value')) || '') || undefined;
+      meta.ratingSource = preferred.getAttribute('name') || undefined;
+    } else {
+      const r = parseFloat(textOf(q(':scope > rating')) || '');
+      if (r) meta.rating = r;
+    }
+    root.querySelectorAll(':scope > actor').forEach((a) => {
+      const name = textOf(a.querySelector('name'));
+      if (!name) return;
+      meta.actors.push({ name, role: textOf(a.querySelector('role')), thumb: textOf(a.querySelector('thumb')) });
+    });
+  } catch {
+    // ignore malformed nfo
+  }
+  return meta;
+}
+
+export function parseEpisodeNfo(xml: string): { title?: string; plot?: string; aired?: string } {
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const root = doc.documentElement;
+    return {
+      title: textOf(root.querySelector(':scope > title')),
+      plot: textOf(root.querySelector(':scope > plot')),
+      aired: textOf(root.querySelector(':scope > aired')),
+    };
+  } catch {
+    return {};
+  }
+}
+
+// ---------------- 扫描节目目录 ----------------
+
+export interface ListFn {
+  (folderId: string): Promise<{ folders: CloudFolder[]; files: CloudFile[] }>;
+}
+export interface TextFn {
+  (fileId: string): Promise<string>;
+}
+
+function buildEpisodes(files: CloudFile[]): Episode[] {
+  const videos = files.filter((f) => VIDEO_EXT.test(f.name));
+  const byBase = new Map<string, CloudFile[]>();
+  for (const f of files) {
+    if (VIDEO_EXT.test(f.name)) continue;
+    const b = baseName(f.name).replace(/-(poster|thumb|fanart|landscape)$/i, '');
+    const arr = byBase.get(b) || [];
+    arr.push(f);
+    byBase.set(b, arr);
+  }
+  const prefix = commonPrefix(videos.map((v) => v.name));
+  return videos.map((v) => {
+    const b = baseName(v.name);
+    const side = byBase.get(b) || [];
+    const imgs = side.filter((s) => IMAGE_EXT.test(s.name));
+    // 优先横版同名图（xxx.jpg / xxx-thumb.jpg），其次 -poster
+    const cover =
+      imgs.find((s) => baseName(s.name) === b) ||
+      imgs.find((s) => /-(thumb|landscape)$/i.test(baseName(s.name))) ||
+      imgs.find((s) => /-poster$/i.test(baseName(s.name)));
+    const nfo = side.find((s) => /\.nfo$/i.test(s.name));
+    const sub = files.find((s) => /\.(srt|ass|vtt)$/i.test(s.name) && baseName(s.name).replace(/\.(zh|chs|cht|sc|tc|ja|en)$/i, '').startsWith(b.replace(/_中文字幕$/, '')));
+    const date = parseDate(v.name);
+    return {
+      fileId: v.id,
+      fileName: v.name,
+      title: cleanTitle(v.name, prefix) || (date ?? baseName(v.name)),
+      date,
+      size: v.size,
+      thumbUrl: v.thumbUrl,
+      coverFileId: cover?.id,
+      nfoFileId: nfo?.id,
+      subtitleFileId: sub?.id,
+    };
+  });
+}
+
+export function sortEpisodes(eps: Episode[]): Episode[] {
+  return [...eps].sort((a, b) => {
+    if (a.date && b.date && a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.date && !b.date) return -1;
+    if (!a.date && b.date) return 1;
+    return a.fileName.localeCompare(b.fileName, 'zh-CN', { numeric: true });
+  });
+}
+
+const META_NAMES = {
+  nfo: /^tvshow\.nfo$/i,
+  poster: /^(poster|folder|cover)\.(jpe?g|png|webp)$/i,
+  fanart: /^(fanart|backdrop|background|banner)\.(jpe?g|png|webp)$/i,
+  logo: /^(logo|clearlogo)\.(png|webp)$/i,
+};
+
+export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn): Promise<ShowData> {
+  const top = await list(root.id);
+  const meta: ShowMeta = { genres: [], actors: [] };
+
+  const nfoFile = top.files.find((f) => META_NAMES.nfo.test(f.name));
+  const posterFile = top.files.find((f) => META_NAMES.poster.test(f.name));
+  const fanartFile = top.files.find((f) => META_NAMES.fanart.test(f.name));
+  const logoFile = top.files.find((f) => META_NAMES.logo.test(f.name));
+
+  const nfoPromise = nfoFile ? readText(nfoFile.id).then(parseShowNfo).catch(() => null) : Promise.resolve(null);
+
+  const actorFolder = top.folders.find((f) => /^\.?actors$/i.test(f.name) || f.name === '演员');
+  const actorFilesPromise = actorFolder ? list(actorFolder.id).then((r) => r.files).catch(() => []) : Promise.resolve([] as CloudFile[]);
+
+  const seasonFolders = top.folders
+    .map((f) => ({ f, s: detectSeason(f.name) }))
+    .filter((x): x is { f: CloudFolder; s: { label: string; sortKey: number } } => Boolean(x.s));
+
+  const seasons: Season[] = [];
+  // 季文件夹并发扫描（限 3 个并发，避免触发风控）
+  const queue = [...seasonFolders];
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length) {
+      const item = queue.shift()!;
+      try {
+        const r = await list(item.f.id);
+        seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: sortEpisodes(buildEpisodes(r.files)) });
+      } catch {
+        seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: [] });
+      }
+    }
+  });
+  await Promise.all(workers);
+
+  const rootEpisodes = sortEpisodes(buildEpisodes(top.files));
+  if (rootEpisodes.length) {
+    seasons.push({
+      key: 'root',
+      folderId: root.id,
+      label: seasonFolders.length ? '未分季' : '全部',
+      sortKey: seasonFolders.length ? 9999 : 1,
+      episodes: rootEpisodes,
+    });
+  }
+  seasons.sort((a, b) => a.sortKey - b.sortKey);
+
+  const parsed = await nfoPromise;
+  if (parsed) Object.assign(meta, parsed);
+
+  const actorFiles = await actorFilesPromise;
+  if (actorFiles.length) {
+    const byName = new Map(actorFiles.filter((f) => IMAGE_EXT.test(f.name)).map((f) => [baseName(f.name).replace(/_/g, ' '), f]));
+    meta.actors = meta.actors.map((a: Actor) => {
+      const f = byName.get(a.name) || byName.get(a.name.replace(/\s+/g, ' '));
+      return f ? { ...a, thumbFileId: f.id } : a;
+    });
+    // NFO 没写演员时，直接用 .actors 目录里的照片
+    if (!meta.actors.length) {
+      meta.actors = Array.from(byName.entries()).map(([name, f]) => ({ name, thumbFileId: f.id }));
+    }
+  }
+
+  const all = seasons.flatMap((s) => s.episodes);
+  return {
+    root,
+    meta,
+    posterFileId: posterFile?.id,
+    fanartFileId: fanartFile?.id,
+    logoFileId: logoFile?.id,
+    fallbackImage: all.find((e) => e.thumbUrl)?.thumbUrl,
+    seasons,
+    episodeCount: all.length,
+    scannedAt: Date.now(),
+  };
+}
+
+export function findEpisode(show: ShowData, seasonKey: string, fileId: string): { season: Season; index: number } | null {
+  const season = show.seasons.find((s) => s.key === seasonKey) || show.seasons.find((s) => s.episodes.some((e) => e.fileId === fileId));
+  if (!season) return null;
+  const index = season.episodes.findIndex((e) => e.fileId === fileId);
+  return index >= 0 ? { season, index } : null;
+}

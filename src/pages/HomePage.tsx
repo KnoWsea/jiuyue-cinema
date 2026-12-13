@@ -1,0 +1,326 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Cloud,
+  Film,
+  FolderPlus,
+  Loader2,
+  LogIn,
+  Play,
+  RefreshCw,
+  Tv,
+} from 'lucide-react';
+import { CloudImage } from '../components/CloudImage';
+import { FolderPickerModal } from '../components/FolderPickerModal';
+import { PetMascot } from '../components/PetMascot';
+import { formatDuration } from '../engine/progressService';
+import { useCinema } from '../store/useCinemaStore';
+import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
+
+interface ContinueItem {
+  show: ShowData;
+  season: Season;
+  episode: Episode;
+  index: number;
+  progress: PlaybackProgress;
+}
+
+export const HomePage: React.FC = () => {
+  const {
+    isTv,
+    authStatus,
+    user,
+    loginCloud,
+    roots,
+    shows,
+    scanningIds,
+    addRoot,
+    scanAllRoots,
+    progressMap,
+    navigate,
+  } = useCinema();
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const existingIds = useMemo(() => new Set(roots.map((r) => r.id)), [roots]);
+  const anyScanning = Object.values(scanningIds).some(Boolean);
+
+  // 最近观看且未播完的剧集
+  const continueList = useMemo<ContinueItem[]>(() => {
+    const entries = Object.values(progressMap)
+      .filter((p) => !p.finished && p.position >= 5)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    const list: ContinueItem[] = [];
+    for (const p of entries) {
+      const show = shows[p.rootId];
+      if (!show) continue;
+      const season = show.seasons.find((s) => s.key === p.seasonKey) || show.seasons.find((s) => s.episodes.some((e) => e.fileId === p.fileId));
+      if (!season) continue;
+      const idx = season.episodes.findIndex((e) => e.fileId === p.fileId);
+      if (idx < 0) continue;
+      list.push({ show, season, episode: season.episodes[idx], index: idx, progress: p });
+      if (list.length >= 10) break;
+    }
+    return list;
+  }, [progressMap, shows]);
+
+  return (
+    <div
+      className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-6`}
+    >
+      {/* 顶栏（对齐小厨房暖光风格） */}
+      <header className="bistro-card p-3.5 md:p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+            <PetMascot variant="duo" className="h-9 w-[54px]" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-extrabold text-[#3D261C] truncate">九月影院</h1>
+              {isTv && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)]">
+                  <Tv className="h-3 w-3" />
+                  TV
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] font-bold text-[#8C705F] truncate">
+              {authStatus === 'logged_in'
+                ? `天翼云盘已连${user?.nickname || user?.loginName ? ` · ${user.nickname || user.loginName}` : ''}`
+                : authStatus === 'checking'
+                  ? '正在检查天翼云盘登录状态…'
+                  : '未登录天翼云盘'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {authStatus === 'logged_in' ? (
+            <>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                disabled={anyScanning}
+                onClick={() => void scanAllRoots(false)}
+                className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-2 text-xs font-extrabold disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">刷新片库</span>
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setPickerOpen(true)}
+                className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                添加目录
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => void loginCloud()}
+              className="bistro-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-extrabold"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              登录天翼云盘
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* 未登录引导卡 */}
+      {authStatus === 'logged_out' && (
+        <section className="bistro-card p-6 md:p-8 flex flex-col md:flex-row items-center gap-5 text-center md:text-left">
+          <PetMascot variant="gaogao" className="h-24 w-24 shrink-0" />
+          <div className="flex-1 space-y-2">
+            <h2 className="text-base md:text-lg font-extrabold text-[#3D261C]">
+              直连你的天翼云盘，原画秒开不中转
+            </h2>
+            <p className="text-xs font-bold text-[#7D6354] leading-relaxed">
+              点击登录会打开天翼云盘官方登录页（手机可短信/密码，投影仪推荐扫码登录）。App 不保存你的密码，登录后即可按文件夹直连观看原画视频。
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => void loginCloud()}
+                className="bistro-btn-primary inline-flex items-center gap-2 px-6 py-3 text-sm font-extrabold"
+              >
+                <Cloud className="h-4 w-4" />
+                立即登录天翼云盘
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 继续观看（Emby 风格横向行） */}
+      {continueList.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-extrabold text-[#3D261C]">继续观看</h2>
+            <span className="text-[11px] font-bold text-[#8C705F]">上次看到这里</span>
+          </div>
+          <div className="flex gap-3.5 overflow-x-auto pb-2 no-scrollbar">
+            {continueList.map(({ show, season, episode, index, progress }) => {
+              const pct = progress.duration > 0 ? Math.min(100, Math.round((progress.position / progress.duration) * 100)) : 0;
+              return (
+                <button
+                  key={episode.fileId}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() =>
+                    navigate({
+                      name: 'player',
+                      rootId: show.root.id,
+                      seasonKey: season.key,
+                      fileId: episode.fileId,
+                    })
+                  }
+                  className="tv-card group shrink-0 w-64 md:w-72 bistro-card overflow-hidden text-left cursor-pointer"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-[#2A1C15]">
+                    <CloudImage
+                      fileId={episode.coverFileId || show.fanartFileId}
+                      directUrl={episode.thumbUrl}
+                      fallbackUrl={show.fallbackImage}
+                      alt={episode.title}
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-[#D9534F] shadow-lg">
+                        <Play className="h-5 w-5 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                    <span className="absolute right-2 bottom-2.5 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                      {formatDuration(progress.position)}
+                      {progress.duration > 0 ? ` / ${formatDuration(progress.duration)}` : ''}
+                    </span>
+                    <div className="absolute inset-x-0 bottom-0 h-1 bg-white/30">
+                      <div className="h-full bg-[#D9534F]" style={{ width: `${Math.max(4, pct)}%` }} />
+                    </div>
+                  </div>
+                  <div className="p-3 space-y-0.5">
+                    <div className="text-[11px] font-extrabold text-[var(--primary-dark)] truncate">
+                      {show.root.name} · {season.label}
+                    </div>
+                    <div className="text-xs font-extrabold text-[#3D261C] truncate">
+                      {index + 1}、{episode.title}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 我的片库（海报墙） */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-extrabold text-[#3D261C]">我的片库</h2>
+          <span className="text-[11px] font-bold text-[#8C705F] tabular-nums">
+            共 {roots.length} 个目录
+          </span>
+        </div>
+
+        {roots.length === 0 ? (
+          <div className="bistro-card p-8 flex flex-col items-center text-center gap-3">
+            <PetMascot variant="loaf" className="h-20 w-24" />
+            <div className="text-sm font-extrabold text-[#3D261C]">还没有添加影视根目录</div>
+            <p className="text-xs font-bold text-[#7D6354] max-w-sm leading-relaxed">
+              指定一个天翼云盘文件夹（例如 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/monitoring</code>），文件夹名就是节目名，自动识别分季、日期排序和本地刮削封面。
+            </p>
+            {authStatus === 'logged_in' && (
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setPickerOpen(true)}
+                className="bistro-btn-primary mt-1 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold"
+              >
+                <FolderPlus className="h-4 w-4" />
+                选择天翼云盘目录
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            className={`grid gap-3.5 md:gap-4 ${
+              isTv ? 'grid-cols-4 lg:grid-cols-5' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4'
+            }`}
+          >
+            {roots.map((root) => {
+              const show = shows[root.id];
+              const scanning = Boolean(scanningIds[root.id]);
+              return (
+                <button
+                  key={root.id}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => navigate({ name: 'show', rootId: root.id })}
+                  className="tv-card group bistro-card overflow-hidden text-left cursor-pointer flex flex-col"
+                >
+                  <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#2A1C15]">
+                    <CloudImage
+                      fileId={show?.posterFileId || show?.fanartFileId}
+                      directUrl={show?.fallbackImage}
+                      alt={root.name}
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      placeholder={
+                        <div className="flex flex-col items-center gap-2 p-4 text-center">
+                          <Film className="h-8 w-8 text-[#C9A88E]" />
+                          <span className="text-xs font-extrabold text-[#7D6354]">{root.name}</span>
+                        </div>
+                      }
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent" />
+
+                    {show?.meta.rating && (
+                      <span className="absolute left-2 top-2 rounded-lg bg-[#2E9E6B] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow tabular-nums">
+                        {show.meta.ratingSource?.toLowerCase() === 'douban' ? '豆 ' : '★ '}
+                        {show.meta.rating.toFixed(1)}
+                      </span>
+                    )}
+
+                    {scanning ? (
+                      <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      </span>
+                    ) : (
+                      show && (
+                        <span className="absolute right-2 bottom-2 rounded-lg bg-black/65 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                          {show.episodeCount} 集
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  <div className="p-2.5 md:p-3 space-y-0.5">
+                    <div className="text-sm font-extrabold text-[#3D261C] truncate">{root.name}</div>
+                    <div className="text-[11px] font-bold text-[#8C705F] truncate">
+                      {show?.meta.title && show.meta.title !== root.name
+                        ? show.meta.title
+                        : show
+                          ? `${show.seasons.length} 个分季 · ${root.path}`
+                          : root.path}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <FolderPickerModal
+        open={pickerOpen}
+        existingIds={existingIds}
+        onSelect={addRoot}
+        onClose={() => setPickerOpen(false)}
+      />
+    </div>
+  );
+};

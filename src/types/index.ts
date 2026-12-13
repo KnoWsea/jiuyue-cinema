@@ -1,0 +1,103 @@
+export interface CloudFolder {
+  id: string;
+  name: string;
+  parentId?: string;
+  fileCount?: number;
+  lastOpTime?: string;
+}
+
+export interface CloudFile {
+  id: string;
+  name: string;
+  size: number;
+  mediaType?: number;
+  md5?: string;
+  lastOpTime?: string;
+  createDate?: string;
+  thumbUrl?: string; // 天翼云盘自动生成的预览图（视频截帧 / 图片缩略图），无需登录即可访问
+  smallThumbUrl?: string;
+}
+
+export interface LibraryRoot {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface Actor {
+  name: string;
+  role?: string;
+  thumb?: string; // http(s) 地址
+  thumbFileId?: string; // 云盘里 .actors/ 下的图片
+}
+
+export interface ShowMeta {
+  title?: string;
+  originalTitle?: string;
+  plot?: string;
+  rating?: number;
+  ratingSource?: string; // douban / imdb / tmdb
+  premiered?: string;
+  year?: string;
+  genres: string[];
+  studio?: string;
+  actors: Actor[];
+}
+
+export interface Episode {
+  fileId: string;
+  fileName: string;
+  title: string; // 去掉节目名、日期、字幕后缀后的标题
+  date?: string; // YYYY-MM-DD
+  size: number;
+  thumbUrl?: string; // 云盘自动截帧
+  coverFileId?: string; // 同名 jpg/png/webp
+  nfoFileId?: string;
+  subtitleFileId?: string;
+  plot?: string;
+}
+
+export interface Season {
+  key: string; // 文件夹 id；无季文件夹时为 'root'
+  label: string; // 第 1 季 / 2022 / 全部
+  sortKey: number;
+  folderId?: string;
+  episodes: Episode[];
+}
+
+export interface ShowData {
+  root: LibraryRoot;
+  meta: ShowMeta;
+  posterFileId?: string;
+  fanartFileId?: string;
+  logoFileId?: string;
+  fallbackImage?: string; // 第一集截帧
+  seasons: Season[];
+  episodeCount: number;
+  scannedAt: number;
+}
+
+export interface PlaybackProgress {
+  fileId: string;
+  rootId: string;
+  seasonKey: string;
+  position: number;
+  duration: number;
+  updatedAt: number;
+  finished?: boolean;
+}
+
+export type DisplayMode = 'auto' | 'phone' | 'tv';
+
+export interface CinemaPrefs {
+  displayMode: DisplayMode;
+  episodeSortDesc: boolean;
+  autoNext: boolean;
+}
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'library' }
+  | { name: 'settings' }
+  | { name: 'show'; rootId: string }
+  | { name: 'player'; rootId: string; seasonKey: string; fileId: string };

@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+/* 沿用「老丢丢背诵」「饼饼小厨房」统一暖光奶油绘本风格，同时扩展投影仪 TV 强焦点框 */
+:root {
+  --bg-cream: #FFF9F1;
+  --bg-card: #FFFFFF;
+  --bg-warm: #FFF3E4;
+  --border-soft: #EFE0CF;
+  --btn-soft-shadow: #E5D2BD;
+  --primary: #D9534F;
+  --primary-dark: #B93B37;
+  --primary-soft: #FFF0ED;
+  --accent: #E8922D;
+  --accent-soft: #FFF5E4;
+  --success: #2E9E6B;
+  --success-dark: #217D53;
+  --success-soft: #E8F9F0;
+  --ink-main: #3D261C;
+  --ink-muted: #7D6354;
+  --shadow-card: 0 6px 20px rgba(122, 74, 42, 0.07);
+  --shadow-float: 0 12px 28px rgba(122, 74, 42, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-cream);
+  color: var(--ink-main);
+  font-family: "Nunito", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.bg-cinema-paper {
+  background-color: var(--bg-cream);
+  background-image: radial-gradient(rgba(217, 83, 79, 0.07) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+.bistro-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.bistro-btn-primary {
+  background: var(--primary);
+  color: #ffffff;
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--primary-dark);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, filter 140ms ease-out;
+  cursor: pointer;
+}
+.bistro-btn-primary:hover {
+  filter: brightness(0.96);
+}
+.bistro-btn-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--primary-dark);
+}
+.bistro-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bistro-btn-success {
+  background: var(--success);
+  color: #ffffff;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--success-dark);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+  cursor: pointer;
+}
+.bistro-btn-success:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--success-dark);
+}
+
+.bistro-btn-soft {
+  background: var(--bg-card);
+  color: var(--ink-main);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--btn-soft-shadow);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+  cursor: pointer;
+}
+.bistro-btn-soft:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--btn-soft-shadow);
+}
+
+/* 投影仪 TV 遥控器焦点态：远距离一眼看清当前选中卡片 */
+.tv-mode [data-tv-focusable="true"]:focus,
+.tv-nav-active [data-tv-focusable="true"]:focus,
+.tv-mode button:focus-visible,
+.tv-nav-active button:focus-visible {
+  outline: 3.5px solid var(--primary) !important;
+  outline-offset: 3px;
+  transform: scale(1.035);
+  box-shadow: 0 14px 32px rgba(217, 83, 79, 0.28) !important;
+  z-index: 20;
+  position: relative;
+}
+
+.tv-card {
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
+}
+
+@keyframes popUp {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pop-up {
+  animation: popUp 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes slideDownPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-slide-down-pop {
+  animation: slideDownPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-up,
+  .animate-slide-down-pop {
+    animation: none !important;
+  }
+}
+
+.safe-top {
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

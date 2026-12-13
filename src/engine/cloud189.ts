@@ -1,0 +1,178 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { CloudFile, CloudFolder } from '../types';
+
+/**
+ * 天翼云盘网页版接口（与网页版本身调用的接口一致）。
+ * 登录由用户在内嵌的官方登录页完成；这里只复用登录后的 cookie 发起原生请求。
+ */
+
+interface NativeResponse {
+  status: number;
+  url: string;
+  location?: string;
+  contentType?: string;
+  body: string;
+}
+
+interface Cloud189Native {
+  openLogin(options?: { url?: string }): Promise<{ completed: boolean }>;
+  request(options: {
+    url: string;
+    method?: string;
+    headers?: Record<string, string>;
+    followRedirects?: boolean;
+    timeout?: number;
+    body?: string;
+  }): Promise<NativeResponse>;
+  resolveRedirect(options: { url: string }): Promise<{ status: number; url: string; contentRange?: string }>;
+  logout(): Promise<void>;
+  getEnv(): Promise<{ isTv: boolean; hasTouch: boolean; model: string; sdk: number; widthPx: number; heightPx: number; density: number }>;
+  setImmersive(options: { on: boolean }): Promise<void>;
+  setOrientation(options: { mode: 'auto' | 'landscape' | 'portrait' }): Promise<void>;
+  setKeepScreenOn(options: { on: boolean }): Promise<void>;
+}
+
+export const Cloud189 = registerPlugin<Cloud189Native>('Cloud189');
+
+export const BASE = 'https://cloud.189.cn';
+export const ROOT_FOLDER_ID = '-11';
+
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('天翼云盘登录已失效，请重新登录');
+    this.name = 'SessionExpiredError';
+  }
+}
+
+export function isNativeCloud(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Cloud189');
+}
+
+/** 超过 2^53 的文件 id 先转成字符串，避免 JSON 精度丢失 */
+function fixBigIds(txt: string): string {
+  return txt.replace(/"(id|parentId|folderId|fileId)":\s*(-?\d{15,})/g, '"$1":"$2"');
+}
+
+async function apiGet<T = any>(path: string): Promise<T> {
+  if (!isNativeCloud()) {
+    throw new Error('请在安卓 App 中使用（浏览器无法直接访问天翼云盘接口）');
+  }
+  const sep = path.includes('?') ? '&' : '?';
+  const res = await Cloud189.request({
+    url: `${BASE}${path}${sep}noCache=${Math.random()}`,
+    headers: {
+      Accept: 'application/json;charset=UTF-8',
+      Referer: `${BASE}/web/main/`,
+    },
+    followRedirects: false,
+  });
+  if (res.status === 401 || res.status === 302 || /^\s*</.test(res.body || '')) {
+    throw new SessionExpiredError();
+  }
+  let data: any;
+  try {
+    data = JSON.parse(fixBigIds(res.body || '{}'));
+  } catch {
+    throw new Error(`云盘返回异常（HTTP ${res.status}）`);
+  }
+  const code = data?.res_code ?? data?.errorCode;
+  if (code === 'InvalidSessionKey' || code === 'UserInvalidOpenToken' || code === 'InvalidAccessToken') {
+    throw new SessionExpiredError();
+  }
+  if (res.status >= 400 && code !== 0) {
+    throw new Error(data?.res_message || data?.errorMsg || `云盘请求失败（HTTP ${res.status}）`);
+  }
+  return data as T;
+}
+
+export interface CloudUser {
+  loginName?: string;
+  nickname?: string;
+}
+
+export async function getUserInfo(): Promise<CloudUser> {
+  const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
+  if (d?.res_code !== 0 && d?.res_code !== undefined) throw new SessionExpiredError();
+  return { loginName: d?.loginName, nickname: d?.nickname || d?.nickName };
+}
+
+export async function openLogin(): Promise<boolean> {
+  if (!isNativeCloud()) throw new Error('请在安卓 App 中登录');
+  const r = await Cloud189.openLogin();
+  return Boolean(r?.completed);
+}
+
+export async function logout(): Promise<void> {
+  if (isNativeCloud()) await Cloud189.logout();
+}
+
+export async function listFolder(folderId: string): Promise<{ folders: CloudFolder[]; files: CloudFile[] }> {
+  const folders: CloudFolder[] = [];
+  const files: CloudFile[] = [];
+  for (let pageNum = 1; pageNum <= 50; pageNum++) {
+    const d = await apiGet(
+      `/api/open/file/listFiles.action?pageSize=100&pageNum=${pageNum}&mediaType=0&folderId=${encodeURIComponent(folderId)}&iconOption=5&orderBy=filename&descending=false`
+    );
+    const fl = d?.fileListAO || {};
+    const fo: any[] = fl.folderList || [];
+    const fi: any[] = fl.fileList || [];
+    for (const f of fo) {
+      folders.push({ id: String(f.id), name: f.name, parentId: f.parentId ? String(f.parentId) : undefined, fileCount: f.fileCount, lastOpTime: f.lastOpTime });
+    }
+    for (const f of fi) {
+      files.push({
+        id: String(f.id),
+        name: f.name,
+        size: Number(f.size) || 0,
+        mediaType: f.mediaType,
+        md5: f.md5,
+        lastOpTime: f.lastOpTime,
+        createDate: f.createDate,
+        thumbUrl: f.icon?.largeUrl,
+        smallThumbUrl: f.icon?.smallUrl,
+      });
+    }
+    const total = Number(fl.count) || 0;
+    if (fo.length + fi.length < 100 || folders.length + files.length >= total) break;
+  }
+  return { folders, files };
+}
+
+// ---------------- 小文件（图片 / nfo）下载地址，带内存缓存 ----------------
+
+const urlCache = new Map<string, { url: string; at: number }>();
+const URL_TTL = 20 * 60 * 1000;
+
+/** 小文件直链（大文件会返回 FileTooLarge，视频请用 getPlayableUrl） */
+export async function getFileUrl(fileId: string): Promise<string> {
+  const hit = urlCache.get(fileId);
+  if (hit && Date.now() - hit.at < URL_TTL) return hit.url;
+  const d = await apiGet(`/api/open/file/getFileDownloadUrl.action?fileId=${encodeURIComponent(fileId)}`);
+  const raw = String(d?.fileDownloadUrl || '').replace(/&amp;/g, '&');
+  if (!raw) throw new Error(d?.res_message || '获取文件地址失败');
+  // 解析一次跳转得到 CDN 地址，后续 <img> 直接使用，不消耗一次性地址
+  const cdn = await Cloud189.resolveRedirect({ url: raw }).then((r) => r.url).catch(() => raw);
+  urlCache.set(fileId, { url: cdn, at: Date.now() });
+  return cdn;
+}
+
+export async function getFileText(fileId: string): Promise<string> {
+  const url = await getFileUrl(fileId);
+  const r = await Cloud189.request({ url, followRedirects: true, timeout: 20000 });
+  if (r.status >= 400) throw new Error(`读取文件失败（HTTP ${r.status}）`);
+  return r.body || '';
+}
+
+// ---------------- 视频播放地址 ----------------
+
+/**
+ * 取网页版在线播放地址（原画），并解析成 CDN 地址。
+ * 网页给的播放地址大约只能跳转 6 次，CDN 地址可以反复 Range 拖动。
+ */
+export async function getPlayableUrl(fileId: string): Promise<{ url: string; kbps?: number }> {
+  const d = await apiGet(`/api/portal/getNewVlcVideoPlayUrl.action?fileId=${encodeURIComponent(fileId)}&type=2`);
+  const raw = String(d?.normal?.url || '').replace(/&amp;/g, '&');
+  if (!raw) throw new Error(d?.res_message || d?.normal?.message || '获取播放地址失败');
+  const r = await Cloud189.resolveRedirect({ url: raw });
+  return { url: r.url, kbps: d?.normal?.videoKbps };
+}
