@@ -1,32 +1,32 @@
 {
-  "appVersion": "1.2.4",
-  "versionCode": 124,
-  "apkVersionCode": 122,
-  "bundleVersion": "1.2.4",
-  "bundleUrl": "ota/bundle-v1.2.4.zip",
+  "appVersion": "1.2.5",
+  "versionCode": 125,
+  "apkVersionCode": 125,
+  "bundleVersion": "1.2.5",
+  "bundleUrl": "ota/bundle-v1.2.5.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.4.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.4.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.4.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.4.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.4.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.4.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.5.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.5.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.5.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.5.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.2.5.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.2.5.zip"
   ],
-  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
   "androidDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.2.apk",
-    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.2/jiuyue-cinema-v1.2.2.apk"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.5.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.5/jiuyue-cinema-v1.2.5.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "播放进度条改为白灰色 + 透明白轨道",
+  "releaseTitle": "Emby 氛围毛玻璃详情页 + 封面本地磁盘秒开缓存",
   "releaseNotes": [
-    "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
-    "包含选集 80% 透明背景与点击非选集区域关闭功能，支持免重装热更新"
+    "详情页升级为全屏海报色彩渐变毛玻璃背景 + 白色主播放按钮，进入默认展示最顶部",
+    "新增 Android 本地磁盘封面永久缓存（片库海报/背景/演员/分集封面退出重进秒开，不再重复下载）"
   ],
-  "updatedAt": "2026-12-13T19:24:03+08:00"
+  "updatedAt": "2026-12-13T19:39:17+08:00"
 }

@@ -38,6 +38,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
 
+  const playBtnRef = useRef<HTMLButtonElement | null>(null);
+  const backBtnRef = useRef<HTMLButtonElement | null>(null);
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -48,6 +50,30 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   }, [seasons, selectedSeasonKey]);
 
   const displayEpisodes = activeSeason?.episodes || [];
+
+  // 进入详情页时强制回到最顶部，并将投影仪初始焦点停在顶部主播放按钮（不触发自动滚到底部）
+  useEffect(() => {
+    const pinTop = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    pinTop();
+    const raf = window.requestAnimationFrame(pinTop);
+    const t = window.setTimeout(() => {
+      pinTop();
+      if (isTv) {
+        const target = playBtnRef.current || backBtnRef.current;
+        if (target) {
+          target.focus({ preventScroll: true });
+        }
+      }
+    }, 60);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [rootId, isTv]);
 
   // 找出当前分类（季）中最近一次有观看记录的那一集
   const lastWatchedInSeasonId = useMemo(() => {
@@ -67,8 +93,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return bestId;
   }, [activeSeason, progressMap]);
 
-  // 切换分类（季）或首次进入时：自动将该分类上次观看的那一集滚动到中间；
-  // 若是第一集或最后几集，clamp 到 [0, maxScroll]，保持自然贴边展示。
+  // 切换分类（季）或首次进入时：自动将该分类上次观看的那一集水平居中定位到选集行中；
+  // 仅操作横向 scrollLeft，绝不改变页面垂直位置（保持展示最上面）
   useEffect(() => {
     if (!activeSeason) return;
     const scrollToTarget = () => {
@@ -122,8 +148,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   if (!root) {
     return (
-      <div className="p-8 text-center space-y-3">
-        <div className="text-sm font-extrabold text-[#3D261C]">未找到该片库目录</div>
+      <div className="min-h-screen flex flex-col items-center justify-center p-8 text-center space-y-3 text-white">
+        <div className="text-sm font-extrabold">未找到该片库目录</div>
         <button type="button" onClick={goBack} className="bistro-btn-primary px-4 py-2 text-xs font-extrabold">
           返回片库
         </button>
@@ -132,6 +158,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   }
 
   const meta = show?.meta;
+  const heroFileId = show?.fanartFileId || show?.posterFileId;
   const ratingBadge = meta?.rating
     ? {
         tag:
@@ -145,24 +172,56 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     : null;
 
   return (
-    <div className={`min-h-screen ${isTv ? 'pb-16' : 'pb-28 md:pb-14'}`}>
-      {/* 顶部 Emby + 暖光风格头图 */}
-      <div className="relative h-52 sm:h-64 md:h-72 w-full overflow-hidden bg-[#2E1E16]">
+    <div className={`min-h-screen relative text-white ${isTv ? 'pb-16' : 'pb-28 md:pb-14'}`}>
+      {/* 全屏氛围毛玻璃背景层（仿 Emby / VidHub 详情页：头图色彩柔化渐变延伸至全屏） */}
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#101A26]">
         <CloudImage
-          fileId={show?.fanartFileId || show?.posterFileId}
+          fileId={heroFileId}
+          directUrl={show?.fallbackImage}
+          alt=""
+          className="h-full w-full object-cover object-top scale-125"
+          style={{
+            filter: 'blur(34px) saturate(1.25) brightness(0.62)',
+            opacity: 0.85,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(10, 16, 24, 0.22) 0%, rgba(16, 28, 42, 0.56) 36%, rgba(28, 46, 62, 0.72) 66%, rgba(22, 36, 50, 0.88) 100%)',
+          }}
+        />
+      </div>
+
+      {/* 顶部高清海报 / 剧照头图（底部无硬边渐隐融入下方氛围背景） */}
+      <div className="relative z-10 h-60 sm:h-72 md:h-80 w-full overflow-hidden">
+        <CloudImage
+          fileId={heroFileId}
           directUrl={show?.fallbackImage}
           alt={root.name}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-top"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 100%)',
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 100%)',
+          }}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-[#FFF9F1]" />
+        <div
+          className="absolute inset-x-0 top-0 h-24 pointer-events-none"
+          style={{
+            background: 'linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0) 100%)',
+          }}
+        />
 
         {/* 悬浮返回 & 刷新 */}
         <div className="absolute inset-x-0 top-0 safe-top px-4 md:px-6 pt-3 flex items-center justify-between">
           <button
+            ref={backBtnRef}
             type="button"
             data-tv-focusable="true"
             onClick={goBack}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md hover:bg-black/65 cursor-pointer"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 text-white cursor-pointer"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
             aria-label="返回"
           >
             <ChevronLeft className="h-6 w-6" />
@@ -172,7 +231,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             data-tv-focusable="true"
             disabled={scanning}
             onClick={() => void scanRoot(root.id, false)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3.5 py-2 text-xs font-extrabold text-white backdrop-blur-md hover:bg-black/65 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3.5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
             {scanning ? '扫描中' : '重新扫描'}
@@ -180,65 +240,69 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         </div>
       </div>
 
-      {/* 主体内容 */}
-      <div className={`mx-auto ${isTv ? 'max-w-7xl px-8' : 'max-w-md md:max-w-5xl px-4 md:px-6'} -mt-14 relative z-10 space-y-5`}>
-        {/* 标题 + 元数据 + 主播放按钮 */}
-        <section className="space-y-3">
+      {/* 主体内容（默认展示在最上方，遥控器可逐步向下移至选集） */}
+      <div
+        className={`mx-auto ${isTv ? 'max-w-7xl px-8' : 'max-w-md md:max-w-5xl px-4 md:px-6'} -mt-16 relative z-10 space-y-5`}
+      >
+        {/* 标题 + 标签胶囊 + 白色主播放按钮 */}
+        <section className="space-y-3.5">
           <div className="flex items-end gap-4">
             {show?.posterFileId && (
-              <div className="hidden sm:block h-36 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white shadow-lg bg-white">
+              <div className="hidden sm:block h-36 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/30 shadow-xl bg-[#162230]">
                 <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover" />
               </div>
             )}
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-[#3D261C] tracking-tight">
+            <div className="min-w-0 flex-1 space-y-2">
+              <h1
+                className="text-2xl md:text-3xl font-extrabold text-white tracking-tight"
+                style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)' }}
+              >
                 {root.name}
                 {activeSeason && seasons.length > 1 ? ` · ${activeSeason.label}` : ''}
               </h1>
               {meta?.title && meta.title !== root.name && (
-                <div className="text-xs font-bold text-[#7D6354]">{meta.title}</div>
+                <div className="text-xs font-bold text-white/80">{meta.title}</div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#6E5547] tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/85 tabular-nums">
                 {ratingBadge && (
-                  <span className="inline-flex items-center gap-1 font-extrabold text-[#217D53]">
+                  <span className="inline-flex items-center gap-1 font-extrabold text-[#7EE6B2]">
                     <span className="rounded bg-[#2E9E6B] px-1.5 py-0.5 text-[10px] text-white">{ratingBadge.tag}</span>
                     {ratingBadge.val}
                   </span>
                 )}
                 {(meta?.premiered || meta?.year) && (
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-[#A48A78]" />
+                  <span className="inline-flex items-center gap-1 text-white/85">
+                    <Calendar className="h-3.5 w-3.5 text-white/70" />
                     {meta.premiered || meta.year}
                   </span>
                 )}
                 {show && (
-                  <span>
+                  <span className="text-white/85">
                     共 {seasons.length} 季 · {show.episodeCount} 集
                   </span>
                 )}
-                {meta?.genres && meta.genres.length > 0 && (
-                  <span className="rounded-full bg-[#FFF0ED] px-2 py-0.5 text-[11px] font-extrabold text-[#B93B37]">
-                    {meta.genres.slice(0, 3).join(' / ')}
-                  </span>
-                )}
               </div>
+
+              {meta?.genres && meta.genres.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {meta.genres.slice(0, 4).map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-full border border-white/35 px-3 py-0.5 text-[11px] font-bold text-white/95"
+                      style={{ backgroundColor: 'rgba(255, 255, 255, 0.12)' }}
+                    >
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {meta?.plot && (
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => setExpandPlot((v) => !v)}
-              className="w-full text-left rounded-2xl bg-white/85 border border-[var(--border-soft)] px-3.5 py-2.5 text-xs font-medium text-[#5D4336] leading-relaxed cursor-pointer"
-            >
-              <p className={expandPlot ? '' : 'line-clamp-2'}>{meta.plot}</p>
-            </button>
-          )}
-
           {resumeTarget && (
             <button
+              ref={playBtnRef}
               type="button"
               data-tv-focusable="true"
               onClick={() =>
@@ -249,14 +313,26 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   fileId: resumeTarget.episode.fileId,
                 })
               }
-              className="bistro-btn-primary w-full md:w-auto md:min-w-[320px] px-5 py-3 text-sm font-extrabold flex items-center justify-center gap-2 tabular-nums"
+              className="w-full md:w-auto md:min-w-[320px] rounded-full bg-white text-[#18222F] hover:bg-white/92 active:scale-[0.99] px-6 py-3 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer tabular-nums"
             >
               <Play className="h-4 w-4 fill-current shrink-0" />
               <span className="truncate">
                 {resumeTarget.progress
                   ? `继续播放 ${resumeTarget.season.label} · ${resumeTarget.index + 1}、${resumeTarget.episode.title} (${formatDuration(resumeTarget.progress.position)})`
-                  : `开始播放 ${resumeTarget.index + 1}、${resumeTarget.episode.title}`}
+                  : `播放 ${resumeTarget.index + 1}、${resumeTarget.episode.title}`}
               </span>
+            </button>
+          )}
+
+          {meta?.plot && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => setExpandPlot((v) => !v)}
+              className="w-full text-left rounded-2xl border border-white/15 px-4 py-3 text-xs font-medium text-white/90 leading-relaxed cursor-pointer"
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
+            >
+              <p className={expandPlot ? '' : 'line-clamp-2'}>{meta.plot}</p>
             </button>
           )}
         </section>
@@ -264,25 +340,25 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         {/* 相关成员 / 演员（置于分季与剧集上方） */}
         {meta?.actors && meta.actors.length > 0 && (
           <section className="space-y-2.5">
-            <h2 className="text-sm md:text-base font-extrabold text-[#3D261C] flex items-center gap-1.5">
-              <Star className="h-4 w-4 text-[#E8922D]" />
+            <h2 className="text-sm md:text-base font-extrabold text-white flex items-center gap-1.5">
+              <Star className="h-4 w-4 text-[#FFD666]" />
               相关成员 / 演员
             </h2>
             <div className="flex gap-3.5 overflow-x-auto pb-1.5 no-scrollbar">
               {meta.actors.map((actor, i) => (
                 <div key={`${actor.name}-${i}`} className="shrink-0 w-18 md:w-20 flex flex-col items-center text-center gap-1">
-                  <div className="h-16 w-16 md:h-18 md:w-18 overflow-hidden rounded-full border-2 border-white shadow-md bg-[#F3E2D2]">
+                  <div className="h-16 w-16 md:h-18 md:w-18 overflow-hidden rounded-full border-2 border-white/45 shadow-md bg-[#1D2A3A]">
                     <CloudImage
                       fileId={actor.thumbFileId}
                       directUrl={actor.thumb}
                       alt={actor.name}
                       className="h-full w-full object-cover"
-                      placeholder={<User className="h-6 w-6 text-[#A48A78]" />}
+                      placeholder={<User className="h-6 w-6 text-white/60" />}
                     />
                   </div>
-                  <div className="text-xs font-extrabold text-[#3D261C] line-clamp-1 w-full">{actor.name}</div>
+                  <div className="text-xs font-extrabold text-white line-clamp-1 w-full">{actor.name}</div>
                   {actor.role && (
-                    <div className="text-[10px] font-bold text-[#8C705F] line-clamp-1 w-full">饰 {actor.role}</div>
+                    <div className="text-[10px] font-bold text-white/65 line-clamp-1 w-full">饰 {actor.role}</div>
                   )}
                 </div>
               ))}
@@ -290,10 +366,13 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </section>
         )}
 
-        {/* 季标签 + 单排横向剧集列表（切季自动定位上次观看集到中间） */}
+        {/* 季标签 + 单排横向剧集列表（切季自动定位上次观看集到中间；data-tv-row 锁死左右顺序防来回跳） */}
         {seasons.length > 0 && (
           <section className="space-y-3">
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+            <div
+              data-tv-row="true"
+              className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
+            >
               {seasons.map((s) => {
                 const active = activeSeason?.key === s.key;
                 return (
@@ -301,15 +380,17 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     key={s.key}
                     type="button"
                     data-tv-focusable="true"
+                    data-tv-preferred={active ? 'true' : undefined}
                     onClick={() => setSelectedSeasonKey(s.key)}
-                    className={`shrink-0 rounded-2xl px-4 py-2 text-sm font-extrabold transition-all cursor-pointer ${
+                    className={`shrink-0 rounded-full px-4 py-2 text-sm font-extrabold transition-all cursor-pointer border ${
                       active
-                        ? 'bg-[var(--primary)] text-white shadow-[0_3px_0_var(--primary-dark)]'
-                        : 'bg-white border border-[var(--border-soft)] text-[#6E5547] hover:bg-[#FFF3E4]'
+                        ? 'bg-white text-[#18222F] border-white shadow-md'
+                        : 'border-white/25 text-white/90 hover:bg-white/15'
                     }`}
+                    style={!active ? { backgroundColor: 'rgba(255, 255, 255, 0.12)' } : undefined}
                   >
                     {s.label}
-                    <span className={`ml-1.5 text-[11px] tabular-nums ${active ? 'text-white/85' : 'text-[#9A7F6E]'}`}>
+                    <span className={`ml-1.5 text-[11px] tabular-nums ${active ? 'text-[#526072]' : 'text-white/70'}`}>
                       {s.episodes.length}
                     </span>
                   </button>
@@ -317,11 +398,16 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               })}
             </div>
 
-            <div ref={epRowRef} className="relative flex gap-3.5 overflow-x-auto pb-3 pt-1 no-scrollbar">
+            <div
+              ref={epRowRef}
+              data-tv-row="true"
+              className="relative flex gap-3.5 overflow-x-auto pb-3 pt-1 no-scrollbar"
+            >
               {displayEpisodes.map((ep, idx) => {
                 const prog = progressMap[ep.fileId];
                 const watched = isEpisodeWatched(prog);
                 const hasProgress = Boolean(prog && (watched || prog.position >= 5));
+                const isPreferred = ep.fileId === lastWatchedInSeasonId;
                 const pct = watched
                   ? 100
                   : prog && prog.duration > 0
@@ -337,6 +423,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     }}
                     type="button"
                     data-tv-focusable="true"
+                    data-tv-preferred={isPreferred ? 'true' : undefined}
                     onClick={() =>
                       navigate({
                         name: 'player',
@@ -345,18 +432,19 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         fileId: ep.fileId,
                       })
                     }
-                    className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer flex flex-col ${
+                    className={`tv-card group shrink-0 rounded-2xl border border-white/15 overflow-hidden text-left cursor-pointer flex flex-col shadow-md ${
                       isTv ? 'w-64' : 'w-52 sm:w-60 md:w-64'
                     }`}
+                    style={{ backgroundColor: 'rgba(18, 28, 40, 0.62)' }}
                   >
-                    <div className={`relative w-full overflow-hidden bg-[#2A1C15] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                    <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                       <CloudImage
                         fileId={ep.coverFileId}
                         directUrl={ep.thumbUrl}
                         fallbackUrl={show?.fallbackImage}
                         alt={ep.title}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        placeholder={<Film className="h-6 w-6 text-[#C9A88E]" />}
+                        placeholder={<Film className="h-6 w-6 text-white/50" />}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                       <div className="absolute inset-0 flex items-center justify-center opacity-80 group-hover:opacity-100">
@@ -382,22 +470,25 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       ) : null}
                     </div>
 
-                    {/* 看过的视频：封面正下方显示清晰进度条（未看完红条、已看完满格绿条） */}
+                    {/* 看过的视频：封面正下方显示清晰进度条（未看完白灰条、已看完满格绿条） */}
                     {hasProgress && (
-                      <div className="h-1.5 w-full bg-[#EFE0CF] overflow-hidden">
+                      <div className="h-1.5 w-full overflow-hidden" style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)' }}>
                         <div
-                          className={`h-full transition-all ${watched ? 'bg-[#2E9E6B]' : 'bg-[#D9534F]'}`}
-                          style={{ width: `${pct}%` }}
+                          className="h-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: watched ? '#2E9E6B' : 'rgba(226, 229, 234, 0.92)',
+                          }}
                         />
                       </div>
                     )}
 
                     <div className="tv-card-body p-2.5 space-y-0.5 flex-1">
-                      <div className="text-xs md:text-sm font-extrabold text-[#3D261C] line-clamp-2 leading-snug">
+                      <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>
                       {ep.date && (
-                        <div className="text-[10px] font-bold text-[#9A7F6E] tabular-nums">{ep.date}</div>
+                        <div className="text-[10px] font-bold text-white/65 tabular-nums">{ep.date}</div>
                       )}
                     </div>
                   </button>
@@ -408,8 +499,11 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         )}
 
         {!show && scanning && (
-          <div className="bistro-card p-10 flex flex-col items-center gap-2 text-xs font-bold text-[#7D6354]">
-            <Loader2 className="h-6 w-6 animate-spin text-[var(--primary)]" />
+          <div
+            className="rounded-2xl border border-white/15 p-10 flex flex-col items-center gap-2 text-xs font-bold text-white/80"
+            style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
+          >
+            <Loader2 className="h-6 w-6 animate-spin text-white" />
             正在扫描目录与刮削信息…
           </div>
         )}

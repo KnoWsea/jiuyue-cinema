@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放进度条改为白灰色 + 透明白轨道"
+        title = "Emby 氛围毛玻璃详情页 + 封面本地磁盘秒开缓存"
         notes = [
-            "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
-            "包含选集 80% 透明背景与点击非选集区域关闭功能，支持免重装热更新",
+            "详情页升级为全屏海报色彩渐变毛玻璃背景 + 白色主播放按钮，进入默认展示最顶部",
+            "新增 Android 本地磁盘封面永久缓存（片库海报/背景/演员/分集封面退出重进秒开，不再重复下载）",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "播放进度条改为白灰色 + 透明白轨道"
+        title = "Emby 氛围背景 + 修复长按选集来回跳 + 封面本地秒开"
         notes = [
-            "播放页进度条与快进预览条取消红色，改为已播白灰色、进度点后透明白、白色进度圆点",
-            "包含选集 80% 透明背景、点击非选集区域关闭及纯红满底色焦点光标，支持免重装热更新",
+            "彻底修复投影仪遥控器长按左右选集来回跳动问题（横向行严格顺序逐格移动），进入详情默认展示最顶部可逐步下移至选集",
+            "新增全屏氛围毛玻璃详情页背景 + Android 本地磁盘封面永久缓存，退出重进秒出封面不再重新加载",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

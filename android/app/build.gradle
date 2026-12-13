@@ -7,8 +7,8 @@ android {
         applicationId "com.jiuyue.cinema.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 122
-        versionName "1.2.2"
+        versionCode 125
+        versionName "1.2.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [appName: "四宝影院", screenOrientation: "unspecified"]
         aaptOptions {

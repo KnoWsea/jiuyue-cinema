@@ -25,6 +25,9 @@ interface Cloud189Native {
     body?: string;
   }): Promise<NativeResponse>;
   resolveRedirect(options: { url: string }): Promise<{ status: number; url: string; contentRange?: string }>;
+  getCachedImagePath(options: { key: string }): Promise<{ hit: boolean; path?: string; size?: number }>;
+  cacheImage(options: { key: string; url: string }): Promise<{ path: string; size?: number; cached?: boolean }>;
+  clearImageCache(): Promise<{ removed: number }>;
   logout(): Promise<void>;
   getEnv(): Promise<{ isTv: boolean; hasTouch: boolean; model: string; sdk: number; widthPx: number; heightPx: number; density: number }>;
   setImmersive(options: { on: boolean }): Promise<void>;
@@ -171,21 +174,62 @@ export async function listFolder(folderId: string): Promise<{ folders: CloudFold
   return { folders, files };
 }
 
-// ---------------- 小文件（图片 / nfo）下载地址，带内存缓存 ----------------
+// ---------------- 小文件（图片 / nfo）下载地址，带内存 + localStorage 持久化缓存 ----------------
 
+const URL_CACHE_LS_KEY = 'jyc_file_url_cache_v1';
 const urlCache = new Map<string, { url: string; at: number }>();
-const URL_TTL = 20 * 60 * 1000;
+const URL_TTL = 45 * 60 * 1000;
+
+try {
+  const raw = localStorage.getItem(URL_CACHE_LS_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw) as Record<string, { url: string; at: number }>;
+    const now = Date.now();
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v.url === 'string' && typeof v.at === 'number' && now - v.at < URL_TTL) {
+        urlCache.set(k, v);
+      }
+    }
+  }
+} catch {
+  // ignore
+}
+
+let persistUrlTimer: number | null = null;
+function schedulePersistUrlCache(): void {
+  if (persistUrlTimer !== null) return;
+  persistUrlTimer = window.setTimeout(() => {
+    persistUrlTimer = null;
+    try {
+      const now = Date.now();
+      const obj: Record<string, { url: string; at: number }> = {};
+      let count = 0;
+      for (const [k, v] of urlCache.entries()) {
+        if (now - v.at < URL_TTL && count < 400) {
+          obj[k] = v;
+          count++;
+        }
+      }
+      localStorage.setItem(URL_CACHE_LS_KEY, JSON.stringify(obj));
+    } catch {
+      // ignore quota errors
+    }
+  }, 800);
+}
 
 /** 小文件直链（大文件会返回 FileTooLarge，视频请用 getPlayableUrl） */
-export async function getFileUrl(fileId: string): Promise<string> {
-  const hit = urlCache.get(fileId);
-  if (hit && Date.now() - hit.at < URL_TTL) return hit.url;
+export async function getFileUrl(fileId: string, forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    const hit = urlCache.get(fileId);
+    if (hit && Date.now() - hit.at < URL_TTL) return hit.url;
+  }
   const d = await apiGet(`/api/open/file/getFileDownloadUrl.action?fileId=${encodeURIComponent(fileId)}`);
   const raw = String(d?.fileDownloadUrl || '').replace(/&amp;/g, '&');
   if (!raw) throw new Error(d?.res_message || '获取文件地址失败');
   // 解析一次跳转得到 CDN 地址，后续 <img> 直接使用，不消耗一次性地址
   const cdn = await Cloud189.resolveRedirect({ url: raw }).then((r) => r.url).catch(() => raw);
   urlCache.set(fileId, { url: cdn, at: Date.now() });
+  schedulePersistUrlCache();
   return cdn;
 }
 

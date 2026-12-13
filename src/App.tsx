@@ -28,6 +28,7 @@ const MainShell: React.FC = () => {
   const showAuthGate = !accountSession && !guestSkipped;
 
   const isPlayer = route.name === 'player';
+  const isShowDetail = route.name === 'show';
   const activeTab: CinemaTab =
     route.name === 'library' ? 'library' : route.name === 'settings' ? 'settings' : 'home';
 
@@ -48,7 +49,11 @@ const MainShell: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-cinema-paper safe-top relative">
+    <div
+      className={`min-h-screen relative ${
+        isShowDetail ? 'bg-[#101A26]' : 'bg-cinema-paper safe-top'
+      }`}
+    >
       {!isPlayer && <CinemaUpdateBanner />}
       <AccountAuthModal open={accountModalOpen} onClose={closeAccountModal} />
 
@@ -76,6 +81,7 @@ const MainShell: React.FC = () => {
           onChange={switchTab}
           hasUpdateDot={Boolean(availableUpdate)}
           isTv={isTv}
+          dark={isShowDetail}
         />
       )}
     </div>

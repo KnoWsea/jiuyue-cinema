@@ -25,12 +25,17 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -44,7 +49,10 @@ import java.util.concurrent.Executors;
 @CapacitorPlugin(name = "Cloud189")
 public class Cloud189Plugin extends Plugin {
 
-    private static final ExecutorService IO = Executors.newFixedThreadPool(4);
+    private static final ExecutorService IO = Executors.newFixedThreadPool(6);
+    private static final ConcurrentHashMap<String, Object> IMG_LOCKS = new ConcurrentHashMap<>();
+    private static final long MAX_IMG_CACHE_BYTES = 90L * 1024L * 1024L;
+    private static final int MAX_IMG_CACHE_FILES = 600;
     static final String COOKIE_PREFS = "jyc_cloud_cookie_vault";
     private static final String KEY_CLOUD_COOKIE = "cloud_189_cookie";
     private static final String KEY_API_COOKIE = "api_189_cookie";
@@ -232,6 +240,188 @@ public class Cloud189Plugin extends Plugin {
                 call.reject("解析播放地址失败：" + e.getMessage());
             }
         });
+    }
+
+    @PluginMethod
+    public void getCachedImagePath(PluginCall call) {
+        final String key = call.getString("key");
+        if (key == null || key.trim().isEmpty()) {
+            JSObject miss = new JSObject();
+            miss.put("hit", false);
+            call.resolve(miss);
+            return;
+        }
+        IO.execute(() -> {
+            File f = findCachedImageFile(key);
+            JSObject res = new JSObject();
+            if (f != null && f.isFile() && f.length() > 128) {
+                f.setLastModified(System.currentTimeMillis());
+                res.put("hit", true);
+                res.put("path", f.getAbsolutePath());
+                res.put("size", f.length());
+            } else {
+                res.put("hit", false);
+            }
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void cacheImage(PluginCall call) {
+        final String key = call.getString("key");
+        final String url = call.getString("url");
+        if (key == null || key.trim().isEmpty() || url == null || url.trim().isEmpty()) {
+            call.reject("缺少 key 或 url");
+            return;
+        }
+        IO.execute(() -> {
+            String safe = sanitizeKey(key);
+            Object lock = IMG_LOCKS.computeIfAbsent(safe, k -> new Object());
+            synchronized (lock) {
+                File existing = findCachedImageFile(key);
+                if (existing != null && existing.isFile() && existing.length() > 128) {
+                    existing.setLastModified(System.currentTimeMillis());
+                    JSObject res = new JSObject();
+                    res.put("path", existing.getAbsolutePath());
+                    res.put("size", existing.length());
+                    res.put("cached", true);
+                    call.resolve(res);
+                    return;
+                }
+
+                HttpURLConnection conn = null;
+                File tmp = null;
+                try {
+                    String current = url;
+                    int code = 0;
+                    for (int hops = 0; hops < 6; hops++) {
+                        conn = open(current, "GET", 15000, null);
+                        code = conn.getResponseCode();
+                        String loc = conn.getHeaderField("Location");
+                        if (code >= 300 && code < 400 && loc != null) {
+                            current = new URL(new URL(current), loc).toString();
+                            conn.disconnect();
+                            conn = null;
+                            continue;
+                        }
+                        break;
+                    }
+                    if (conn == null || code < 200 || code >= 300) {
+                        call.reject("下载封面失败（HTTP " + code + "）");
+                        return;
+                    }
+                    String ct = conn.getContentType();
+                    String ext = ".jpg";
+                    if (ct != null) {
+                        String low = ct.toLowerCase();
+                        if (low.contains("png")) ext = ".png";
+                        else if (low.contains("webp")) ext = ".webp";
+                        else if (low.contains("gif")) ext = ".gif";
+                    }
+
+                    File dir = getImageCacheDir();
+                    File dest = new File(dir, safe + ext);
+                    tmp = new File(dir, safe + ".tmp_" + System.nanoTime());
+                    InputStream in = conn.getInputStream();
+                    long total = 0;
+                    try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            fos.write(buf, 0, n);
+                            total += n;
+                            if (total > 12L * 1024L * 1024L) {
+                                throw new IllegalStateException("图片过大");
+                            }
+                        }
+                    } finally {
+                        in.close();
+                    }
+
+                    if (total < 128) {
+                        if (tmp.exists()) tmp.delete();
+                        call.reject("封面内容无效");
+                        return;
+                    }
+                    if (dest.exists()) dest.delete();
+                    if (!tmp.renameTo(dest)) {
+                        call.reject("保存封面缓存失败");
+                        return;
+                    }
+                    dest.setLastModified(System.currentTimeMillis());
+                    trimImageCacheDir(dir);
+
+                    JSObject res = new JSObject();
+                    res.put("path", dest.getAbsolutePath());
+                    res.put("size", total);
+                    res.put("cached", false);
+                    call.resolve(res);
+                } catch (Exception e) {
+                    if (tmp != null && tmp.exists()) tmp.delete();
+                    call.reject("缓存封面失败：" + e.getMessage());
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void clearImageCache(PluginCall call) {
+        IO.execute(() -> {
+            File dir = getImageCacheDir();
+            File[] files = dir.listFiles();
+            int removed = 0;
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.delete()) removed++;
+                }
+            }
+            JSObject res = new JSObject();
+            res.put("removed", removed);
+            call.resolve(res);
+        });
+    }
+
+    private File getImageCacheDir() {
+        File dir = new File(getContext().getCacheDir(), "cinema_covers");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    private static String sanitizeKey(String key) {
+        String s = key.replaceAll("[^a-zA-Z0-9._-]", "_");
+        return s.length() > 96 ? s.substring(0, 96) : s;
+    }
+
+    private File findCachedImageFile(String key) {
+        File dir = getImageCacheDir();
+        String safe = sanitizeKey(key);
+        for (String ext : new String[]{".jpg", ".png", ".webp", ".gif"}) {
+            File f = new File(dir, safe + ext);
+            if (f.isFile() && f.length() > 128) return f;
+        }
+        return null;
+    }
+
+    private static void trimImageCacheDir(File dir) {
+        try {
+            File[] files = dir.listFiles((d, name) -> !name.contains(".tmp_"));
+            if (files == null || files.length == 0) return;
+            long total = 0;
+            for (File f : files) total += f.length();
+            if (files.length <= MAX_IMG_CACHE_FILES && total <= MAX_IMG_CACHE_BYTES) return;
+            Arrays.sort(files, Comparator.comparingLong(File::lastModified));
+            int remain = files.length;
+            for (File f : files) {
+                if (remain <= MAX_IMG_CACHE_FILES - 50 && total <= MAX_IMG_CACHE_BYTES * 8 / 10) break;
+                long len = f.length();
+                if (f.delete()) {
+                    total -= len;
+                    remain--;
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     @PluginMethod
