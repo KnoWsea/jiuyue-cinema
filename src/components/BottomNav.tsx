@@ -17,7 +17,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onChange,
   hasUpdateDot = false,
   isTv = false,
-  dark = false,
+  dark = true,
 }) => {
   const tabs: Array<{ key: CinemaTab; label: string; icon: React.ReactNode; dot?: boolean }> = [
     { key: 'home', label: '片库', icon: <Film className="h-5 w-5" strokeWidth={2.2} /> },

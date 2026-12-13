@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "Emby 氛围毛玻璃详情页 + 封面本地磁盘秒开缓存"
+        title = "全 App 统一深色毛玻璃主题 + 播放页纯白样式"
         notes = [
-            "详情页升级为全屏海报色彩渐变毛玻璃背景 + 白色主播放按钮，进入默认展示最顶部",
-            "新增 Android 本地磁盘封面永久缓存（片库海报/背景/演员/分集封面退出重进秒开，不再重复下载）",
+            "打开 App 默认即为深色氛围毛玻璃主题（片库/目录/设置/详情页全线统一，彻底告别白黑突兀切换）",
+            "播放页所有红色样式全部改为纯净白色系，选集按返回先回到全屏播放",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "Emby 氛围背景 + 修复长按选集来回跳 + 封面本地秒开"
+        title = "深色毛玻璃全统一 + 播放页改白与退出确认 + 修复向下移焦"
         notes = [
-            "彻底修复投影仪遥控器长按左右选集来回跳动问题（横向行严格顺序逐格移动），进入详情默认展示最顶部可逐步下移至选集",
-            "新增全屏氛围毛玻璃详情页背景 + Android 本地磁盘封面永久缓存，退出重进秒出封面不再重新加载",
+            "修复投影仪进入片库/详情页光标无法往下滚动移动的问题；全 App 默认统一深色毛玻璃主题无突兀切换",
+            "播放页全部去红改白；选集界面按返回先回到全屏，确认退出视频前弹出「确定/取消」弹窗（默认选中确定）",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

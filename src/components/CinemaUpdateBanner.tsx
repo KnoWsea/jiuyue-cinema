@@ -41,20 +41,23 @@ export const CinemaUpdateBanner: React.FC = () => {
       role="dialog"
       aria-label="发现新版本"
     >
-      <div className="pointer-events-auto w-full max-w-md md:max-w-lg animate-slide-down-pop overflow-hidden rounded-[22px] border-2 border-[var(--primary)] bg-white/96 backdrop-blur-md shadow-[0_12px_30px_rgba(61,38,28,0.16)]">
+      <div
+        className="pointer-events-auto w-full max-w-md md:max-w-lg animate-slide-down-pop overflow-hidden rounded-[22px] border border-white/25 backdrop-blur-md shadow-[0_14px_34px_rgba(0,0,0,0.45)] text-white"
+        style={{ backgroundColor: 'rgba(18, 30, 44, 0.92)' }}
+      >
         <div className="px-3.5 py-2.5 flex items-center gap-2.5">
           <PetMascot variant="celebrate" className="h-10 w-[58px] shrink-0" />
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--primary-dark)] shrink-0">
+              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-extrabold text-white shrink-0">
                 {updateNeedsApk ? `安装包 v${ver}` : `热更新 v${ver}`}
               </span>
-              <span className="text-xs font-extrabold text-[#3D261C] truncate">
+              <span className="text-xs font-extrabold text-white truncate">
                 {availableUpdate.releaseTitle || '发现四宝影院更新'}
               </span>
             </div>
-            <p className="mt-0.5 text-[11px] font-medium text-[#7D6354] truncate tabular-nums">
+            <p className="mt-0.5 text-[11px] font-medium text-white/75 truncate tabular-nums">
               {subtitle}
             </p>
           </div>
@@ -75,7 +78,7 @@ export const CinemaUpdateBanner: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={dismissUpdateBanner}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#9A7F6E] hover:bg-[#FFF3E4] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-white/70 hover:bg-white/15 cursor-pointer"
                 aria-label="稍后再说"
               >
                 <X className="h-4 w-4" />
@@ -85,9 +88,9 @@ export const CinemaUpdateBanner: React.FC = () => {
         </div>
 
         {updatingApp && (
-          <div className="h-1.5 w-full bg-[var(--primary-soft)]">
+          <div className="h-1.5 w-full bg-white/15">
             <div
-              className="h-full bg-[var(--primary)] transition-all duration-150"
+              className="h-full bg-white transition-all duration-150"
               style={{ width: `${pct !== null ? Math.max(8, pct) : 35}%` }}
             />
           </div>

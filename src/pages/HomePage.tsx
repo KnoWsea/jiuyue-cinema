@@ -84,10 +84,10 @@ export const HomePage: React.FC = () => {
       <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-10 w-12 items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+            <div className="flex h-10 w-12 items-center justify-center rounded-2xl bg-white/10 border border-white/15 p-1 shrink-0">
               <PetMascot variant="duo" className="h-7 w-10" />
             </div>
-            <h1 className="text-lg font-extrabold text-[#3D261C] whitespace-nowrap">四宝影院</h1>
+            <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -96,10 +96,10 @@ export const HomePage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={openAccountModal}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
                   accountSession
-                    ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
-                    : 'bg-[#FFF3E4] text-[#8C5B2D] border border-[#F1D5B1]'
+                    ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
+                    : 'bg-white/12 text-white/90 border-white/20'
                 }`}
               >
                 {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
@@ -133,7 +133,7 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FFF9F1] border border-[var(--border-soft)] px-3 py-2 text-[11px] font-bold text-[#7D6354] tabular-nums">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/8 border border-white/12 px-3 py-2 text-[11px] font-bold text-white/80 tabular-nums">
           <div className="min-w-0 flex-1 flex items-center gap-2 truncate">
             <span className="truncate">
               {cloudLoggedIn
@@ -145,7 +145,7 @@ export const HomePage: React.FC = () => {
             {cloudLoggedIn && cloudDaysLeft !== null && (
               <span
                 className={`shrink-0 whitespace-nowrap font-extrabold ${
-                  cloudDaysLeft <= 5 ? 'text-[#D9534F]' : 'text-[#217D53]'
+                  cloudDaysLeft <= 5 ? 'text-[#FF9D9A]' : 'text-[#8CE6B4]'
                 }`}
               >
                 剩约{cloudDaysLeft}天
@@ -157,10 +157,10 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               onClick={openAccountModal}
-              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold cursor-pointer whitespace-nowrap ${
+              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold cursor-pointer whitespace-nowrap border ${
                 accountSession
-                  ? 'bg-[#E8F9F0] text-[#217D53] border border-[#B5E8CE]'
-                  : 'bg-white text-[#8C5B2D] border border-[#F1D5B1]'
+                  ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
+                  : 'bg-white/12 text-white/90 border-white/20'
               }`}
             >
               {accountSession ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
@@ -173,19 +173,19 @@ export const HomePage: React.FC = () => {
       {/* 未登录天翼云盘时不显示任何片库与观看记录 */}
       {!cloudLoggedIn ? (
         authStatus === 'checking' ? (
-          <section className="bistro-card p-10 flex flex-col items-center gap-2 text-xs font-bold text-[#7D6354]">
-            <Loader2 className="h-6 w-6 animate-spin text-[var(--primary)]" />
+          <section className="bistro-card p-10 flex flex-col items-center gap-2 text-xs font-bold text-white/80">
+            <Loader2 className="h-6 w-6 animate-spin text-white" />
             正在验证天翼云盘登录状态…
           </section>
         ) : (
           <section className="bistro-card p-6 md:p-8 flex flex-col md:flex-row items-center gap-5 text-center md:text-left">
             <PetMascot variant="gaogao" className="h-24 w-24 shrink-0" />
             <div className="flex-1 space-y-2">
-              <h2 className="text-base md:text-lg font-extrabold text-[#3D261C]">
+              <h2 className="text-base md:text-lg font-extrabold text-white">
                 登录后即可查看天翼云盘片库与观看记录
               </h2>
-              <p className="text-xs font-bold text-[#7D6354] leading-relaxed">
-                直连你的天翼云盘原画播放，登录后自动扫描 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份</code> 下所有包含视频的文件夹，免手动选目录。
+              <p className="text-xs font-bold text-white/75 leading-relaxed">
+                直连你的天翼云盘原画播放，登录后自动扫描 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份</code> 下所有包含视频的文件夹，免手动选目录。
               </p>
               <div className="pt-2">
                 <button
@@ -207,8 +207,8 @@ export const HomePage: React.FC = () => {
           {continueList.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold text-[#3D261C]">继续观看</h2>
-                <span className="text-[11px] font-bold text-[#8C705F]">每部影片显示最新进度</span>
+                <h2 className="text-base font-extrabold text-white">继续观看</h2>
+                <span className="text-[11px] font-bold text-white/65">每部影片显示最新进度</span>
               </div>
               <div data-tv-row="true" className="flex gap-4 overflow-x-auto pb-2 pt-1 no-scrollbar">
                 {continueList.map(({ show, season, episode, index, progress }) => {
@@ -233,7 +233,7 @@ export const HomePage: React.FC = () => {
                         isTv ? 'w-64' : 'w-60 sm:w-64'
                       }`}
                     >
-                      <div className={`relative w-full overflow-hidden bg-[#2A1C15] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                         <CloudImage
                           fileId={episode.coverFileId}
                           directUrl={episode.thumbUrl}
@@ -243,7 +243,7 @@ export const HomePage: React.FC = () => {
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
                         <div className="absolute inset-0 flex items-center justify-center">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#D9534F] shadow-lg">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#18222F] shadow-lg">
                             <Play className="h-5 w-5 fill-current ml-0.5" />
                           </span>
                         </div>
@@ -253,16 +253,16 @@ export const HomePage: React.FC = () => {
                         </span>
                       </div>
 
-                      {/* 封面下方清晰进度条 */}
-                      <div className="h-1.5 w-full bg-[#EFE0CF] overflow-hidden">
-                        <div className="h-full bg-[#D9534F]" style={{ width: `${pct}%` }} />
+                      {/* 封面下方清晰进度条（白灰色已播 + 透明白底轨） */}
+                      <div className="h-1.5 w-full overflow-hidden" style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)' }}>
+                        <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'rgba(226, 229, 234, 0.92)' }} />
                       </div>
 
                       <div className="tv-card-body p-3 space-y-0.5">
-                        <div className="text-[11px] font-extrabold text-[var(--primary-dark)] truncate">
+                        <div className="text-[11px] font-extrabold text-white/75 truncate">
                           {show.root.name} · {season.label}
                         </div>
-                        <div className="text-xs font-extrabold text-[#3D261C] truncate">
+                        <div className="text-xs font-extrabold text-white truncate">
                           {index + 1}、{episode.title}
                         </div>
                       </div>
@@ -276,8 +276,8 @@ export const HomePage: React.FC = () => {
           {/* 我的片库：手机版单列占满左右宽度且保持适中高度；TV 版与继续观看严格同尺寸（w-64 + 16:9） */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-[#3D261C]">我的片库</h2>
-              <span className="text-[11px] font-bold text-[#8C705F] tabular-nums">
+              <h2 className="text-base font-extrabold text-white">我的片库</h2>
+              <span className="text-[11px] font-bold text-white/65 tabular-nums">
                 共 {roots.length} 部
               </span>
             </div>
@@ -285,11 +285,11 @@ export const HomePage: React.FC = () => {
             {roots.length === 0 ? (
               <div className="bistro-card p-8 flex flex-col items-center text-center gap-3">
                 <PetMascot variant="loaf" className="h-20 w-24" />
-                <div className="text-sm font-extrabold text-[#3D261C]">
+                <div className="text-sm font-extrabold text-white">
                   {anyScanning ? '正在自动扫描 /我的备份 下的视频文件夹…' : '暂未在 /我的备份 发现视频文件夹'}
                 </div>
-                <p className="text-xs font-bold text-[#7D6354] max-w-sm leading-relaxed">
-                  将剧集或综艺文件夹放在天翼云盘 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/</code> 目录下（例如 <code className="rounded bg-[#FFF3E4] px-1.5 py-0.5">/我的备份/monitoring</code>），系统会自动识别并展示。
+                <p className="text-xs font-bold text-white/75 max-w-sm leading-relaxed">
+                  将剧集或综艺文件夹放在天翼云盘 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/</code> 目录下（例如 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/monitoring</code>），系统会自动识别并展示。
                 </p>
                 <button
                   type="button"
@@ -324,7 +324,7 @@ export const HomePage: React.FC = () => {
                       }`}
                     >
                       <div
-                        className={`relative w-full overflow-hidden bg-white ${
+                        className={`relative w-full overflow-hidden bg-[#141F2C] ${
                           isTv ? 'h-36' : 'h-48 sm:h-52'
                         }`}
                       >
@@ -335,8 +335,8 @@ export const HomePage: React.FC = () => {
                           className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                           placeholder={
                             <div className="flex flex-col items-center gap-2 p-4 text-center">
-                              <Film className="h-8 w-8 text-[#C9A88E]" />
-                              <span className="text-xs font-extrabold text-[#7D6354]">{root.name}</span>
+                              <Film className="h-8 w-8 text-white/50" />
+                              <span className="text-xs font-extrabold text-white/75">{root.name}</span>
                             </div>
                           }
                         />
@@ -364,8 +364,8 @@ export const HomePage: React.FC = () => {
                       </div>
 
                       <div className="tv-card-body p-3 space-y-0.5">
-                        <div className="text-sm font-extrabold text-[#3D261C] truncate">{root.name}</div>
-                        <div className="text-[11px] font-bold text-[#8C705F] truncate">
+                        <div className="text-sm font-extrabold text-white truncate">{root.name}</div>
+                        <div className="text-[11px] font-bold text-white/70 truncate">
                           {show?.meta.title && show.meta.title !== root.name
                             ? show.meta.title
                             : show?.meta.year || root.path}

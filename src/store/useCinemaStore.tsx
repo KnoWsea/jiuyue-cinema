@@ -267,6 +267,13 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return true;
     }
     const stack = routeStackRef.current;
+    const currentRoute = stack[stack.length - 1];
+    if (currentRoute?.name === 'player') {
+      const playerHandler = (window as unknown as { __jycPlayerBack?: () => boolean }).__jycPlayerBack;
+      if (typeof playerHandler === 'function' && playerHandler()) {
+        return true;
+      }
+    }
     if (stack.length > 1) {
       setRouteStack((prev) => prev.slice(0, -1));
       return true;

@@ -131,12 +131,12 @@ export const SettingsPage: React.FC = () => {
       {/* 顶栏 + 热更新检查（多国内节点并发测速，纯前端修改免重装秒更） */}
       <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-[#FFF9F1] border border-[var(--border-soft)] p-1 shrink-0">
+          <div className="flex h-12 w-[66px] items-center justify-center rounded-2xl bg-white/10 border border-white/15 p-1 shrink-0">
             <PetMascot variant="duo" className="h-9 w-[54px]" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base font-extrabold text-[#3D261C]">设置</h1>
-            <div className="text-[11px] font-bold text-[#8C705F] tabular-nums truncate">
+            <h1 className="text-base font-extrabold text-white">设置</h1>
+            <div className="text-[11px] font-bold text-white/70 tabular-nums truncate">
               四宝影院 v{CINEMA_APP_VERSION}
               {deviceModel ? ` · ${deviceModel}` : ''}
             </div>
@@ -148,7 +148,7 @@ export const SettingsPage: React.FC = () => {
           data-tv-focusable="true"
           disabled={checkingUpdate}
           onClick={() => void checkForUpdate(true)}
-          className="relative bistro-btn-soft shrink-0 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-[#3D261C] disabled:opacity-60"
+          className="relative bistro-btn-soft shrink-0 px-3 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
         >
           {availableUpdate && (
             <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#D9534F] ring-2 ring-white" />
@@ -167,32 +167,32 @@ export const SettingsPage: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {accountSession ? (
-              <UserCheck className="h-4 w-4 text-[#2E9E6B]" />
+              <UserCheck className="h-4 w-4 text-[#8CE6B4]" />
             ) : (
-              <UserPlus className="h-4 w-4 text-[var(--primary)]" />
+              <UserPlus className="h-4 w-4 text-white" />
             )}
-            <h2 className="text-sm font-extrabold text-[#3D261C]">个人账号与进度同步</h2>
+            <h2 className="text-sm font-extrabold text-white">个人账号与进度同步</h2>
           </div>
           {accountSession ? (
-            <span className="rounded-full bg-[#E8F9F0] px-2.5 py-0.5 text-[10px] font-extrabold text-[#217D53]">
+            <span className="rounded-full bg-[#2E9E6B]/25 border border-[#2E9E6B]/45 px-2.5 py-0.5 text-[10px] font-extrabold text-[#8CE6B4]">
               {accountSession.username} · 独立档案
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-[#9A7F6E]">本机访客模式</span>
+            <span className="text-[10px] font-bold text-white/65">本机访客模式</span>
           )}
         </div>
 
         {accountSession ? (
           <>
-            <div className="rounded-2xl border border-[#DFEFE6] bg-[#F4FBF7] px-3 py-2.5 space-y-1 text-[11px] font-bold text-[#3D5A4C]">
+            <div className="rounded-2xl border border-[#2E9E6B]/35 bg-[#2E9E6B]/12 px-3 py-2.5 space-y-1 text-[11px] font-bold text-white/90">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 truncate">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#2E9E6B] shrink-0" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4] shrink-0" />
                   同库：{syncConfig?.repo || DEFAULT_SYNC_REPO}
                 </span>
-                <span className="shrink-0 tabular-nums text-[#217D53]">已记录 {watchedCount} 集</span>
+                <span className="shrink-0 tabular-nums text-[#8CE6B4]">已记录 {watchedCount} 集</span>
               </div>
-              <div className="text-[10px] text-[#6A8476] flex items-center justify-between gap-2 tabular-nums">
+              <div className="text-[10px] text-white/65 flex items-center justify-between gap-2 tabular-nums">
                 <span>档案路径：cinema/{accountSession.usernameKey}.json</span>
                 <span>
                   {accountSession.lastSyncedAt ? `同步于 ${formatDateTimeShort(accountSession.lastSyncedAt)}` : '待同步'}
@@ -214,7 +214,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={openAccountModal}
-                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#3D261C]"
+                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-white"
               >
                 切换账号
               </button>
@@ -222,7 +222,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={logoutAccount}
-                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#C43E3A]"
+                className="bistro-btn-soft px-3 py-2 text-xs font-extrabold text-[#FF9D9A]"
               >
                 退出
               </button>
@@ -230,7 +230,7 @@ export const SettingsPage: React.FC = () => {
           </>
         ) : (
           <>
-            <p className="text-[11px] font-bold text-[#8C705F] leading-relaxed">
+            <p className="text-[11px] font-bold text-white/75 leading-relaxed">
               与「老丢丢背诵」共用同一套账号和私有同步库（{syncConfig?.repo || DEFAULT_SYNC_REPO}），支持直接用背诵账号登录，每个家人的观影进度单独保存，手机与投影仪自动接力续播。
             </p>
             <div className="flex gap-2">
@@ -248,7 +248,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   data-tv-focusable="true"
                   onClick={disconnectSyncConfig}
-                  className="bistro-btn-soft px-3 py-2.5 text-xs font-extrabold text-[#9A7F6E]"
+                  className="bistro-btn-soft px-3 py-2.5 text-xs font-extrabold text-white/75"
                 >
                   解绑库
                 </button>
@@ -262,30 +262,30 @@ export const SettingsPage: React.FC = () => {
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Cloud className="h-4 w-4 text-[#2E9E6B]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">天翼云盘账号</h2>
+            <Cloud className="h-4 w-4 text-[#8CE6B4]" />
+            <h2 className="text-sm font-extrabold text-white">天翼云盘账号</h2>
           </div>
           {authStatus === 'logged_in' ? (
-            <span className="rounded-full bg-[#E8F9F0] px-2.5 py-0.5 text-[10px] font-extrabold text-[#217D53]">
+            <span className="rounded-full bg-[#2E9E6B]/25 border border-[#2E9E6B]/45 px-2.5 py-0.5 text-[10px] font-extrabold text-[#8CE6B4]">
               已登录{user?.nickname || user?.loginName ? ` · ${user.nickname || user.loginName}` : ''}
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-[#9A7F6E]">未登录</span>
+            <span className="text-[10px] font-bold text-white/65">未登录</span>
           )}
         </div>
 
         {/* 30 天有效期可视化追踪条 */}
         {cloudValidity && (
-          <div className="rounded-2xl border border-[var(--border-soft)] bg-[#FFF9F1] p-3 space-y-2">
+          <div className="rounded-2xl border border-white/15 bg-white/8 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 font-extrabold text-[#3D261C]">
+              <div className="flex items-center gap-1.5 font-extrabold text-white">
                 <Clock
                   className={`h-3.5 w-3.5 ${
                     cloudValidity.level === 'ok'
-                      ? 'text-[#2E9E6B]'
+                      ? 'text-[#8CE6B4]'
                       : cloudValidity.level === 'warn'
-                        ? 'text-[#E8922D]'
-                        : 'text-[#D9534F]'
+                        ? 'text-[#FFD666]'
+                        : 'text-[#FF9D9A]'
                   }`}
                 />
                 <span>
@@ -299,27 +299,27 @@ export const SettingsPage: React.FC = () => {
                 data-tv-focusable="true"
                 disabled={checkingCloud}
                 onClick={() => void handleVerifyCloud()}
-                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--primary-dark)] shrink-0 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-white/90 shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {checkingCloud ? '探活中' : '检测有效'}
               </button>
             </div>
 
-            <div className="h-1.5 w-full rounded-full bg-[#EFE0CF] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${
                   cloudValidity.level === 'ok'
                     ? 'bg-[#2E9E6B]'
                     : cloudValidity.level === 'warn'
-                      ? 'bg-[#E8922D]'
-                      : 'bg-[#D9534F]'
+                      ? 'bg-[#FFD666]'
+                      : 'bg-[#FF9D9A]'
                 }`}
                 style={{ width: `${cloudValidity.pct}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#8C705F] tabular-nums">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-white/70 tabular-nums">
               <span>
                 {cloudValidity.estimated ? '起算（旧登录推算）' : '登录时间'}：{cloudValidity.loggedInText}
               </span>
@@ -343,7 +343,7 @@ export const SettingsPage: React.FC = () => {
               type="button"
               data-tv-focusable="true"
               onClick={() => void logoutCloud()}
-              className="bistro-btn-soft px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-[#C43E3A]"
+              className="bistro-btn-soft px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-[#FF9D9A]"
             >
               <LogOut className="h-3.5 w-3.5" />
               退出
@@ -356,10 +356,10 @@ export const SettingsPage: React.FC = () => {
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Share2 className="h-4 w-4 text-[#E8922D]" />
-            <h2 className="text-sm font-extrabold text-[#3D261C]">分享给家人 / 投影仪</h2>
+            <Share2 className="h-4 w-4 text-[#FFD666]" />
+            <h2 className="text-sm font-extrabold text-white">分享给家人 / 投影仪</h2>
           </div>
-          <span className="text-[10px] font-bold text-[#9A7F6E]">附带目录与同步口令</span>
+          <span className="text-[10px] font-bold text-white/65">附带目录与同步口令</span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -376,7 +376,7 @@ export const SettingsPage: React.FC = () => {
             type="button"
             data-tv-focusable="true"
             onClick={() => void handleQuickPaste()}
-            className="bistro-btn-soft py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 text-[#3D261C]"
+            className="bistro-btn-soft py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 text-white"
           >
             <ClipboardPaste className="h-3.5 w-3.5" />
             粘贴链接导入
@@ -390,7 +390,7 @@ export const SettingsPage: React.FC = () => {
               value={invitePaste}
               onChange={(e) => setInvitePaste(e.target.value)}
               placeholder="粘贴四宝影院 JYC1:... 或老丢丢背诵 LDD1:... 链接"
-              className="flex-1 min-w-0 rounded-xl border border-[var(--border-soft)] bg-[#FFF9F1] px-3 py-2 text-xs font-medium text-[#3D261C] outline-none focus:border-[var(--primary)]"
+              className="flex-1 min-w-0 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white placeholder:text-white/50 outline-none focus:border-white"
             />
             <button
               type="button"

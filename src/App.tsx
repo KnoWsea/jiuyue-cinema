@@ -81,7 +81,7 @@ const MainShell: React.FC = () => {
           onChange={switchTab}
           hasUpdateDot={Boolean(availableUpdate)}
           isTv={isTv}
-          dark={isShowDetail}
+          dark
         />
       )}
     </div>

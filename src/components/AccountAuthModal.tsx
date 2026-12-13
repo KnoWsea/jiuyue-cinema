@@ -130,14 +130,15 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bistro-card p-5 space-y-4 relative my-auto"
+        className="w-full max-w-sm rounded-[24px] border border-white/20 p-5 space-y-4 relative my-auto text-white shadow-2xl backdrop-blur-xl"
+        style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           data-tv-focusable="true"
           onClick={onClose}
-          className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#FFF3E4] text-[#8C705F] hover:text-[#3D261C] cursor-pointer"
+          className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white/80 hover:text-white cursor-pointer"
           aria-label="关闭"
         >
           <X className="h-4 w-4" />
@@ -145,15 +146,15 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
 
         <div className="text-center space-y-1.5 pt-1">
           <PetMascot variant="duo" className="h-12 w-[72px] mx-auto" />
-          <h2 className="text-lg font-extrabold text-[#3D261C]">账号登录 / 注册</h2>
-          <p className="text-[11px] font-bold text-[#8C705F]">
+          <h2 className="text-lg font-extrabold text-white">账号登录 / 注册</h2>
+          <p className="text-[11px] font-bold text-white/70">
             与「老丢丢背诵」同库互通 · 每人观影进度独立保存
           </p>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           {/* 模式切换 */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--border-soft)] bg-[#FFF9F1] p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/15 bg-white/8 p-1">
             <button
               type="button"
               data-tv-focusable="true"
@@ -162,7 +163,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
                 setErrorMsg(null);
               }}
               className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
-                mode === 'login' ? 'bg-[var(--primary)] text-white shadow-xs' : 'text-[#8C705F]'
+                mode === 'login' ? 'bg-white text-[#18222F] shadow-xs' : 'text-white/75'
               }`}
             >
               登录账号
@@ -175,7 +176,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
                 setErrorMsg(null);
               }}
               className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
-                mode === 'register' ? 'bg-[var(--primary)] text-white shadow-xs' : 'text-[#8C705F]'
+                mode === 'register' ? 'bg-white text-[#18222F] shadow-xs' : 'text-white/75'
               }`}
             >
               注册新账号
@@ -184,8 +185,8 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
 
           {/* 家庭同步库激活状态 */}
           {syncConfig && !editingSyncKey ? (
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#CBEFD9] bg-[#EFFCF4] px-3 py-2 text-[11px]">
-              <div className="flex items-center gap-1.5 font-bold text-[#217D53] min-w-0">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#2E9E6B]/40 bg-[#2E9E6B]/15 px-3 py-2 text-[11px]">
+              <div className="flex items-center gap-1.5 font-bold text-[#8CE6B4] min-w-0">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span className="truncate">
                   {autoFilledNotice ? '已免填激活云同步，直接登录即可' : `已连同库 ${syncConfig.repo}`}
@@ -194,23 +195,23 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
               <button
                 type="button"
                 onClick={() => setEditingSyncKey(true)}
-                className="shrink-0 font-extrabold text-[#3272D4] cursor-pointer"
+                className="shrink-0 font-extrabold text-[#93C5FD] cursor-pointer"
               >
                 更换
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl border border-[#C7DFFC] bg-[#F4F8FF] p-3 space-y-2">
+            <div className="rounded-2xl border border-white/20 bg-white/8 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#2B4C7E]">
-                  <KeyRound className="h-3.5 w-3.5 text-[#4F92F5]" />
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-white">
+                  <KeyRound className="h-3.5 w-3.5 text-[#93C5FD]" />
                   <span>粘贴背诵 / 影院邀请链接激活</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => void tryApplyClipboardSync(false)}
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#3272D4] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#93C5FD] cursor-pointer"
                   >
                     <ClipboardPaste className="h-3 w-3" />
                     粘贴激活
@@ -222,7 +223,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
                         setEditingSyncKey(false);
                         setSyncInput('');
                       }}
-                      className="text-[11px] font-bold text-[#8C705F] cursor-pointer"
+                      className="text-[11px] font-bold text-white/70 cursor-pointer"
                     >
                       取消
                     </button>
@@ -236,9 +237,9 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
                 placeholder="粘贴 LDD1:... / JYC1:... 链接或 GitHub Token"
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full rounded-xl border border-[#C7DFFC] bg-white px-3 py-2 text-xs font-semibold text-[#3D261C] placeholder:text-[#B39E8C] outline-none focus:border-[#4F92F5]"
+                className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white placeholder:text-white/45 outline-none focus:border-white"
               />
-              <p className="text-[10px] font-semibold text-[#5E7BA3] leading-relaxed">
+              <p className="text-[10px] font-semibold text-white/70 leading-relaxed">
                 直接粘贴「老丢丢背诵 → 邀请家人」复制的链接即可免填激活（默认共用 {syncConfig?.repo || DEFAULT_SYNC_REPO}，与背诵记录隔离存放不冲突）。
               </p>
             </div>
@@ -246,9 +247,9 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
 
           {/* 用户名 */}
           <div className="space-y-1">
-            <label className="block text-xs font-extrabold text-[#5D4336]">用户名</label>
+            <label className="block text-xs font-extrabold text-white/85">用户名</label>
             <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A08A78]" />
+              <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/55" />
               <input
                 type="text"
                 value={username}
@@ -256,28 +257,28 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
                 placeholder="支持直接输入老丢丢背诵用户名"
                 autoComplete="username"
                 maxLength={20}
-                className="w-full rounded-2xl border-2 border-[var(--border-soft)] bg-[#FFF9F1] pl-9 pr-3 py-2.5 text-sm font-bold text-[#3D261C] placeholder:text-[#B8A595] outline-none focus:border-[var(--primary)] focus:bg-white"
+                className="w-full rounded-2xl border border-white/20 bg-white/10 pl-9 pr-3 py-2.5 text-sm font-bold text-white placeholder:text-white/45 outline-none focus:border-white"
               />
             </div>
           </div>
 
           {/* 密码 */}
           <div className="space-y-1">
-            <label className="block text-xs font-extrabold text-[#5D4336]">密码</label>
+            <label className="block text-xs font-extrabold text-white/85">密码</label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A08A78]" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/55" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={mode === 'register' ? '设置至少 4 位密码' : '输入账号密码'}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                className="w-full rounded-2xl border-2 border-[var(--border-soft)] bg-[#FFF9F1] pl-9 pr-10 py-2.5 text-sm font-bold text-[#3D261C] placeholder:text-[#B8A595] outline-none focus:border-[var(--primary)] focus:bg-white"
+                className="w-full rounded-2xl border border-white/20 bg-white/10 pl-9 pr-10 py-2.5 text-sm font-bold text-white placeholder:text-white/45 outline-none focus:border-white"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A08A78] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/65 cursor-pointer"
                 aria-label={showPassword ? '隐藏密码' : '显示密码'}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -287,23 +288,23 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
 
           {mode === 'register' && (
             <div className="space-y-1">
-              <label className="block text-xs font-extrabold text-[#5D4336]">确认密码</label>
+              <label className="block text-xs font-extrabold text-white/85">确认密码</label>
               <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A08A78]" />
+                <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/55" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="再次输入密码"
                   autoComplete="new-password"
-                  className="w-full rounded-2xl border-2 border-[var(--border-soft)] bg-[#FFF9F1] pl-9 pr-3 py-2.5 text-sm font-bold text-[#3D261C] placeholder:text-[#B8A595] outline-none focus:border-[var(--primary)] focus:bg-white"
+                  className="w-full rounded-2xl border border-white/20 bg-white/10 pl-9 pr-3 py-2.5 text-sm font-bold text-white placeholder:text-white/45 outline-none focus:border-white"
                 />
               </div>
             </div>
           )}
 
           {errorMsg && (
-            <div className="rounded-xl border border-[#FAD2DB] bg-[#FFF2F5] px-3 py-2 text-xs font-bold text-[#D13352]">
+            <div className="rounded-xl border border-[#FF9D9A]/40 bg-[#D9534F]/20 px-3 py-2 text-xs font-bold text-[#FFD2D0]">
               {errorMsg}
             </div>
           )}

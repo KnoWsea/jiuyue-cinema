@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
-/* 沿用「老丢丢背诵」「饼饼小厨房」统一暖光奶油绘本风格，同时扩展投影仪 TV 强焦点框 */
+/* 统一深色氛围毛玻璃影院风格（打开即毛玻璃，全页面过渡无割裂），同时保留投影仪 TV 纯红强焦点框 */
 :root {
-  --bg-cream: #FFF9F1;
-  --bg-card: #FFFFFF;
-  --bg-warm: #FFF3E4;
-  --border-soft: #EFE0CF;
-  --btn-soft-shadow: #E5D2BD;
+  --bg-cream: #101A26;
+  --bg-card: rgba(255, 255, 255, 0.09);
+  --bg-warm: rgba(255, 255, 255, 0.14);
+  --border-soft: rgba(255, 255, 255, 0.15);
+  --btn-soft-shadow: rgba(0, 0, 0, 0.32);
   --primary: #D9534F;
   --primary-dark: #B93B37;
-  --primary-soft: #FFF0ED;
+  --primary-soft: rgba(255, 255, 255, 0.16);
   --accent: #E8922D;
-  --accent-soft: #FFF5E4;
+  --accent-soft: rgba(232, 146, 45, 0.18);
   --success: #2E9E6B;
   --success-dark: #217D53;
-  --success-soft: #E8F9F0;
-  --ink-main: #3D261C;
-  --ink-muted: #7D6354;
-  --shadow-card: 0 6px 20px rgba(122, 74, 42, 0.07);
-  --shadow-float: 0 12px 28px rgba(122, 74, 42, 0.16);
+  --success-soft: rgba(46, 158, 107, 0.22);
+  --ink-main: #FFFFFF;
+  --ink-muted: rgba(255, 255, 255, 0.72);
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.42);
 }
 
 * {
@@ -29,44 +29,53 @@
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg-cream);
-  color: var(--ink-main);
+  background-color: #101A26;
+  color: #FFFFFF;
   font-family: "Nunito", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+html,
+body {
   overflow-x: hidden;
 }
 
 .bg-cinema-paper {
-  background-color: var(--bg-cream);
-  background-image: radial-gradient(rgba(217, 83, 79, 0.07) 1.2px, transparent 1.2px);
-  background-size: 22px 22px;
+  background-color: #101A26;
+  background-image:
+    radial-gradient(circle at 18% 8%, rgba(64, 118, 166, 0.34), transparent 46%),
+    radial-gradient(circle at 86% 20%, rgba(122, 82, 118, 0.24), transparent 44%),
+    linear-gradient(180deg, #101A26 0%, #162638 52%, #0F1A26 100%);
+  background-attachment: fixed;
 }
 
 .bistro-card {
-  background: var(--bg-card);
-  border: 1.5px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 20px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow-card);
+  color: #FFFFFF;
 }
 
 .bistro-btn-primary {
-  background: var(--primary);
-  color: #ffffff;
+  background: #FFFFFF;
+  color: #18222F;
   border: none;
   border-radius: 16px;
-  box-shadow: 0 4px 0 var(--primary-dark);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   transition: transform 140ms ease-out, box-shadow 140ms ease-out, filter 140ms ease-out;
   cursor: pointer;
 }
 .bistro-btn-primary:hover {
-  filter: brightness(0.96);
+  filter: brightness(0.95);
 }
 .bistro-btn-primary:active {
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 var(--primary-dark);
+  transform: translateY(1.5px);
 }
 .bistro-btn-primary:disabled {
   opacity: 0.5;
@@ -88,17 +97,19 @@ body,
 }
 
 .bistro-btn-soft {
-  background: var(--bg-card);
-  color: var(--ink-main);
-  border: 1.5px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.20);
   border-radius: 14px;
-  box-shadow: 0 3px 0 var(--btn-soft-shadow);
-  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.20);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out;
   cursor: pointer;
 }
+.bistro-btn-soft:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
 .bistro-btn-soft:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--btn-soft-shadow);
+  transform: translateY(1.5px);
 }
 
 /* 投影仪 TV 遥控器纯红满底色高亮光标（不用金色，禁止混写 :focus-visible 以免 Chrome < 86 整块丢弃规则） */

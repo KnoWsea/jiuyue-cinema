@@ -84,8 +84,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSeasonKey, setDrawerSeasonKey] = useState(seasonKey);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const activeEpBtnRef = useRef<HTMLButtonElement | null>(null);
   const activeSeasonTabRef = useRef<HTMLButtonElement | null>(null);
+  const confirmExitBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [streamUrl, setStreamUrl] = useState('');
@@ -485,14 +487,60 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     setMeterHud(null);
   };
 
+  // 退出确认框弹出时，默认把光标放到「确定」按钮上
+  useEffect(() => {
+    if (!exitConfirmOpen) return;
+    const t = window.setTimeout(() => {
+      confirmExitBtnRef.current?.focus({ preventScroll: true });
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [exitConfirmOpen]);
+
+  const forceExitPlayer = useCallback(() => {
+    delete (window as unknown as { __jycPlayerBack?: () => boolean }).__jycPlayerBack;
+    persistProgress(true);
+    setExitConfirmOpen(false);
+    goBack();
+  }, [goBack, persistProgress]);
+
+  // 统一接管系统返回键与遥控器返回键：
+  // 1. 退出确认框已打开 -> 关闭确认框继续播放
+  // 2. 选集抽屉打开 -> 关闭选集并收起控制栏，回到全屏播放（不直接退出视频）
+  // 3. 投影仪下控制栏显示中 -> 先收起控制栏回到纯净全屏
+  // 4. 投影仪下纯净全屏再次按返回 -> 弹出「确定/取消」退出确认框（默认焦点在「确定」）
+  useEffect(() => {
+    const win = window as unknown as { __jycPlayerBack?: () => boolean };
+    win.__jycPlayerBack = () => {
+      if (exitConfirmOpen) {
+        setExitConfirmOpen(false);
+        return true;
+      }
+      if (drawerOpen) {
+        setDrawerOpen(false);
+        setHudVisible(false);
+        return true;
+      }
+      if (isTv && hudVisible) {
+        setHudVisible(false);
+        return true;
+      }
+      if (isTv) {
+        setExitConfirmOpen(true);
+        return true;
+      }
+      persistProgress(true);
+      return false;
+    };
+    return () => {
+      delete win.__jycPlayerBack;
+    };
+  }, [drawerOpen, exitConfirmOpen, hudVisible, isTv, persistProgress]);
+
   // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、确认键暂停、下键选集） ----------------
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (drawerOpen) {
-        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') {
-          e.preventDefault();
-          setDrawerOpen(false);
-        }
+      // 选集抽屉或退出确认框打开时，方向键与确认键交给 tvNavigation.ts，返回键交给全局 onBack -> __jycPlayerBack
+      if (drawerOpen || exitConfirmOpen) {
         return;
       }
       if (e.key === 'ArrowRight') {
@@ -530,13 +578,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, drawerOpen, end2xBoost, seekBy, togglePlay]);
+  }, [bumpHud, drawerOpen, end2xBoost, exitConfirmOpen, seekBy, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
       <div className="fixed inset-0 z-50 bg-black text-white flex flex-col items-center justify-center gap-3">
         <div className="text-sm font-bold">未找到该集信息</div>
-        <button type="button" onClick={goBack} className="bistro-btn-primary px-5 py-2 text-xs font-extrabold">
+        <button
+          type="button"
+          onClick={forceExitPlayer}
+          className="rounded-full bg-white text-[#18222F] px-5 py-2 text-xs font-extrabold cursor-pointer"
+        >
           返回
         </button>
       </div>
@@ -611,8 +663,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       {/* 长按 2.0x 倍速顶部胶囊 */}
       {boost2x && (
         <div className="pointer-events-none absolute inset-x-0 top-6 flex justify-center z-30">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-black/75 border border-white/20 px-4 py-1.5 text-xs font-extrabold text-white shadow-lg backdrop-blur-md">
-            <Zap className="h-3.5 w-3.5 text-[#F59E3F] fill-current animate-pulse" />
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-black/75 border border-white/25 px-4 py-1.5 text-xs font-extrabold text-white shadow-lg backdrop-blur-md">
+            <Zap className="h-3.5 w-3.5 text-white fill-current animate-pulse" />
             <span>2.0x 倍速播放中</span>
           </div>
         </div>
@@ -621,11 +673,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       {/* 左右滑快进/快退实时预览卡片 */}
       {seekPreview && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-30">
-          <div className="w-60 rounded-2xl bg-black/80 border border-white/15 px-5 py-3.5 text-center text-white backdrop-blur-md space-y-2 tabular-nums">
-            <div className="text-base font-extrabold text-[#FFD666]">
+          <div className="w-60 rounded-2xl bg-black/80 border border-white/20 px-5 py-3.5 text-center text-white backdrop-blur-md space-y-2 tabular-nums">
+            <div className="text-base font-extrabold text-white">
               {seekPreview.delta >= 0 ? `快进 +${formatDuration(seekPreview.delta)}` : `快退 -${formatDuration(-seekPreview.delta)}`}
             </div>
-            <div className="text-xs font-bold text-white/90">
+            <div className="text-xs font-bold text-white/85">
               {formatDuration(seekPreview.target)} / {formatDuration(duration)}
             </div>
             <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(255, 255, 255, 0.25)' }}>
@@ -644,13 +696,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       {/* 音量 / 亮度调节卡片 */}
       {meterHud && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-30">
-          <div className="w-48 rounded-2xl bg-black/80 border border-white/15 px-4 py-3 text-white backdrop-blur-md space-y-2 tabular-nums">
+          <div className="w-48 rounded-2xl bg-black/80 border border-white/20 px-4 py-3 text-white backdrop-blur-md space-y-2 tabular-nums">
             <div className="flex items-center justify-center gap-2 text-xs font-extrabold">
-              {meterHud.kind === 'volume' ? <Volume2 className="h-4 w-4 text-[#F59E3F]" /> : <Sun className="h-4 w-4 text-[#FFD666]" />}
+              {meterHud.kind === 'volume' ? <Volume2 className="h-4 w-4 text-white" /> : <Sun className="h-4 w-4 text-white" />}
               <span>{meterHud.kind === 'volume' ? `音量 ${meterHud.pct}%` : `亮度 ${meterHud.pct}%`}</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
-              <div className="h-full bg-[#F59E3F]" style={{ width: `${meterHud.pct}%` }} />
+              <div className="h-full bg-white/90" style={{ width: `${meterHud.pct}%` }} />
             </div>
           </div>
         </div>
@@ -659,7 +711,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       {/* 加载中 */}
       {loading && !error && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/35 text-white">
-          <Loader2 className="h-10 w-10 animate-spin text-[#D9534F]" />
+          <Loader2 className="h-10 w-10 animate-spin text-white" />
           <span className="text-xs font-bold">正在加载原画视频流…</span>
         </div>
       )}
@@ -670,23 +722,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-white"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="text-sm font-extrabold text-[#FF9D9A]">{error}</div>
+          <div className="text-sm font-extrabold text-white">{error}</div>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => void fetchStream(episode.fileId, currentTime)}
-              className="bistro-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-extrabold"
+              className="rounded-full bg-white text-[#18222F] inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
               重试
             </button>
             <button
               type="button"
-              onClick={() => {
-                persistProgress(true);
-                goBack();
-              }}
-              className="rounded-2xl bg-white/15 px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer"
+              onClick={forceExitPlayer}
+              className="rounded-full bg-white/15 border border-white/25 px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer"
             >
               返回
             </button>
@@ -719,7 +768,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             className="flex h-12 w-12 items-center justify-center rounded-full bg-black/70 border border-white/25 text-white shadow-lg cursor-pointer"
             aria-label="解锁屏幕"
           >
-            <Lock className="h-5 w-5 text-[#F59E3F]" />
+            <Lock className="h-5 w-5 text-white" />
           </button>
         </div>
       )}
@@ -736,8 +785,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               <button
                 type="button"
                 onClick={() => {
-                  persistProgress(true);
-                  goBack();
+                  if (isTv) {
+                    setExitConfirmOpen(true);
+                  } else {
+                    forceExitPlayer();
+                  }
                 }}
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
                 aria-label="返回"
@@ -789,7 +841,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   type="button"
                   onClick={() => void toggleSubtitle()}
                   className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
-                    subEnabled ? 'bg-[#D9534F] text-white' : 'bg-white/15 hover:bg-white/25 text-white'
+                    subEnabled ? 'bg-white text-[#18222F]' : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
                   <Subtitles className="h-3.5 w-3.5" />
@@ -866,7 +918,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 <button
                   type="button"
                   onClick={togglePlay}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D9534F] text-white cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#18222F] cursor-pointer shadow"
                   aria-label={playing ? '暂停' : '播放'}
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
@@ -914,7 +966,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   onClick={() => setDrawerOpen((v) => !v)}
                   className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
-                  <ListVideo className="h-3.5 w-3.5 text-[#F59E3F]" />
+                  <ListVideo className="h-3.5 w-3.5 text-white/90" />
                   <span>
                     {loc.season.label} · 第{loc.index + 1}集
                   </span>
@@ -975,7 +1027,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
             {/* 季分类切换栏 */}
             {show.seasons.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0 touch-pan-x">
+              <div
+                data-tv-row="true"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0 touch-pan-x"
+              >
                 {show.seasons.map((s) => {
                   const selected = s.key === drawerSeason.key;
                   const isPlayingSeason = s.key === loc.season.key;
@@ -988,16 +1043,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       onClick={() => setDrawerSeasonKey(s.key)}
                       className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer border ${
                         selected
-                          ? 'border-white/40 text-white shadow-sm'
-                          : 'border-white/15 text-white/90'
+                          ? 'border-white text-[#18222F] shadow-sm'
+                          : 'border-white/20 text-white/90'
                       }`}
                       style={{
-                        backgroundColor: selected ? 'rgba(217, 83, 79, 0.85)' : 'rgba(0, 0, 0, 0.28)',
+                        backgroundColor: selected ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.28)',
+                        textShadow: selected ? 'none' : undefined,
                       }}
                     >
                       {isPlayingSeason && (
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-white' : 'bg-[#D9534F]'}`}
+                          className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-[#18222F]' : 'bg-white'}`}
                         />
                       )}
                       <span>{s.label}</span>
@@ -1027,11 +1083,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     }}
                     className={`w-full rounded-xl px-3 py-2 text-left transition-all cursor-pointer border ${
                       active
-                        ? 'border-white/60 text-white font-extrabold'
+                        ? 'border-white text-white font-extrabold'
                         : 'border-white/15 text-white/95 font-bold'
                     }`}
                     style={{
-                      backgroundColor: active ? 'rgba(217, 83, 79, 0.82)' : 'rgba(0, 0, 0, 0.28)',
+                      backgroundColor: active ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.28)',
                     }}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1040,8 +1096,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       </div>
                       {active && (
                         <span
-                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold text-white"
-                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.30)' }}
+                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold text-[#18222F]"
+                          style={{ backgroundColor: 'rgba(255, 255, 255, 0.90)', textShadow: 'none' }}
                         >
                           播放中
                         </span>
@@ -1052,12 +1108,58 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       {prog?.finished ? (
                         <span className="text-[#8CE6B4]">已看完</span>
                       ) : prog && prog.position >= 5 ? (
-                        <span className="text-[#FFE4A0]">看到 {formatDuration(prog.position)}</span>
+                        <span className="text-white/85">看到 {formatDuration(prog.position)}</span>
                       ) : null}
                     </div>
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 投影仪退出播放二次确认弹窗（默认光标停在「确定」） */}
+      {exitConfirmOpen && (
+        <div
+          data-tv-modal="true"
+          className="absolute inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.60)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setExitConfirmOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-xs rounded-[24px] border border-white/25 p-5 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl"
+            style={{ backgroundColor: 'rgba(18, 30, 44, 0.92)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <div className="text-base font-extrabold text-white">退出视频播放？</div>
+              <div className="text-xs font-bold text-white/70">当前观看进度已自动保存</div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                ref={confirmExitBtnRef}
+                type="button"
+                data-tv-focusable="true"
+                onClick={forceExitPlayer}
+                className="rounded-xl bg-white text-[#18222F] py-2.5 text-sm font-extrabold cursor-pointer shadow"
+              >
+                确定
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setExitConfirmOpen(false)}
+                className="rounded-xl border border-white/25 py-2.5 text-sm font-extrabold text-white cursor-pointer"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.14)' }}
+              >
+                取消
+              </button>
             </div>
           </div>
         </div>

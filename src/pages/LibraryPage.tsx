@@ -22,8 +22,8 @@ export const LibraryPage: React.FC = () => {
     <div className={`mx-auto ${isTv ? 'max-w-5xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-3xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-4`}>
       <header className="bistro-card p-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-base font-extrabold text-[#3D261C]">云盘片库目录</h1>
-          <div className="text-[11px] font-bold text-[#8C705F]">默认自动扫描 /我的备份 下所有视频文件夹</div>
+          <h1 className="text-base font-extrabold text-white">云盘片库目录</h1>
+          <div className="text-[11px] font-bold text-white/70">默认自动扫描 /我的备份 下所有视频文件夹</div>
         </div>
         {authStatus === 'logged_in' ? (
           <button
@@ -50,11 +50,11 @@ export const LibraryPage: React.FC = () => {
 
       <section className="space-y-2.5">
         {authStatus !== 'logged_in' ? (
-          <div className="bistro-card p-6 text-center text-xs font-bold text-[#8C705F]">
-            请先登录天翼云盘，登录后自动展示 <code className="bg-[#FFF3E4] px-1 rounded">/我的备份</code> 下的影视目录。
+          <div className="bistro-card p-6 text-center text-xs font-bold text-white/75">
+            请先登录天翼云盘，登录后自动展示 <code className="bg-white/15 px-1 rounded text-white">/我的备份</code> 下的影视目录。
           </div>
         ) : roots.length === 0 ? (
-          <div className="bistro-card p-6 text-center text-xs font-bold text-[#8C705F]">
+          <div className="bistro-card p-6 text-center text-xs font-bold text-white/75">
             {anyScanning
               ? '正在自动扫描 /我的备份 下的视频文件夹…'
               : '暂未在 /我的备份 下检测到包含视频的文件夹，放入后点击右上角「扫描目录」即可。'}
@@ -71,12 +71,12 @@ export const LibraryPage: React.FC = () => {
                   onClick={() => navigate({ name: 'show', rootId: r.id })}
                   className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF5E4] text-[#E8922D] shrink-0">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/12 text-[#FFD666] shrink-0">
                     <Folder className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-[#3D261C] truncate">{r.name}</div>
-                    <div className="text-[11px] font-bold text-[#8C705F] truncate tabular-nums">
+                    <div className="text-sm font-extrabold text-white truncate">{r.name}</div>
+                    <div className="text-[11px] font-bold text-white/70 truncate tabular-nums">
                       {r.path} {show ? `· ${show.seasons.length} 季 / ${show.episodeCount} 集` : ''}
                     </div>
                   </div>
@@ -86,7 +86,7 @@ export const LibraryPage: React.FC = () => {
                   data-tv-focusable="true"
                   disabled={scanning || authStatus !== 'logged_in'}
                   onClick={() => void scanRoot(r.id, false)}
-                  className="bistro-btn-soft p-2.5 text-[#5D4336] disabled:opacity-50 shrink-0"
+                  className="bistro-btn-soft p-2.5 text-white disabled:opacity-50 shrink-0"
                   aria-label="重新扫描"
                 >
                   <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
@@ -97,20 +97,20 @@ export const LibraryPage: React.FC = () => {
         )}
       </section>
 
-      <section className="bistro-card p-4 space-y-2 text-xs font-bold text-[#6E5547] leading-relaxed">
-        <div className="flex items-center gap-1.5 text-[#3D261C] font-extrabold">
-          <Info className="h-4 w-4 text-[#E8922D]" />
+      <section className="bistro-card p-4 space-y-2 text-xs font-bold text-white/75 leading-relaxed">
+        <div className="flex items-center gap-1.5 text-white font-extrabold">
+          <Info className="h-4 w-4 text-[#FFD666]" />
           自动发现与刮削文件约定（兼容 Emby / Kodi）
         </div>
         <ul className="list-disc pl-5 space-y-1 text-[11px]">
           <li>
-            以后所有影片直接放进天翼云盘 <code className="bg-[#FFF3E4] px-1 rounded">/我的备份/&lt;节目名&gt;/</code> 即可自动识别，无需手动添加。
+            以后所有影片直接放进天翼云盘 <code className="bg-white/15 px-1 rounded text-white">/我的备份/&lt;节目名&gt;/</code> 即可自动识别，无需手动添加。
           </li>
           <li>
-            节目根目录放 <code className="bg-[#FFF3E4] px-1 rounded">tvshow.nfo</code>、<code className="bg-[#FFF3E4] px-1 rounded">poster.jpg</code>、<code className="bg-[#FFF3E4] px-1 rounded">fanart.jpg</code> 与 <code className="bg-[#FFF3E4] px-1 rounded">.actors/演员名.jpg</code>。
+            节目根目录放 <code className="bg-white/15 px-1 rounded text-white">tvshow.nfo</code>、<code className="bg-white/15 px-1 rounded text-white">poster.jpg</code>、<code className="bg-white/15 px-1 rounded text-white">fanart.jpg</code> 与 <code className="bg-white/15 px-1 rounded text-white">.actors/演员名.jpg</code>。
           </li>
           <li>
-            子目录自动识别 <code className="bg-[#FFF3E4] px-1 rounded">第1季</code>、<code className="bg-[#FFF3E4] px-1 rounded">S01</code> 或年份（<code className="bg-[#FFF3E4] px-1 rounded">2022</code> / <code className="bg-[#FFF3E4] px-1 rounded">2023</code>）；同目录放置与视频同名的 <code className="bg-[#FFF3E4] px-1 rounded">.jpg</code> 即作为该集高清帧封面。
+            子目录自动识别 <code className="bg-white/15 px-1 rounded text-white">第1季</code>、<code className="bg-white/15 px-1 rounded text-white">S01</code> 或年份（<code className="bg-white/15 px-1 rounded text-white">2022</code> / <code className="bg-white/15 px-1 rounded text-white">2023</code>）；同目录放置与视频同名的 <code className="bg-white/15 px-1 rounded text-white">.jpg</code> 即作为该集高清帧封面。
           </li>
         </ul>
       </section>

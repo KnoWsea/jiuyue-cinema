@@ -52,20 +52,53 @@ function scrollRowToCenter(row: HTMLElement, el: HTMLElement, instant: boolean):
   }
 }
 
+function findVerticalScrollContainer(el: HTMLElement): HTMLElement | null {
+  let cur: HTMLElement | null = el.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = getComputedStyle(cur);
+    const oy = style.overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
 function scrollVerticallyIntoView(el: HTMLElement, instant: boolean): void {
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 720;
+  const container = findVerticalScrollContainer(el);
+
+  if (container) {
+    const cr = container.getBoundingClientRect();
+    const margin = 48;
+    if (rect.top < cr.top + margin) {
+      const target = Math.max(0, container.scrollTop + (rect.top - cr.top) - margin);
+      if (instant || typeof container.scrollTo !== 'function') container.scrollTop = target;
+      else container.scrollTo({ top: target, behavior: 'smooth' });
+    } else if (rect.bottom > cr.bottom - margin) {
+      const target = Math.max(0, container.scrollTop + (rect.bottom - cr.bottom) + margin);
+      if (instant || typeof container.scrollTo !== 'function') container.scrollTop = target;
+      else container.scrollTo({ top: target, behavior: 'smooth' });
+    }
+    return;
+  }
+
+  const pageTop = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
   // 如果焦点回到了页面最顶部区域（例如返回按钮/播放按钮），直接平滑滚回顶展示完整头图
-  if (window.scrollY > 0 && rect.top + window.scrollY < 260) {
+  if (pageTop > 0 && rect.top + pageTop < 260) {
     window.scrollTo({ top: 0, behavior: instant ? 'auto' : 'smooth' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     return;
   }
   const margin = 90;
   if (rect.top < margin) {
-    const targetY = Math.max(0, window.scrollY + rect.top - margin);
+    const targetY = Math.max(0, pageTop + rect.top - margin);
     window.scrollTo({ top: targetY, behavior: instant ? 'auto' : 'smooth' });
   } else if (rect.bottom > vh - margin) {
-    const targetY = Math.max(0, window.scrollY + rect.bottom - (vh - margin));
+    const targetY = Math.max(0, pageTop + rect.bottom - (vh - margin));
     window.scrollTo({ top: targetY, behavior: instant ? 'auto' : 'smooth' });
   }
 }
@@ -181,10 +214,11 @@ function moveFocus(dir: Direction, isRepeat: boolean): boolean {
     if (currentRow && (dir === 'up' || dir === 'down') && currentRow.contains(el)) {
       continue;
     }
-    // 候选元素若在横向行内且当前不在屏幕可视区内，先跳过（稍后通过 pickEntryElementForRow 精准落位）
+    // 候选元素若在横向行内且当前完全在行视口外，仅当该行还有其他可视项时才跳过（避免整行被误跳过）
     const elRow = el.closest<HTMLElement>('[data-tv-row="true"]');
     if (elRow && elRow !== currentRow && !isElementVisibleInRow(elRow, el)) {
-      continue;
+      const hasAnyVisible = getRowFocusables(elRow).some((item) => isElementVisibleInRow(elRow, item));
+      if (hasAnyVisible) continue;
     }
 
     const to = el.getBoundingClientRect();
@@ -247,12 +281,15 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // 播放器界面自己接管方向键（快进/快退/音量/切集）
+    // 播放器界面：无弹窗/选集抽屉时自己接管方向键；有弹窗/选集抽屉时允许方向键在弹窗内正常移动光标
     if (document.body.dataset.playerActive === 'true') {
-      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') {
-        if (onBack()) e.preventDefault();
+      const hasModal = document.querySelectorAll('[data-tv-modal="true"]').length > 0;
+      if (!hasModal) {
+        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') {
+          if (onBack()) e.preventDefault();
+        }
+        return;
       }
-      return;
     }
 
     let dir: Direction | null = null;
