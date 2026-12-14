@@ -133,7 +133,8 @@ public sealed class MainForm : Form
 
             var options = new CoreWebView2EnvironmentOptions
             {
-                AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+                // 强制直连本机网络、完全绕过系统代理（避免 Clash 等代理导致天翼云盘 check ip error 掉线，同时视频播放不走代理流量）
+                AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --no-proxy-server",
             };
             _env = await CoreWebView2Environment.CreateAsync(null, wvUserData, options);
             await _webView.EnsureCoreWebView2Async(_env);

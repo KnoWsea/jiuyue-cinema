@@ -45,6 +45,7 @@ public sealed class Cloud189Bridge
         {
             AllowAutoRedirect = false,
             UseCookies = false,
+            UseProxy = false,
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(3),
             MaxConnectionsPerServer = 16,
