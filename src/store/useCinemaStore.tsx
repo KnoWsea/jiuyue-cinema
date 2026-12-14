@@ -209,6 +209,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [syncingAccount, setSyncingAccount] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const syncingAccountRef = useRef(false);
+  const pendingResyncRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
 
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
@@ -904,7 +905,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (silent = true) => {
       const cfg = syncCfgRef.current;
       const sess = accountSessionRef.current;
-      if (!cfg || !sess || syncingAccountRef.current) return;
+      if (!cfg || !sess) return;
+      if (syncingAccountRef.current) {
+        pendingResyncRef.current = true;
+        return;
+      }
       syncingAccountRef.current = true;
       setSyncingAccount(true);
       try {
@@ -916,6 +921,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (!silent) showToast('账号密码已在其他设备变更，请重新登录');
           return;
         }
+        progressRef.current = res.mergedProgress;
         setProgressMap(res.mergedProgress);
         saveLocalProgress(res.mergedProgress, sess.usernameKey);
 
@@ -948,6 +954,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } finally {
         syncingAccountRef.current = false;
         setSyncingAccount(false);
+        if (pendingResyncRef.current) {
+          pendingResyncRef.current = false;
+          window.setTimeout(() => void syncAccountNow(true), 200);
+        }
       }
     },
     [showToast]
@@ -1090,21 +1100,32 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 记录播放进度：按当前账号写入独立本地桶，若已登录账号则自动防抖同步到云端
+  // 记录播放进度：同步更新本地桶与 progressRef；
+  // - flushCloud=true（暂停/拖动/退出/切集/切后台）：立即上传云端，不延时；
+  // - flushCloud=false（播放中每 10 秒打点）：采用节流（不重置已有定时器），确保连续观看期间每 ~25 秒稳定同步一次到云端！
   const recordProgress = useCallback(
     (entry: PlaybackProgress, flushCloud = false) => {
       const userKey = accountSessionRef.current?.usernameKey || null;
-      setProgressMap((prev) => {
-        const next = { ...prev, [entry.fileId]: entry };
-        saveLocalProgress(next, userKey);
-        return next;
-      });
+      const next = { ...progressRef.current, [entry.fileId]: entry };
+      progressRef.current = next;
+      saveLocalProgress(next, userKey);
+      setProgressMap(next);
+
       if (!syncCfgRef.current || !accountSessionRef.current) return;
-      if (pushTimerRef.current !== null) window.clearTimeout(pushTimerRef.current);
-      pushTimerRef.current = window.setTimeout(() => {
-        pushTimerRef.current = null;
+      if (flushCloud) {
+        if (pushTimerRef.current !== null) {
+          window.clearTimeout(pushTimerRef.current);
+          pushTimerRef.current = null;
+        }
         void syncAccountNow(true);
-      }, flushCloud ? 600 : 12_000);
+        return;
+      }
+      if (pushTimerRef.current === null) {
+        pushTimerRef.current = window.setTimeout(() => {
+          pushTimerRef.current = null;
+          void syncAccountNow(true);
+        }, 25_000);
+      }
     },
     [syncAccountNow]
   );

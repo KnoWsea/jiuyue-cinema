@@ -133,6 +133,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const hudTimerRef = useRef<number | null>(null);
   const seekHintTimerRef = useRef<number | null>(null);
   const lastSavedRef = useRef<number>(0);
+  const latestPlaybackRef = useRef<{
+    fileId: string;
+    rootId: string;
+    seasonKey: string;
+    position: number;
+    duration: number;
+  } | null>(null);
   const brightnessRef = useRef<number>(0.75);
   const longPressTimerRef = useRef<number | null>(null);
   const tapTimerRef = useRef<number | null>(null);
@@ -209,18 +216,39 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, []);
 
   const persistProgress = useCallback(
-    (flushCloud = false) => {
+    (flushCloud = false, overridePos?: number) => {
       const v = videoRef.current;
-      if (!v || !episode || !loc) return;
-      const pos = v.currentTime || 0;
-      const dur = Number.isFinite(v.duration) ? v.duration : duration;
+      const snap = latestPlaybackRef.current;
+      const targetFileId = episode?.fileId || snap?.fileId;
+      const targetRootId = rootId || snap?.rootId;
+      const targetSeasonKey = loc?.season.key || snap?.seasonKey;
+      if (!targetFileId || !targetRootId || !targetSeasonKey) return;
+
+      const pos =
+        typeof overridePos === 'number' && Number.isFinite(overridePos)
+          ? overridePos
+          : v && Number.isFinite(v.currentTime) && v.currentTime > 0
+            ? v.currentTime
+            : snap && snap.fileId === targetFileId
+              ? snap.position
+              : 0;
+      const dur =
+        v && Number.isFinite(v.duration) && v.duration > 0
+          ? v.duration
+          : duration > 0
+            ? duration
+            : snap && snap.fileId === targetFileId
+              ? snap.duration
+              : 0;
       if (pos < 2 && !flushCloud) return;
+      if (pos < 2 && dur <= 0) return;
+
       const finished = dur > 60 && pos / dur >= 0.95;
       recordProgress(
         {
-          fileId: episode.fileId,
-          rootId,
-          seasonKey: loc.season.key,
+          fileId: targetFileId,
+          rootId: targetRootId,
+          seasonKey: targetSeasonKey,
           position: finished ? 0 : Math.floor(pos),
           duration: Math.floor(dur || 0),
           updatedAt: Date.now(),
@@ -291,9 +319,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (videoRef.current.paused) {
         void videoRef.current.play().catch(() => {});
       }
+      persistProgress(true, t);
     }
     bumpHud();
-  }, [bumpHud]);
+  }, [bumpHud, persistProgress]);
 
   useEffect(() => {
     if (!episode) return;
@@ -311,7 +340,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, [episode?.fileId]);
 
   useEffect(() => {
+    const flushOnHide = () => {
+      if (document.visibilityState === 'hidden') {
+        persistProgress(true);
+      }
+    };
+    const flushOnPageHide = () => persistProgress(true);
+    document.addEventListener('visibilitychange', flushOnHide);
+    window.addEventListener('pagehide', flushOnPageHide);
     return () => {
+      document.removeEventListener('visibilitychange', flushOnHide);
+      window.removeEventListener('pagehide', flushOnPageHide);
       if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
       if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
       persistProgress(true);
@@ -507,6 +546,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (videoRef.current && Number.isFinite(g.targetTime)) {
         videoRef.current.currentTime = g.targetTime;
         setCurrentTime(g.targetTime);
+        persistProgress(true, g.targetTime);
       }
       setSeekPreview(null);
       g.mode = 'none';
@@ -748,10 +788,21 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         onWaiting={() => setLoading(true)}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
-          if (scrubTimeRef.current === null) {
-            setCurrentTime(v.currentTime || 0);
+          const cur = v.currentTime || 0;
+          const dur = Number.isFinite(v.duration) ? v.duration : duration;
+          if (cur > 0 && episode && loc) {
+            latestPlaybackRef.current = {
+              fileId: episode.fileId,
+              rootId,
+              seasonKey: loc.season.key,
+              position: cur,
+              duration: dur || 0,
+            };
           }
-          if (!firstFrameReady && v.currentTime > 0 && v.readyState >= 2) {
+          if (scrubTimeRef.current === null) {
+            setCurrentTime(cur);
+          }
+          if (!firstFrameReady && cur > 0 && v.readyState >= 2) {
             setFirstFrameReady(true);
             setLoading(false);
           }

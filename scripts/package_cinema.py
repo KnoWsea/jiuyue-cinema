@@ -130,20 +130,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "热更新极速优化：包体瘦身 75% + 128KB 真实带宽竞速与慢节点自动切换"
+        title = "修复连续看片期间进度不自动上传云端的 Bug（427 KB 秒更）"
         notes = [
-            "清理热更新包内无用大图，纯热更包由 1.78 MB 压缩至约 0.45 MB，后续更新秒级完成",
-            "升级原生下载器：改为并发实测前 128 KB 真实下载带宽选路，若低于 180 KB/s 超过 3 秒自动切高速节点",
+            "修复播放中 10 秒打点反复重置 12 秒上传定时器的饿死 Bug，改为连续看片每 25 秒稳定上传云端",
+            "修复退出/切后台/拖动进度时因视频节点已卸载导致进度未落盘云端的问题，并补齐并发同步排队补推",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "热更新极速优化：包体瘦身 75% + 128KB 真实带宽竞速与慢节点自动切换"
+        title = "修复投影仪连续看片期间进度不自动上传云端的 Bug（427 KB 秒更）"
         notes = [
-            "清理热更新包内无用大图，纯热更包由 1.78 MB 压缩至约 0.45 MB，后续更新秒级完成",
-            "升级原生下载器：改为并发实测前 128 KB 真实下载带宽选路，若低于 180 KB/s 超过 3 秒自动切高速节点",
+            "修复播放中 10 秒打点反复重置 12 秒上传定时器的饿死 Bug，投影仪看片每 25 秒稳定同步至云端",
+            "修复退出/按主页键/关屏时进度未及时上传的问题，手机打开即可自动续播投影仪最新进度",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
