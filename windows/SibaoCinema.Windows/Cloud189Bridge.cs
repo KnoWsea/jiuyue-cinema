@@ -25,8 +25,19 @@ public sealed class Cloud189Bridge
     private readonly MainForm _mainForm;
     private readonly CookieVault _vault;
     private readonly string _coversDir;
+    private readonly string _logPath;
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _imgLocks = new(StringComparer.Ordinal);
+
+    private void Log(string msg)
+    {
+        try
+        {
+            var line = $"[{DateTime.Now:HH:mm:ss.fff}] {msg}\r\n";
+            File.AppendAllText(_logPath, line);
+        }
+        catch { }
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     private static extern uint SetThreadExecutionState(uint esFlags);
@@ -39,6 +50,7 @@ public sealed class Cloud189Bridge
         _mainForm = mainForm;
         _vault = vault;
         _coversDir = coversDir;
+        _logPath = Path.Combine(Path.GetDirectoryName(_coversDir) ?? _coversDir, "bridge.log");
         Directory.CreateDirectory(_coversDir);
 
         var handler = new SocketsHttpHandler
@@ -160,7 +172,9 @@ public sealed class Cloud189Bridge
     private async Task<object> HandleOpenLoginAsync(JsonElement payload)
     {
         string? url = GetString(payload, "url");
+        Log($"openLogin start url={url ?? "(default)"}");
         bool completed = await _mainForm.ShowLoginDialogAsync(url, VerifyLoggedInAsync);
+        Log($"openLogin done completed={completed}");
         return new { completed };
     }
 
@@ -230,6 +244,11 @@ public sealed class Cloud189Bridge
             var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
             var text = Encoding.UTF8.GetString(bytes);
             var ct = resp.Content.Headers.ContentType?.ToString();
+            if (code >= 300 || text.Contains("InvalidSessionKey", StringComparison.OrdinalIgnoreCase) || text.Contains("errorCode", StringComparison.OrdinalIgnoreCase))
+            {
+                var snippet = text.Length > 180 ? text[..180] : text;
+                Log($"req {methodStr} {uri.Host}{uri.AbsolutePath} -> {code} loc={loc ?? "-"} body={snippet.Replace('\r', ' ').Replace('\n', ' ')}");
+            }
 
             return new
             {
@@ -439,6 +458,7 @@ public sealed class Cloud189Bridge
 
     private async Task<object> HandleLogoutAsync()
     {
+        Log("logout called");
         await _mainForm.RunOnUiAsync(() =>
         {
             _vault.ClearAll(_mainForm.CoreWebView?.CookieManager);

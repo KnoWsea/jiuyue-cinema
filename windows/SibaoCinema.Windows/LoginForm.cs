@@ -60,7 +60,9 @@ public sealed class LoginForm : Form
     private readonly WebView2 _webView = new();
     private readonly System.Windows.Forms.Timer _pollTimer = new();
     private bool _checking;
+    private bool _finishing;
     private bool _completed;
+    private bool _closing;
 
     public bool LoginCompleted => _completed;
 
@@ -129,10 +131,20 @@ public sealed class LoginForm : Form
         Controls.Add(topBar);
 
         _pollTimer.Interval = 1400;
-        _pollTimer.Tick += async (_, _) => await CheckLoginStateAsync();
+        _pollTimer.Tick += async (_, _) =>
+        {
+            try { await CheckLoginStateAsync(); } catch { }
+        };
 
-        Shown += async (_, _) => await InitWebViewAsync();
-        FormClosing += (_, _) => _pollTimer.Stop();
+        Shown += async (_, _) =>
+        {
+            try { await InitWebViewAsync(); } catch (Exception ex) { Program.LogCrash("LoginShown", ex); }
+        };
+        FormClosing += (_, _) =>
+        {
+            _closing = true;
+            _pollTimer.Stop();
+        };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -151,6 +163,7 @@ public sealed class LoginForm : Form
         try
         {
             await _webView.EnsureCoreWebView2Async(_env);
+            if (_closing || IsDisposed) return;
             var core = _webView.CoreWebView2;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -158,24 +171,34 @@ public sealed class LoginForm : Form
 
             core.NavigationCompleted += async (_, _) =>
             {
-                var cur = core.Source ?? "";
-                if (cur.Contains("cloud.189.cn/web/login", StringComparison.OrdinalIgnoreCase))
+                if (_closing || _completed || IsDisposed) return;
+                try
                 {
-                    try { await core.ExecuteScriptAsync(LoginCenterJs); } catch { }
+                    var cur = core.Source ?? "";
+                    if (cur.Contains("cloud.189.cn/web/login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await core.ExecuteScriptAsync(LoginCenterJs);
+                    }
+                    else if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await FinishIfLoggedInAsync();
+                    }
                 }
-                else if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase))
-                {
-                    await FinishIfLoggedInAsync();
-                }
+                catch { }
             };
 
             core.SourceChanged += async (_, _) =>
             {
-                var cur = core.Source ?? "";
-                if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase))
+                if (_closing || _completed || IsDisposed) return;
+                try
                 {
-                    await FinishIfLoggedInAsync();
+                    var cur = core.Source ?? "";
+                    if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await FinishIfLoggedInAsync();
+                    }
                 }
+                catch { }
             };
 
             core.Navigate(_startUrl);
@@ -183,20 +206,25 @@ public sealed class LoginForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "无法打开天翼云盘登录页：" + ex.Message, "登录失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            DialogResult = DialogResult.Cancel;
-            Close();
+            Program.LogCrash("LoginInit", ex);
+            if (!_closing && !IsDisposed)
+            {
+                MessageBox.Show(this, "无法打开天翼云盘登录页：" + ex.Message, "登录失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogResult = DialogResult.Cancel;
+                Close();
+            }
         }
     }
 
     private async Task CheckLoginStateAsync()
     {
-        if (_checking || _completed || IsDisposed || _webView.CoreWebView2 == null) return;
+        if (_checking || _finishing || _completed || _closing || IsDisposed || _webView.CoreWebView2 == null) return;
         _checking = true;
         try
         {
             var cur = _webView.CoreWebView2.Source ?? "";
             var cookies = await _webView.CoreWebView2.CookieManager.GetCookiesAsync("https://cloud.189.cn/");
+            if (_closing || _completed || IsDisposed) return;
             bool hasAuthCookie = cookies.Any(c =>
                 (c.Name.Equals("COOKIE_LOGIN_USER", StringComparison.OrdinalIgnoreCase) ||
                  c.Name.Equals("SESSION", StringComparison.OrdinalIgnoreCase)) &&
@@ -219,15 +247,29 @@ public sealed class LoginForm : Form
 
     private async Task FinishIfLoggedInAsync()
     {
-        if (_completed || IsDisposed || _webView.CoreWebView2 == null) return;
-        await _vault.MergeFromWebViewAsync(_webView.CoreWebView2.CookieManager);
-        bool ok = await _verifyLoggedInAsync();
-        if (ok && !_completed && !IsDisposed)
+        if (_finishing || _completed || _closing || IsDisposed || _webView.CoreWebView2 == null) return;
+        _finishing = true;
+        try
         {
-            _completed = true;
-            _pollTimer.Stop();
-            DialogResult = DialogResult.OK;
-            Close();
+            await _vault.MergeFromWebViewAsync(_webView.CoreWebView2.CookieManager);
+            if (_closing || _completed || IsDisposed) return;
+            bool ok = await _verifyLoggedInAsync();
+            if (ok && !_completed && !_closing && !IsDisposed)
+            {
+                _completed = true;
+                _closing = true;
+                _pollTimer.Stop();
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            Program.LogCrash("LoginFinish", ex);
+        }
+        finally
+        {
+            _finishing = false;
         }
     }
 }

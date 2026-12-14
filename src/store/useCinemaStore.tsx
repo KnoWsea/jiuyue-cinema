@@ -379,11 +379,17 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       } catch (err) {
         if (err instanceof SessionExpiredError) {
-          setAuthStatus('logged_out');
-          setUser(null);
-          updateCloudSession(null);
-          void cloudLogout().catch(() => {});
-          if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+          // 二次复核是否真的会话失效，防止单个并发子请求偶发异常误踢下线并清空有效 Cookie
+          const stillValid = await getUserInfo().then(() => true).catch(() => false);
+          if (!stillValid) {
+            setAuthStatus('logged_out');
+            setUser(null);
+            updateCloudSession(null);
+            void cloudLogout().catch(() => {});
+            if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+          } else if (!silent) {
+            showToast('部分目录请求波动，请稍后点击刷新重试');
+          }
         } else if (!silent) {
           showToast(err instanceof Error ? err.message : '扫描目录失败');
         }
@@ -436,11 +442,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       } catch (err) {
         if (err instanceof SessionExpiredError) {
-          setAuthStatus('logged_out');
-          setUser(null);
-          updateCloudSession(null);
-          void cloudLogout().catch(() => {});
-          if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+          const stillValid = await getUserInfo().then(() => true).catch(() => false);
+          if (!stillValid) {
+            setAuthStatus('logged_out');
+            setUser(null);
+            updateCloudSession(null);
+            void cloudLogout().catch(() => {});
+            if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+          } else if (!silent) {
+            showToast('目录扫描波动，请稍后重试');
+          }
         } else if (!silent) {
           showToast(err instanceof Error ? err.message : '扫描 /我的备份 失败');
         }
