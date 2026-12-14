@@ -51,6 +51,9 @@ interface Cloud189Native {
   setImmersive(options: { on: boolean }): Promise<void>;
   setOrientation(options: { mode: 'auto' | 'landscape' | 'portrait' }): Promise<void>;
   setKeepScreenOn(options: { on: boolean }): Promise<void>;
+  getVolume?(): Promise<{ level: number; index?: number; max?: number }>;
+  setVolume?(options: { level: number }): Promise<{ level: number; index?: number; max?: number }>;
+  getBrightness?(): Promise<{ level: number }>;
   setBrightness(options: { level: number }): Promise<void>;
 }
 
@@ -99,6 +102,21 @@ export const Cloud189: Cloud189Native = {
   setImmersive: (opts) => (getDesktopBridge() || CapacitorCloud189).setImmersive(opts),
   setOrientation: (opts) => (getDesktopBridge() || CapacitorCloud189).setOrientation(opts),
   setKeepScreenOn: (opts) => (getDesktopBridge() || CapacitorCloud189).setKeepScreenOn(opts),
+  getVolume: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.getVolume !== 'function') return { level: -1 };
+    return impl.getVolume();
+  },
+  setVolume: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.setVolume !== 'function') return { level: -1 };
+    return impl.setVolume(opts);
+  },
+  getBrightness: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.getBrightness !== 'function') return { level: -1 };
+    return impl.getBrightness();
+  },
   setBrightness: (opts) => (getDesktopBridge() || CapacitorCloud189).setBrightness(opts),
 };
 

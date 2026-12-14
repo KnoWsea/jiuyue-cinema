@@ -141,6 +141,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     duration: number;
   } | null>(null);
   const brightnessRef = useRef<number>(0.75);
+  const systemVolumeRef = useRef<number>(1);
+  const systemVolumeMaxRef = useRef<number>(15);
+  const hasNativeVolumeRef = useRef<boolean>(false);
+  const lastVolIndexRef = useRef<number>(-1);
   const longPressTimerRef = useRef<number | null>(null);
   const tapTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ time: number; x: number }>({ time: 0, x: 0 });
@@ -189,6 +193,27 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (!isDesktop) void Cloud189.setImmersive({ on: true }).catch(() => {});
       void Cloud189.setKeepScreenOn({ on: true }).catch(() => {});
       if (!isTv && !isDesktop) void Cloud189.setOrientation({ mode: 'landscape' }).catch(() => {});
+      if (!isDesktop) {
+        // 读取真实 Android 系统媒体音量与亮度，保证视频页滑动手势与系统音量 100% 对齐
+        void Cloud189.getVolume?.()
+          .then((res) => {
+            if (res && typeof res.level === 'number' && res.level >= 0) {
+              hasNativeVolumeRef.current = true;
+              systemVolumeRef.current = Math.max(0, Math.min(1, res.level));
+              if (res.max && res.max > 0) systemVolumeMaxRef.current = res.max;
+              if (typeof res.index === 'number') lastVolIndexRef.current = res.index;
+              if (videoRef.current) videoRef.current.volume = 1;
+            }
+          })
+          .catch(() => {});
+        void Cloud189.getBrightness?.()
+          .then((res) => {
+            if (res && typeof res.level === 'number' && res.level >= 0) {
+              brightnessRef.current = Math.max(0.05, Math.min(1, res.level));
+            }
+          })
+          .catch(() => {});
+      }
     }
     return () => {
       delete document.body.dataset.playerActive;
@@ -460,11 +485,29 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     g.startX = e.clientX;
     g.startY = e.clientY;
     g.startTime = v ? v.currentTime : currentTime;
-    g.startVolume = v ? v.volume : 1;
+    g.startVolume = hasNativeVolumeRef.current && !isDesktop ? systemVolumeRef.current : (v ? v.volume : 1);
     g.startBrightness = brightnessRef.current;
     g.targetTime = g.startTime;
     g.pointerId = e.pointerId;
     g.moved = false;
+
+    // 每次落指立即同步一次系统实时媒体音量（兼容刚刚按过手机物理音量键的情况）
+    if (isNativeCloud() && !isDesktop) {
+      void Cloud189.getVolume?.()
+        .then((res) => {
+          if (res && typeof res.level === 'number' && res.level >= 0) {
+            hasNativeVolumeRef.current = true;
+            const lv = Math.max(0, Math.min(1, res.level));
+            systemVolumeRef.current = lv;
+            if (res.max && res.max > 0) systemVolumeMaxRef.current = res.max;
+            if (typeof res.index === 'number') lastVolIndexRef.current = res.index;
+            if (gestureRef.current.active && gestureRef.current.mode === 'none') {
+              gestureRef.current.startVolume = lv;
+            }
+          }
+        })
+        .catch(() => {});
+    }
 
     if (locked) return;
 
@@ -517,8 +560,21 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     } else if (g.mode === 'volume') {
       const vh = Math.max(240, window.innerHeight || 400);
       const nextVol = Math.max(0, Math.min(1, g.startVolume - dy / (vh * 0.65)));
-      if (videoRef.current) videoRef.current.volume = nextVol;
-      setMeterHud({ kind: 'volume', pct: Math.round(nextVol * 100) });
+      if (hasNativeVolumeRef.current && !isDesktop) {
+        if (videoRef.current && videoRef.current.volume !== 1) videoRef.current.volume = 1;
+        systemVolumeRef.current = nextVol;
+        const maxSteps = Math.max(1, systemVolumeMaxRef.current || 15);
+        const targetIdx = Math.max(0, Math.min(maxSteps, Math.round(nextVol * maxSteps)));
+        const alignedPct = Math.round((targetIdx / maxSteps) * 100);
+        if (targetIdx !== lastVolIndexRef.current) {
+          lastVolIndexRef.current = targetIdx;
+          void Cloud189.setVolume?.({ level: targetIdx / maxSteps }).catch(() => {});
+        }
+        setMeterHud({ kind: 'volume', pct: alignedPct });
+      } else {
+        if (videoRef.current) videoRef.current.volume = nextVol;
+        setMeterHud({ kind: 'volume', pct: Math.round(nextVol * 100) });
+      }
     } else if (g.mode === 'brightness') {
       const vh = Math.max(240, window.innerHeight || 400);
       const nextBri = Math.max(0.08, Math.min(1, g.startBrightness - dy / (vh * 0.65)));

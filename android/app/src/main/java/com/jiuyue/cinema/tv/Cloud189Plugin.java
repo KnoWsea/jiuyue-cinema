@@ -8,9 +8,11 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.Window;
@@ -820,6 +822,84 @@ public class Cloud189Plugin extends Plugin {
             if (on) act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void getVolume(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            int max = am != null ? am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) : 15;
+            int cur = am != null ? am.getStreamVolume(AudioManager.STREAM_MUSIC) : 0;
+            float level = max > 0 ? ((float) cur / (float) max) : 0f;
+            JSObject res = new JSObject();
+            res.put("level", level);
+            res.put("index", cur);
+            res.put("max", max);
+            call.resolve(res);
+        } catch (Exception e) {
+            JSObject res = new JSObject();
+            res.put("level", 1f);
+            res.put("index", 15);
+            res.put("max", 15);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void setVolume(PluginCall call) {
+        final float level = call.getFloat("level", -1f);
+        try {
+            Context ctx = getContext();
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && level >= 0f) {
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                float clamped = Math.max(0f, Math.min(1f, level));
+                int target = Math.max(0, Math.min(max, Math.round(clamped * max)));
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+                int actual = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                JSObject res = new JSObject();
+                res.put("level", max > 0 ? ((float) actual / (float) max) : clamped);
+                res.put("index", actual);
+                res.put("max", max);
+                call.resolve(res);
+                return;
+            }
+        } catch (Exception ignored) {}
+        JSObject res = new JSObject();
+        res.put("level", Math.max(0f, Math.min(1f, level)));
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void getBrightness(PluginCall call) {
+        Activity act = getActivity();
+        if (act == null) {
+            JSObject res = new JSObject();
+            res.put("level", 0.5f);
+            call.resolve(res);
+            return;
+        }
+        act.runOnUiThread(() -> {
+            float level = 0.5f;
+            try {
+                WindowManager.LayoutParams lp = act.getWindow().getAttributes();
+                if (lp.screenBrightness >= 0f && lp.screenBrightness <= 1f) {
+                    level = lp.screenBrightness;
+                } else {
+                    int sys = Settings.System.getInt(
+                        getContext().getContentResolver(),
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        128
+                    );
+                    float norm = sys > 255 ? Math.min(1f, sys / 4095f) : (sys / 255f);
+                    level = Math.max(0.05f, Math.min(1f, norm));
+                }
+            } catch (Exception ignored) {}
+            JSObject res = new JSObject();
+            res.put("level", level);
+            call.resolve(res);
         });
     }
 

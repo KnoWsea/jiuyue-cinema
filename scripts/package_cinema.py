@@ -130,20 +130,19 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "前台停留每 30 秒自动刷新跨端观影进度（427 KB 秒更）"
+        title = "右侧滑音量 100% 对齐安卓系统媒体音量 + 亮度手势读取真实起点"
         notes = [
-            "App 亮屏停留时每 30 秒自动静默拉取云端最新观影进度，投影仪在看手机自动同步更新",
-            "点首页「刷新」、进入片库详情页或切回首页时也会自动同步最新进度",
+            "修复视频页右侧上下滑只改网页软音量、未联动系统媒体音量导致显示到顶但系统音量未满的问题",
+            "右侧滑动直接调用 Android AudioManager 实时调节系统媒体音量，与手机物理音量键完全同步",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "前台停留每 30 秒自动刷新跨端观影进度（427 KB 秒更）"
+        title = "音量调节 100% 对齐安卓系统媒体音量"
         notes = [
-            "App 停留首页/详情页时每 30 秒自动静默拉取云端最新观影进度，多端进度实时同步",
-            "点「刷新」或进入片库详情页时自动同步最新进度",
+            "新增 Android AudioManager 原生音量同步接口，播放页音量与系统媒体音量完全一致",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
