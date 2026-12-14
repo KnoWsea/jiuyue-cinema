@@ -210,6 +210,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const syncingAccountRef = useRef(false);
   const pendingResyncRef = useRef(false);
+  const lastAccountSyncTriggerRef = useRef(0);
+  const syncAccountNowRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   const pushTimerRef = useRef<number | null>(null);
 
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
@@ -645,6 +647,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const scanRoot = useCallback(
     async (rootId: string, silent = false) => {
+      if (accountSessionRef.current && syncCfgRef.current) {
+        void syncAccountNowRef.current(true);
+      }
       const target = rootsRef.current.find((r) => r.id === rootId);
       if (target) await scanRootInternal(target, silent);
     },
@@ -663,6 +668,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const discoverAndScanBackupRoots = useCallback(
     async (silent = false) => {
       if (!isNativeCloud()) return;
+      if (accountSessionRef.current && syncCfgRef.current) {
+        void syncAccountNowRef.current(true);
+      }
       setDiscoveringRoots(true);
       try {
         const discovered = await discoverBackupVideoRoots(listFolder);
@@ -911,6 +919,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       syncingAccountRef.current = true;
+      lastAccountSyncTriggerRef.current = Date.now();
       setSyncingAccount(true);
       try {
         const res = await syncCinemaUserWithCloud(cfg, sess, progressRef.current, rootsRef.current);
@@ -962,6 +971,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     },
     [showToast]
   );
+  syncAccountNowRef.current = syncAccountNow;
 
   const loginAccount = useCallback(
     async (username: string, password: string, overrideSyncInput?: string) => {
@@ -1297,11 +1307,28 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setShowUpdateBanner(false);
   }, [availableUpdate]);
 
+  // 切换回首页或进入节目详情页时，自动静默拉取一次云端最新观影进度（4 秒防抖）
+  useEffect(() => {
+    if (route.name !== 'home' && route.name !== 'show') return;
+    if (!accountSessionRef.current || !syncCfgRef.current) return;
+    if (Date.now() - lastAccountSyncTriggerRef.current < 4_000) return;
+    void syncAccountNow(true);
+  }, [route, syncAccountNow]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => void checkForUpdate(false), 1200);
     const interval = window.setInterval(() => {
       if (document.visibilityState !== 'hidden') void checkForUpdate(false);
     }, 60_000);
+    // App 前台停留（未处于播放页）时每 30 秒自动静默拉取云端最新进度，实现投影仪边看、手机亮屏自动刷新
+    const progressPollInterval = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      const curRoute = routeStackRef.current[routeStackRef.current.length - 1];
+      if (curRoute?.name === 'player') return;
+      if (accountSessionRef.current && syncCfgRef.current) {
+        void syncAccountNow(true);
+      }
+    }, 30_000);
     const onForeground = () => {
       if (document.visibilityState === 'hidden') return;
       if (Date.now() - lastUpdateCheckRef.current > 5_000) {
@@ -1322,6 +1349,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(interval);
+      window.clearInterval(progressPollInterval);
       document.removeEventListener('visibilitychange', onForeground);
       window.removeEventListener('focus', onForeground);
       window.removeEventListener('jyc-app-resume', onForeground);

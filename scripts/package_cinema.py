@@ -130,20 +130,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复连续看片期间进度不自动上传云端的 Bug（427 KB 秒更）"
+        title = "前台停留每 30 秒自动刷新跨端观影进度（427 KB 秒更）"
         notes = [
-            "修复播放中 10 秒打点反复重置 12 秒上传定时器的饿死 Bug，改为连续看片每 25 秒稳定上传云端",
-            "修复退出/切后台/拖动进度时因视频节点已卸载导致进度未落盘云端的问题，并补齐并发同步排队补推",
+            "App 亮屏停留时每 30 秒自动静默拉取云端最新观影进度，投影仪在看手机自动同步更新",
+            "点首页「刷新」、进入片库详情页或切回首页时也会自动同步最新进度",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪连续看片期间进度不自动上传云端的 Bug（427 KB 秒更）"
+        title = "前台停留每 30 秒自动刷新跨端观影进度（427 KB 秒更）"
         notes = [
-            "修复播放中 10 秒打点反复重置 12 秒上传定时器的饿死 Bug，投影仪看片每 25 秒稳定同步至云端",
-            "修复退出/按主页键/关屏时进度未及时上传的问题，手机打开即可自动续播投影仪最新进度",
+            "App 停留首页/详情页时每 30 秒自动静默拉取云端最新观影进度，多端进度实时同步",
+            "点「刷新」或进入片库详情页时自动同步最新进度",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
