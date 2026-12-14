@@ -329,8 +329,8 @@ export const HomePage: React.FC = () => {
                           </span>
                         </div>
                         <span
-                          className="absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums tracking-tight shadow"
-                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+                          className="absolute right-0 bottom-0 rounded-tl-md px-1.5 py-0.5 text-[10px] leading-tight font-extrabold text-white tabular-nums tracking-tight"
+                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.74)' }}
                         >
                           {durationLabel}
                         </span>

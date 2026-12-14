@@ -637,10 +637,10 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         </span>
                       )}
 
-                      {/* 封面右下角统一显示 已播/总时长（如 00:05:02/1:37:27） */}
+                      {/* 封面最右下角紧贴进度条显示 已播/总时长（如 00:05:02/1:37:27） */}
                       <span
-                        className="absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums tracking-tight shadow"
-                        style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+                        className="absolute right-0 bottom-0 rounded-tl-md px-1.5 py-0.5 text-[10px] leading-tight font-extrabold text-white tabular-nums tracking-tight"
+                        style={{ backgroundColor: 'rgba(0, 0, 0, 0.74)' }}
                       >
                         {durationLabel}
                       </span>

@@ -125,18 +125,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "已播/总时长统一调整至视频封面右下角显示"
+        title = "时长角标紧贴封面最右下角（不遮挡画面字幕）"
         notes = [
-            "Windows EXE / 投影仪 TV / 手机三端剧集卡片与继续观看卡片统一将「已播/总时长（如 00:05:02/1:37:27）」移至封面右下角半透明胶囊位置，底部标题与日期更清爽",
+            "Windows EXE / 投影仪 TV / 手机三端剧集卡片与继续观看卡片的时长胶囊贴齐封面最右下角（紧靠进度条上沿），视觉更清爽",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "已播/总时长统一调整至视频封面右下角显示"
+        title = "时长角标紧贴封面最右下角（不遮挡画面字幕）"
         notes = [
-            "投影仪 TV / 手机 / Windows 桌面三端统一将「00:05:02/1:37:27」时长胶囊放置于封面右下角（进度条正上方），视觉更简洁统一",
+            "投影仪 TV / 手机 / Windows 桌面三端统一将时长角标紧贴封面最右下角（进度条正上方），不挡视频底部字幕",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
