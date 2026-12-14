@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
@@ -432,7 +433,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               </h2>
               <span className="text-[11px] font-bold text-white/60">点击成员查看简介</span>
             </div>
-            <div data-tv-row="true" className="flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar">
+            <HorizontalScrollRow isTv={isTv} className="flex gap-3 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
               {meta.actors.map((actor, i) => (
                 <button
                   key={`${actor.name}-${i}`}
@@ -470,7 +471,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   </div>
                 </button>
               ))}
-            </div>
+            </HorizontalScrollRow>
           </section>
         )}
 
@@ -517,10 +518,10 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               })}
             </div>
 
-            <div
-              ref={epRowRef}
-              data-tv-row="true"
-              className="relative flex gap-3.5 overflow-x-auto pb-3 pt-1 no-scrollbar"
+            <HorizontalScrollRow
+              innerRef={epRowRef}
+              isTv={isTv}
+              className="relative flex gap-3.5 overflow-x-auto pb-3.5 pt-1 no-scrollbar"
             >
               {displayEpisodes.map((ep, idx) => {
                 const prog = progressMap[ep.fileId];
@@ -613,7 +614,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollRow>
           </section>
         )}
 

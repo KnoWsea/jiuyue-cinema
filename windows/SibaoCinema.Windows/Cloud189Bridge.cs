@@ -233,16 +233,16 @@ public sealed class Cloud189Bridge
         {
             if (firstUri.AbsolutePath.Contains("loginUrl.action", StringComparison.OrdinalIgnoreCase))
             {
-                Log("silentRenew via ReloadCloudApiPageAsync");
-                await _mainForm.ReloadCloudApiPageAsync();
+                Log("silentRenew via SilentSsoRenewInCloudWebViewAsync");
+                await _mainForm.SilentSsoRenewInCloudWebViewAsync();
                 return new { status = 200, url = "https://cloud.189.cn/web/main/", location = (string?)null, contentType = "text/html", body = "ok" };
             }
 
             var wr = await _mainForm.FetchInCloudWebViewAsync(url!, methodStr, headers, body, timeoutMs);
             if (wr.status == 400 && wr.body.Contains("check ip error", StringComparison.OrdinalIgnoreCase))
             {
-                Log($"wv check ip error on {firstUri.AbsolutePath}, reloading cloud web/main and retrying...");
-                await _mainForm.ReloadCloudApiPageAsync();
+                Log($"wv check ip error on {firstUri.AbsolutePath}, running SilentSsoRenewInCloudWebViewAsync...");
+                await _mainForm.SilentSsoRenewInCloudWebViewAsync();
                 wr = await _mainForm.FetchInCloudWebViewAsync(url!, methodStr, headers, body, timeoutMs);
             }
             if (!string.IsNullOrEmpty(wr.error))

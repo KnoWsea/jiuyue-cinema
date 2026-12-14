@@ -332,8 +332,66 @@ public sealed class MainForm : Form
             });
 
             await Task.WhenAny(navDone.Task, Task.Delay(5000));
-            // 留 400ms 让官方页面可能发生的 SSO/Cookie 写入落地
+            // 留 400ms 让官方页面可能发生的 SSO/Cookie 写入落地，并实时持久化到 cookies.json
             await Task.Delay(400);
+            await RunOnUiAsync(async () =>
+            {
+                if (_apiWebView.CoreWebView2 != null)
+                {
+                    await _vault.MergeFromWebViewAsync(_apiWebView.CoreWebView2.CookieManager);
+                }
+            });
+            _apiReadyTcs.TrySetResult(true);
+        }
+        finally
+        {
+            _apiReloadLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// 在隐藏 WebView2 内走官方 loginUrl SSO 跳转链：
+    /// 若已勾选「30天内自动登录」（保有 SSON Cookie），即使重启 App 后多线出口 IP 变动，
+    /// 也会由浏览器引擎自动无感跳回 cloud.189.cn/web/main/ 并签发绑定到当前新 IP 的 COOKIE_LOGIN_USER。
+    /// </summary>
+    public async Task SilentSsoRenewInCloudWebViewAsync()
+    {
+        await _apiReloadLock.WaitAsync();
+        try
+        {
+            var settled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await RunOnUiAsync(() =>
+            {
+                var apiCore = _apiWebView.CoreWebView2;
+                if (apiCore == null)
+                {
+                    settled.TrySetResult(false);
+                    return Task.CompletedTask;
+                }
+                void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
+                {
+                    var cur = apiCore.Source ?? "";
+                    if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase) ||
+                        cur.Contains("cloud.189.cn/web/login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        apiCore.NavigationCompleted -= OnNav;
+                        settled.TrySetResult(cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+                apiCore.NavigationCompleted += OnNav;
+                apiCore.Navigate("https://cloud.189.cn/api/portal/loginUrl.action?redirectURL=https%3A%2F%2Fcloud.189.cn%2Fweb%2Fmain%2F");
+                return Task.CompletedTask;
+            });
+
+            await Task.WhenAny(settled.Task, Task.Delay(6500));
+            await Task.Delay(400);
+            await RunOnUiAsync(async () =>
+            {
+                if (_apiWebView.CoreWebView2 != null)
+                {
+                    await _vault.MergeFromWebViewAsync(_apiWebView.CoreWebView2.CookieManager);
+                }
+            });
             _apiReadyTcs.TrySetResult(true);
         }
         finally

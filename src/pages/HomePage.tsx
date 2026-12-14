@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
 import { isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
@@ -287,7 +288,7 @@ export const HomePage: React.FC = () => {
                 <h2 className="text-base font-extrabold text-white">继续观看</h2>
                 <span className="text-[11px] font-bold text-white/65">每部影片显示最新进度</span>
               </div>
-              <div data-tv-row="true" className="flex gap-4 overflow-x-auto pb-2 pt-1 no-scrollbar">
+              <HorizontalScrollRow isTv={isTv} className="flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
                 {continueList.map(({ show, season, episode, index, progress }) => {
                   const pct =
                     progress.duration > 0
@@ -346,7 +347,7 @@ export const HomePage: React.FC = () => {
                     </button>
                   );
                 })}
-              </div>
+              </HorizontalScrollRow>
             </section>
           )}
 

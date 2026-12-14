@@ -125,21 +125,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复 IP 切换后扫描变 0 集与海报封面缓存错乱 Bug"
+        title = "桌面端剧集/演员横排支持鼠标拖拽、滚轮与左右翻页按钮"
         notes = [
-            "所有天翼云盘接口遇 IP 变动/会话过期（check ip error）时自动无感续期并重试，不再静默失败",
-            "修复扫描分季/演员目录失败时被吞掉导致覆盖成「0 集」和空头像的 Bug，并保留已有片库数据",
-            "修复原图加载失败时把临时剧集截图写入海报/背景磁盘缓存的缓存投毒 Bug",
+            "Windows 桌面版横排列表（剧集、演员、继续观看）全面支持鼠标按住拖拽、滚轮横向滚动、左右悬浮翻页箭头与毛玻璃细滚动条",
+            "Windows 版重启遇多线网络新 IP 时自动走官方 SSO 静默续期并持久化 Cookie，退出重进不掉登录态",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复 IP 切换后扫描变 0 集与海报封面缓存错乱 Bug"
+        title = "桌面端横排鼠标交互增强 & 全端稳定性同步更新"
         notes = [
-            "天翼云盘接口遇 IP 变动/会话失效时自动合并做无感 SSO 续期并重试",
-            "修复分季/演员扫描异常被吞导致 0 集和头像丢失、以及兜底图污染海报磁盘缓存的 Bug",
+            "同步升级至 v1.4.0：保持投影仪遥控器 60fps 横向滚动与零抖动上下屏切换体验",
+            "强化扫描异常保护：遇到单次目录请求波动先复核登录态，不误踢下线、不覆盖已有剧集",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

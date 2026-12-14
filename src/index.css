@@ -326,3 +326,24 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Windows / 桌面端横排精致毛玻璃细滚动条（支持直接拖动滑块、滚轮与按住拖拽） */
+.desktop-hscroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.32) rgba(255, 255, 255, 0.06);
+}
+.desktop-hscroll::-webkit-scrollbar {
+  display: block;
+  height: 7px;
+}
+.desktop-hscroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+}
+.desktop-hscroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+}
+.desktop-hscroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.52);
+}
