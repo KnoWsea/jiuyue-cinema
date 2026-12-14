@@ -79,20 +79,32 @@ public class ApkUpdaterPlugin extends Plugin {
     }
 
     /**
-     * 并行测速多条镜像线路（限时 2.8 秒），优先选出当前手机网络响应最快的节点，其余作为按序兜底！
+     * 并发实测多条镜像线路的真实下载速度（请求前 128 KB Range 数据，限时 3.5 秒）：
+     * 彻底避免“HEAD 响应快但实际限速几十 KB/s”的慢节点抢占首位；最先读完 128 KB 的节点排第一。
      */
     private List<String> rankUrlsBySpeed(List<String> candidates) {
         if (candidates.size() <= 1) return candidates;
-        ExecutorService probePool = Executors.newFixedThreadPool(Math.min(candidates.size(), 5));
+        ExecutorService probePool = Executors.newFixedThreadPool(Math.min(candidates.size(), 6));
         CompletionService<String> cs = new ExecutorCompletionService<>(probePool);
+        final int probeBytes = 128 * 1024;
         for (String candidate : candidates) {
             cs.submit(() -> {
                 HttpURLConnection conn = null;
                 try {
-                    conn = openConnectionFollowRedirects(candidate, "HEAD", 2800, 2800);
+                    conn = openConnectionFollowRedirects(candidate, "GET", 3000, 3200, "bytes=0-" + (probeBytes - 1));
                     int code = conn.getResponseCode();
                     if (code >= 200 && code < 300) {
-                        return candidate;
+                        InputStream in = conn.getInputStream();
+                        byte[] buf = new byte[16384];
+                        int got = 0;
+                        int n;
+                        while (got < probeBytes && (n = in.read(buf)) != -1) {
+                            got += n;
+                        }
+                        in.close();
+                        if (got >= 8192) {
+                            return candidate;
+                        }
                     }
                 } catch (Exception ignored) {
                 } finally {
@@ -104,7 +116,7 @@ public class ApkUpdaterPlugin extends Plugin {
 
         List<String> ranked = new ArrayList<>();
         try {
-            long deadline = System.currentTimeMillis() + 2600;
+            long deadline = System.currentTimeMillis() + 3500;
             for (int i = 0; i < candidates.size(); i++) {
                 long remain = deadline - System.currentTimeMillis();
                 if (remain <= 0) break;
@@ -113,7 +125,7 @@ public class ApkUpdaterPlugin extends Plugin {
                 String winner = f.get();
                 if (winner != null && !ranked.contains(winner)) {
                     ranked.add(winner);
-                    if (ranked.size() >= 2) break; // 找到前2个最快可用节点立即开下，省等待时间
+                    if (ranked.size() >= 3) break; // 取前 3 个实测带宽最快的可用节点立即开下
                 }
             }
         } catch (Exception ignored) {
@@ -131,7 +143,8 @@ public class ApkUpdaterPlugin extends Plugin {
         String startUrl,
         String method,
         int connectTimeoutMs,
-        int readTimeoutMs
+        int readTimeoutMs,
+        String rangeHeader
     ) throws Exception {
         String currentUrl = startUrl;
         for (int redirects = 0; redirects < 6; redirects++) {
@@ -143,6 +156,9 @@ public class ApkUpdaterPlugin extends Plugin {
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", "JiuyueCinema-Android/1.0");
             conn.setRequestProperty("Accept-Encoding", "identity");
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
             conn.connect();
 
             int code = conn.getResponseCode();
@@ -168,7 +184,9 @@ public class ApkUpdaterPlugin extends Plugin {
         List<String> ordered = rankUrlsBySpeed(urls);
         Exception lastErr = new Exception("所有下载线路均失败");
 
-        for (String url : ordered) {
+        for (int idx = 0; idx < ordered.size(); idx++) {
+            String url = ordered.get(idx);
+            boolean hasMoreMirrors = idx < ordered.size() - 1;
             HttpURLConnection conn = null;
             File partFile = new File(targetFile.getAbsolutePath() + ".part");
             try {
@@ -176,7 +194,7 @@ public class ApkUpdaterPlugin extends Plugin {
                     //noinspection ResultOfMethodCallIgnored
                     partFile.delete();
                 }
-                conn = openConnectionFollowRedirects(url, "GET", 10000, 20000);
+                conn = openConnectionFollowRedirects(url, "GET", 8000, 12000, null);
                 int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
                     throw new Exception("HTTP " + code);
@@ -185,6 +203,8 @@ public class ApkUpdaterPlugin extends Plugin {
                 long totalBytes = conn.getContentLengthLong();
                 long startMs = System.currentTimeMillis();
                 long lastEmitMs = 0;
+                long windowStartMs = startMs;
+                long windowStartBytes = 0;
                 long downloaded = 0;
 
                 try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
@@ -201,6 +221,18 @@ public class ApkUpdaterPlugin extends Plugin {
                             long elapsedMs = Math.max(1, now - startMs);
                             long speedBps = (downloaded * 1000L) / elapsedMs;
                             emitProgress(downloaded, totalBytes, speedBps, stage);
+
+                            // 慢速自动熔断：若还有备用节点且剩余 > 350KB，连续 3 秒均速低于 180 KB/s 立即切下一节点
+                            long winMs = now - windowStartMs;
+                            if (hasMoreMirrors && winMs >= 3000) {
+                                long winSpeed = ((downloaded - windowStartBytes) * 1000L) / winMs;
+                                long remainBytes = totalBytes > 0 ? (totalBytes - downloaded) : 1024L * 1024L;
+                                if (winSpeed < 180L * 1024L && remainBytes > 350L * 1024L) {
+                                    throw new Exception("当前线路偏慢，自动切换高速线路");
+                                }
+                                windowStartMs = now;
+                                windowStartBytes = downloaded;
+                            }
                         }
                     }
                     out.flush();

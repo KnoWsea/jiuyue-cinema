@@ -29,10 +29,15 @@ def _ver_code(ver: str) -> int:
     return parts[0] * 100 + parts[1] * 10 + parts[2]
 
 
+OTA_EXCLUDE_NAMES = {"icon-source.png", "icon-512.png", "apple-touch-icon.png"}
+
+
 def _zip_dir(src_dir: str, dst_zip: str) -> float:
     with zipfile.ZipFile(dst_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for root, _, files in os.walk(src_dir):
             for fn in files:
+                if fn in OTA_EXCLUDE_NAMES:
+                    continue
                 full = os.path.join(root, fn)
                 rel = os.path.relpath(full, src_dir).replace("\\", "/")
                 zf.write(full, rel)
@@ -65,22 +70,22 @@ def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: st
         "bundleVersion": version,
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
-            f"https://gh-proxy.org/{raw_ota}",
             f"https://gh-proxy.com/{raw_ota}",
             f"https://hk.gh-proxy.com/{raw_ota}",
             f"https://edgeone.gh-proxy.com/{raw_ota}",
-            f"{PAGES_BASE}/ota/{ota_name}",
+            f"https://gh-proxy.org/{raw_ota}",
             f"https://ghfast.top/{raw_ota}",
+            f"{PAGES_BASE}/ota/{ota_name}",
         ],
-        "androidDownloadUrl": f"https://gh-proxy.org/{raw_apk}",
+        "androidDownloadUrl": f"https://gh-proxy.com/{raw_apk}",
         "androidDownloadUrls": [
-            f"https://gh-proxy.org/{raw_apk}",
             f"https://gh-proxy.com/{raw_apk}",
             f"https://hk.gh-proxy.com/{raw_apk}",
             f"https://edgeone.gh-proxy.com/{raw_apk}",
-            f"{PAGES_BASE}/releases/{apk_name}",
+            f"https://gh-proxy.org/{raw_apk}",
             f"https://ghfast.top/{raw_apk}",
-            f"https://gh-proxy.org/{rel_apk}",
+            f"{PAGES_BASE}/releases/{apk_name}",
+            f"https://gh-proxy.com/{rel_apk}",
         ],
         "appUrl": f"{PAGES_BASE}/app/",
         "releaseTitle": title,
@@ -92,14 +97,14 @@ def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: st
         win_ver, win_exe = win_info
         raw_win = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{win_exe}"
         manifest["windowsVersion"] = win_ver
-        manifest["windowsDownloadUrl"] = f"https://gh-proxy.org/{raw_win}"
+        manifest["windowsDownloadUrl"] = f"https://gh-proxy.com/{raw_win}"
         manifest["windowsDownloadUrls"] = [
-            f"https://gh-proxy.org/{raw_win}",
             f"https://gh-proxy.com/{raw_win}",
             f"https://hk.gh-proxy.com/{raw_win}",
             f"https://edgeone.gh-proxy.com/{raw_win}",
-            f"{PAGES_BASE}/releases/{win_exe}",
+            f"https://gh-proxy.org/{raw_win}",
             f"https://ghfast.top/{raw_win}",
+            f"{PAGES_BASE}/releases/{win_exe}",
         ]
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
@@ -125,21 +130,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "秒开秒拖大升级：加载展示剧集封面 + 6 线程本机并发流媒体加速"
+        title = "热更新极速优化：包体瘦身 75% + 128KB 真实带宽竞速与慢节点自动切换"
         notes = [
-            "加载视频时直接展示当前集缓存高清封面，彻底告别系统灰圆默认播放图标",
-            "新增 6 线程本机并发 Range 预读代理（32MB 滑动缓存 + 头尾索引预热）与直链智能预取，起播与拖动大幅提速",
-            "优化进度条拖动松手提交与已缓冲区间可视化，拖动更丝滑不卡连接",
+            "清理热更新包内无用大图，纯热更包由 1.78 MB 压缩至约 0.45 MB，后续更新秒级完成",
+            "升级原生下载器：改为并发实测前 128 KB 真实下载带宽选路，若低于 180 KB/s 超过 3 秒自动切高速节点",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "秒开秒拖大升级：加载展示剧集封面 + 6 线程本机并发流媒体加速"
+        title = "热更新极速优化：包体瘦身 75% + 128KB 真实带宽竞速与慢节点自动切换"
         notes = [
-            "加载视频时直接展示本集高清封面，首帧解码平滑淡出，彻底去除系统灰圆默认图",
-            "新增 6 线程本机并发 Range 预读代理（32MB 滑动缓存 + 头尾索引预热）与遥控器焦点直链预取，起播快进更流畅",
+            "清理热更新包内无用大图，纯热更包由 1.78 MB 压缩至约 0.45 MB，后续更新秒级完成",
+            "升级原生下载器：改为并发实测前 128 KB 真实下载带宽选路，若低于 180 KB/s 超过 3 秒自动切高速节点",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
@@ -236,13 +240,13 @@ def write_landing_page(version: str):
       ✅ 已附带片库目录分享口令，下载安装后打开 App 即可自动导入目录！
     </div>
 
-    <a id="phoneBtn" class="btn btn-phone" href="https://gh-proxy.org/{raw_phone}">
+    <a id="phoneBtn" class="btn btn-phone" href="https://gh-proxy.com/{raw_phone}">
       安卓手机版 · 下载 APK（手势倍速 / 滑屏快进）
     </a>
-    <a id="tvBtn" class="btn btn-tv" href="https://gh-proxy.org/{raw_tv}">
+    <a id="tvBtn" class="btn btn-tv" href="https://gh-proxy.com/{raw_tv}">
       投影仪 / 电视 TV 版 · 下载 APK（横屏遥控器专用）
     </a>
-    <a id="winBtn" class="btn btn-win" href="https://gh-proxy.org/{raw_win}">
+    <a id="winBtn" class="btn btn-win" href="https://gh-proxy.com/{raw_win}">
       Windows 电脑版 · 下载 EXE（单文件便携版）
     </a>
 
