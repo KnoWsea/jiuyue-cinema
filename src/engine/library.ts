@@ -260,30 +260,58 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
   const fanartFile = top.files.find((f) => META_NAMES.fanart.test(f.name));
   const logoFile = top.files.find((f) => META_NAMES.logo.test(f.name));
 
-  const nfoPromise = nfoFile ? readText(nfoFile.id).then(parseShowNfo).catch(() => null) : Promise.resolve(null);
+  const isAuthErr = (e: unknown) => e instanceof Error && e.name === 'SessionExpiredError';
+
+  const nfoPromise = nfoFile
+    ? readText(nfoFile.id)
+        .then(parseShowNfo)
+        .catch((e) => {
+          if (isAuthErr(e)) throw e;
+          return null;
+        })
+    : Promise.resolve(null);
 
   const actorFolder = top.folders.find((f) => /^\.?actors$/i.test(f.name) || f.name === '演员');
-  const actorFilesPromise = actorFolder ? list(actorFolder.id).then((r) => r.files).catch(() => []) : Promise.resolve([] as CloudFile[]);
+  const actorFilesPromise = actorFolder
+    ? list(actorFolder.id)
+        .then((r) => r.files)
+        .catch((e) => {
+          if (isAuthErr(e)) throw e;
+          return [] as CloudFile[];
+        })
+    : Promise.resolve([] as CloudFile[]);
 
   const seasonFolders = top.folders
     .map((f) => ({ f, s: detectSeason(f.name) }))
     .filter((x): x is { f: CloudFolder; s: { label: string; sortKey: number } } => Boolean(x.s));
 
   const seasons: Season[] = [];
+  let firstFatalErr: unknown = null;
+  let seasonFailCount = 0;
   // 季文件夹并发扫描（限 3 个并发，避免触发风控）
   const queue = [...seasonFolders];
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (queue.length) {
+      if (firstFatalErr) return;
       const item = queue.shift()!;
       try {
         const r = await list(item.f.id);
         seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: sortEpisodes(buildEpisodes(r.files)) });
-      } catch {
+      } catch (e) {
+        if (isAuthErr(e)) {
+          firstFatalErr = e;
+          return;
+        }
+        seasonFailCount++;
         seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: [] });
       }
     }
   });
   await Promise.all(workers);
+  if (firstFatalErr) throw firstFatalErr;
+  if (seasonFolders.length > 0 && seasonFailCount === seasonFolders.length) {
+    throw new Error('分季目录拉取失败，请检查网络或重新登录天翼云盘');
+  }
 
   const rootEpisodes = sortEpisodes(buildEpisodes(top.files));
   if (rootEpisodes.length) {

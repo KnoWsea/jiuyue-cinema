@@ -206,7 +206,7 @@ public sealed class Cloud189Bridge
         var current = url!;
         using var cts = new CancellationTokenSource(Math.Clamp(timeoutMs, 3000, 60000));
 
-        for (int hops = 0; hops <= 6; hops++)
+        for (int hops = 0; hops <= 10; hops++)
         {
             var uri = new Uri(current);
             var httpMethod = new HttpMethod(methodStr.ToUpperInvariant());
@@ -219,7 +219,7 @@ public sealed class Cloud189Bridge
                 ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
                 : null;
 
-            if (follow && loc != null && code >= 300 && code < 400 && hops < 6)
+            if (follow && loc != null && code >= 300 && code < 400 && hops < 10)
             {
                 current = loc;
                 if (code == 302 || code == 303) methodStr = "GET";

@@ -125,20 +125,21 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复天翼云盘登录页自动关闭与无限循环登录 Bug"
+        title = "修复 IP 切换后扫描变 0 集与海报封面缓存错乱 Bug"
         notes = [
-            "修复失效旧 Cookie 残留导致打开「立即登录」后自动跳回并无限循环验证的 Bug：会话失效及登录前自动彻底清空死 Cookie",
-            "新增登录后延迟补校验与兜底提示，避免 Cookie 落盘延迟导致误判未登录",
+            "所有天翼云盘接口遇 IP 变动/会话过期（check ip error）时自动无感续期并重试，不再静默失败",
+            "修复扫描分季/演员目录失败时被吞掉导致覆盖成「0 集」和空头像的 Bug，并保留已有片库数据",
+            "修复原图加载失败时把临时剧集截图写入海报/背景磁盘缓存的缓存投毒 Bug",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复天翼云盘登录页自动关闭与循环验证 Bug"
+        title = "修复 IP 切换后扫描变 0 集与海报封面缓存错乱 Bug"
         notes = [
-            "会话失效与点击「立即登录」前自动清空残留失效 Cookie，彻底杜绝登录页闪退自动关闭与无限循环验证",
-            "新增登录后 Cookie 同步延迟补校验，提升登录稳定性",
+            "天翼云盘接口遇 IP 变动/会话失效时自动合并做无感 SSO 续期并重试",
+            "修复分季/演员扫描异常被吞导致 0 集和头像丢失、以及兜底图污染海报磁盘缓存的 Bug",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

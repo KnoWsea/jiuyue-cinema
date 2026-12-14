@@ -90,7 +90,9 @@ function fixBigIds(txt: string): string {
   return txt.replace(/"(id|parentId|folderId|fileId)":\s*(-?\d{15,})/g, '"$1":"$2"');
 }
 
-async function apiGet<T = any>(path: string): Promise<T> {
+let silentRenewInFlight: Promise<boolean> | null = null;
+
+async function apiGetRaw<T = any>(path: string): Promise<T> {
   if (!isNativeCloud()) {
     throw new Error('请在安卓 App 中使用（浏览器无法直接访问天翼云盘接口）');
   }
@@ -122,6 +124,24 @@ async function apiGet<T = any>(path: string): Promise<T> {
   return data as T;
 }
 
+/**
+ * 统一请求天翼云盘接口：若遇 IP 切换 / 会话过期（InvalidSessionKey / check ip error），
+ * 自动合并并发做一次无感 SSO 续期并重试，避免切 Wi-Fi/代理后扫描变 0 集或封面错乱。
+ */
+async function apiGet<T = any>(path: string, allowRenew = true): Promise<T> {
+  try {
+    return await apiGetRaw<T>(path);
+  } catch (err) {
+    if (allowRenew && err instanceof SessionExpiredError) {
+      const renewed = await trySilentRenewSession();
+      if (renewed) {
+        return await apiGetRaw<T>(path);
+      }
+    }
+    throw err;
+  }
+}
+
 export interface CloudUser {
   loginName?: string;
   nickname?: string;
@@ -132,37 +152,30 @@ export interface CloudUser {
  */
 export async function trySilentRenewSession(): Promise<boolean> {
   if (!isNativeCloud()) return false;
-  try {
-    await Cloud189.request({
-      url: `${BASE}/api/portal/loginUrl.action?redirectURL=${encodeURIComponent(`${BASE}/web/main/`)}`,
-      headers: { Referer: `${BASE}/web/login.html` },
-      followRedirects: true,
-      timeout: 12000,
-    });
-    const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
-    return d?.res_code === 0 || d?.res_code === undefined;
-  } catch {
-    return false;
-  }
+  if (silentRenewInFlight) return silentRenewInFlight;
+  silentRenewInFlight = (async () => {
+    try {
+      await Cloud189.request({
+        url: `${BASE}/api/portal/loginUrl.action?redirectURL=${encodeURIComponent(`${BASE}/web/main/`)}`,
+        headers: { Referer: `${BASE}/web/login.html` },
+        followRedirects: true,
+        timeout: 12000,
+      });
+      const d = await apiGetRaw('/api/open/user/getUserInfoForPortal.action');
+      return d?.res_code === 0 || d?.res_code === undefined;
+    } catch {
+      return false;
+    } finally {
+      silentRenewInFlight = null;
+    }
+  })();
+  return silentRenewInFlight;
 }
 
 export async function getUserInfo(): Promise<CloudUser> {
-  try {
-    const d = await apiGet('/api/open/user/getUserInfoForPortal.action');
-    if (d?.res_code !== 0 && d?.res_code !== undefined) throw new SessionExpiredError();
-    return { loginName: d?.loginName, nickname: d?.nickname || d?.nickName };
-  } catch (err) {
-    if (err instanceof SessionExpiredError) {
-      const renewed = await trySilentRenewSession();
-      if (renewed) {
-        const d2 = await apiGet('/api/open/user/getUserInfoForPortal.action');
-        if (d2?.res_code === 0 || d2?.res_code === undefined) {
-          return { loginName: d2?.loginName, nickname: d2?.nickname || d2?.nickName };
-        }
-      }
-    }
-    throw err;
-  }
+  const d = await apiGet('/api/open/user/getUserInfoForPortal.action', true);
+  if (d?.res_code !== 0 && d?.res_code !== undefined) throw new SessionExpiredError();
+  return { loginName: d?.loginName, nickname: d?.nickname || d?.nickName };
 }
 
 export async function openLogin(): Promise<boolean> {

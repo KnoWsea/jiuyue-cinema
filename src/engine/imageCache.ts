@@ -81,10 +81,13 @@ export async function resolveCachedCover(
 
     // 2. 缓存未命中 -> 解析远端图片地址
     let remoteUrl: string | undefined;
+    let usedFallback = false;
     if (fileId && isNativeCloud()) {
       try {
         remoteUrl = await getFileUrl(fileId);
       } catch {
+        // 原图获取失败（如会话刚过期/IP变动），仅临时展示兜底图，绝不可把兜底图写进 fileId 的磁盘缓存（防止缓存投毒）
+        usedFallback = true;
         remoteUrl = directUrl || fallbackUrl;
       }
     } else {
@@ -92,8 +95,9 @@ export async function resolveCachedCover(
     }
 
     if (!remoteUrl) return undefined;
+    if (usedFallback) return remoteUrl;
 
-    // 3. 原生环境下将图片下载落盘到 App 私有缓存，并返回本地文件路径
+    // 3. 原生环境下将真实原图下载落盘到 App 私有缓存，并返回本地文件路径
     if (isNativeCloud() && nativeDiskCacheSupported && key && /^https?:\/\//i.test(remoteUrl)) {
       try {
         const saved = await Cloud189.cacheImage({ key, url: remoteUrl });

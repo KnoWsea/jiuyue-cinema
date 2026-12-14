@@ -332,7 +332,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setShows((prev) => {
           const old = prev[root.id];
           // 若本次网络抖动导致 tvshow.nfo 临时读取为空，保留上次已成功解析的刮削信息不误清空
-          const mergedData =
+          let mergedData =
             old &&
             !data.meta.plot &&
             !data.meta.rating &&
@@ -340,6 +340,33 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (old.meta.plot || old.meta.rating || old.meta.actors.some((a) => a.bio || a.role))
               ? { ...data, meta: old.meta }
               : data;
+          // 防止瞬时异常把原本正常的剧集/头像覆盖成 0 集或空头像
+          if (old && old.episodeCount > 0 && mergedData.episodeCount === 0) {
+            mergedData = {
+              ...mergedData,
+              seasons: old.seasons,
+              episodeCount: old.episodeCount,
+              fallbackImage: mergedData.fallbackImage || old.fallbackImage,
+            };
+          }
+          if (
+            old &&
+            old.meta.actors.some((a) => a.thumbFileId) &&
+            mergedData.meta.actors.length > 0 &&
+            mergedData.meta.actors.every((a) => !a.thumbFileId)
+          ) {
+            const oldByName = new Map(old.meta.actors.map((a) => [a.name, a.thumbFileId]));
+            mergedData = {
+              ...mergedData,
+              meta: {
+                ...mergedData.meta,
+                actors: mergedData.meta.actors.map((a) => ({
+                  ...a,
+                  thumbFileId: a.thumbFileId || oldByName.get(a.name),
+                })),
+              },
+            };
+          }
           const next = { ...prev, [root.id]: mergedData };
           saveJson(SHOWS_CACHE_KEY, next);
           return next;
@@ -355,7 +382,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setAuthStatus('logged_out');
           setUser(null);
           updateCloudSession(null);
-          if (!silent) showToast('天翼云盘登录已失效，请重新登录');
+          void cloudLogout().catch(() => {});
+          if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
         } else if (!silent) {
           showToast(err instanceof Error ? err.message : '扫描目录失败');
         }
@@ -411,7 +439,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setAuthStatus('logged_out');
           setUser(null);
           updateCloudSession(null);
-          if (!silent) showToast('天翼云盘登录已失效，请重新登录');
+          void cloudLogout().catch(() => {});
+          if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
         } else if (!silent) {
           showToast(err instanceof Error ? err.message : '扫描 /我的备份 失败');
         }
