@@ -39,6 +39,21 @@ def _zip_dir(src_dir: str, dst_zip: str) -> float:
     return os.path.getsize(dst_zip) / (1024.0 * 1024.0)
 
 
+def _find_latest_win_exe() -> tuple[str, str] | None:
+    if not os.path.isdir(DOCS_RELEASES_DIR):
+        return None
+    best: tuple[int, str, str] | None = None
+    for fn in os.listdir(DOCS_RELEASES_DIR):
+        m = re.match(r"^jiuyue-cinema-win-v(\d+\.\d+\.\d+)\.exe$", fn)
+        if not m:
+            continue
+        ver = m.group(1)
+        code = _ver_code(ver)
+        if best is None or code > best[0]:
+            best = (code, ver, fn)
+    return (best[1], best[2]) if best else None
+
+
 def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: str, apk_name: str, title: str, notes: list[str]):
     raw_ota = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/ota/{ota_name}"
     raw_apk = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{apk_name}"
@@ -72,6 +87,20 @@ def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: st
         "releaseNotes": notes,
         "updatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
     }
+    win_info = _find_latest_win_exe()
+    if win_info:
+        win_ver, win_exe = win_info
+        raw_win = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{win_exe}"
+        manifest["windowsVersion"] = win_ver
+        manifest["windowsDownloadUrl"] = f"https://gh-proxy.org/{raw_win}"
+        manifest["windowsDownloadUrls"] = [
+            f"https://gh-proxy.org/{raw_win}",
+            f"https://gh-proxy.com/{raw_win}",
+            f"https://hk.gh-proxy.com/{raw_win}",
+            f"https://edgeone.gh-proxy.com/{raw_win}",
+            f"{PAGES_BASE}/releases/{win_exe}",
+            f"https://ghfast.top/{raw_win}",
+        ]
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
 
@@ -141,13 +170,16 @@ def write_landing_page(version: str):
                     phone_apk = bn
     raw_phone = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{phone_apk}"
     raw_tv = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{tv_apk}"
+    win_info = _find_latest_win_exe()
+    win_exe = win_info[1] if win_info else f"jiuyue-cinema-win-v{version}.exe"
+    raw_win = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{win_exe}"
 
     html = f"""<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>四宝影院 · 安卓手机 &amp; 投影仪 TV 下载页</title>
+  <title>四宝影院 · 安卓手机 &amp; 投影仪 TV &amp; Windows 下载页</title>
   <link rel="icon" type="image/png" href="./app/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
   <style>
@@ -182,6 +214,7 @@ def write_landing_page(version: str):
     }}
     a.btn-phone {{ background: #D9534F; box-shadow: 0 4px 0 #B53B38; }}
     a.btn-tv {{ background: #E8922D; box-shadow: 0 4px 0 #C06E12; }}
+    a.btn-win {{ background: #2D6CDF; box-shadow: 0 4px 0 #1E50B0; }}
     a.btn:active {{ transform: translateY(2px); }}
     .tip {{
       font-size: 12px; color: #7D6354; line-height: 1.65; background: #FFF7EC;
@@ -195,7 +228,7 @@ def write_landing_page(version: str):
   <div class="card">
     <img class="logo" src="./app/icon-192.png" alt="四宝影院" />
     <h1>四宝影院</h1>
-    <div class="sub-title">天翼云盘直连原画 · 手机版 &amp; 投影仪 TV 专用版</div>
+    <div class="sub-title">天翼云盘直连原画 · 手机 / 投影仪 TV / Windows 三端通用</div>
     <div id="ver" class="pill">v{version} · 支持免重装热更新</div>
 
     <div id="setupBadge" class="setup-badge">
@@ -208,16 +241,21 @@ def write_landing_page(version: str):
     <a id="tvBtn" class="btn btn-tv" href="https://gh-proxy.org/{raw_tv}">
       投影仪 / 电视 TV 版 · 下载 APK（横屏遥控器专用）
     </a>
+    <a id="winBtn" class="btn btn-win" href="https://gh-proxy.org/{raw_win}">
+      Windows 电脑版 · 下载 EXE（单文件便携版）
+    </a>
 
     <div class="tip">
       <strong>怎么选？</strong><br />
       • <strong>手机</strong>装红色按钮（支持长按 2 倍速、左右滑进度、亮度/音量手势）；<br />
-      • <strong>投影仪/电视</strong>装橙色按钮（强制横屏 + 兼容老旧系统 WebView + 遥控器方向键操作）。
+      • <strong>投影仪/电视</strong>装橙色按钮（强制横屏 + 兼容老旧系统 WebView + 遥控器方向键操作）；<br />
+      • <strong>Windows 10/11 电脑</strong>装蓝色按钮（仅 3.5 MB 单文件，直接双击运行，支持硬解原画与账号进度云同步）。
     </div>
 
     <div class="mirrors">
-      <a class="sub" href="./releases/{phone_apk}">手机版 Pages 直下</a>
-      <a class="sub" href="./releases/{tv_apk}">TV 版 Pages 直下</a>
+      <a class="sub" href="./releases/{phone_apk}">手机版直下</a>
+      <a class="sub" href="./releases/{tv_apk}">TV 版直下</a>
+      <a id="winBackup" class="sub" href="./releases/{win_exe}">Windows 版直下</a>
     </div>
   </div>
   <script>
@@ -231,10 +269,15 @@ def write_landing_page(version: str):
         }};
         document.getElementById('phoneBtn').addEventListener('click', copy);
         document.getElementById('tvBtn').addEventListener('click', copy);
+        document.getElementById('winBtn').addEventListener('click', copy);
       }}
       fetch('./version.json?t=' + Date.now()).then(function (r) {{ return r.json(); }}).then(function (d) {{
         if (d.appVersion) document.getElementById('ver').textContent = 'v' + d.appVersion + ' · 支持免重装热更新';
         if (d.androidDownloadUrl) document.getElementById('phoneBtn').href = d.androidDownloadUrl;
+        if (d.windowsDownloadUrl) document.getElementById('winBtn').href = d.windowsDownloadUrl;
+        var wlist = Array.isArray(d.windowsDownloadUrls) ? d.windowsDownloadUrls : [];
+        var wpg = wlist.find(function (u) {{ return u.indexOf('knowsea.github.io') !== -1; }});
+        if (wpg) document.getElementById('winBackup').href = wpg;
       }}).catch(function () {{}});
       fetch('./tv-version.json?t=' + Date.now()).then(function (r) {{ return r.json(); }}).then(function (d) {{
         if (d.androidDownloadUrl) document.getElementById('tvBtn').href = d.androidDownloadUrl;
