@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.4.0",
-  "versionCode": 140,
+  "appVersion": "1.4.1",
+  "versionCode": 141,
   "apkVersionCode": 126,
-  "bundleVersion": "1.4.0",
-  "bundleUrl": "ota/bundle-v1.4.0.zip",
+  "bundleVersion": "1.4.1",
+  "bundleUrl": "ota/bundle-v1.4.1.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.0.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.0.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.0.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.0.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.4.0.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.0.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.1.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.1.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.1.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.1.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.4.1.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.4.1.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,20 +23,20 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "桌面端剧集/演员横排支持鼠标拖拽、滚轮与左右翻页按钮",
+  "releaseTitle": "三端视频封面下方统一显示「已播/总时长」（如 00:00:00/2:25:00）",
   "releaseNotes": [
-    "Windows 桌面版横排列表（剧集、演员、继续观看）全面支持鼠标按住拖拽、滚轮横向滚动、左右悬浮翻页箭头与毛玻璃细滚动条",
-    "Windows 版重启遇多线网络新 IP 时自动走官方 SSO 静默续期并持久化 Cookie，退出重进不掉登录态"
+    "Windows EXE、投影仪 TV、手机端全部剧集封面下方及继续观看卡片统一展示「已播/总时长」（如 00:00:00/2:25:00）",
+    "自动读取云盘 durations.json 秒出全部剧集时长，新上传视频自动后台轻探测并缓存精准总时长"
   ],
-  "updatedAt": "2026-12-14T13:01:26+08:00",
-  "windowsVersion": "1.4.0",
-  "windowsDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe",
+  "updatedAt": "2026-12-14T17:32:38+08:00",
+  "windowsVersion": "1.4.1",
+  "windowsDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.4.0.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.0.exe"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.4.1.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.1.exe"
   ]
 }

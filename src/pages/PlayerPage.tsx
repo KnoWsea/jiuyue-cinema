@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Cloud189, getFileText, getPlayableUrl, isDesktopCloud, isNativeCloud } from '../engine/cloud189';
+import { saveEpisodeDuration } from '../engine/durationCache';
 import { findEpisode } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { srtToVttBlobUrl } from '../engine/subtitleParser';
@@ -643,6 +644,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(v.duration || 0);
+          if (Number.isFinite(v.duration) && v.duration > 0) {
+            saveEpisodeDuration(episode.fileId, v.duration);
+          }
           v.playbackRate = SPEEDS[speedIdx];
           if (resumePosRef.current > 0 && resumePosRef.current < (v.duration || 0) - 5) {
             v.currentTime = resumePosRef.current;

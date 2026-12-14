@@ -125,20 +125,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "桌面端剧集/演员横排支持鼠标拖拽、滚轮与左右翻页按钮"
+        title = "三端视频封面下方统一显示「已播/总时长」（如 00:00:00/2:25:00）"
         notes = [
-            "Windows 桌面版横排列表（剧集、演员、继续观看）全面支持鼠标按住拖拽、滚轮横向滚动、左右悬浮翻页箭头与毛玻璃细滚动条",
-            "Windows 版重启遇多线网络新 IP 时自动走官方 SSO 静默续期并持久化 Cookie，退出重进不掉登录态",
+            "Windows EXE、投影仪 TV、手机端全部剧集封面下方及继续观看卡片统一展示「已播/总时长」（如 00:00:00/2:25:00）",
+            "自动读取云盘 durations.json 秒出全部剧集时长，新上传视频自动后台轻探测并缓存精准总时长",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "桌面端横排鼠标交互增强 & 全端稳定性同步更新"
+        title = "三端视频封面下方统一显示「已播/总时长」（如 00:00:00/2:25:00）"
         notes = [
-            "同步升级至 v1.4.0：保持投影仪遥控器 60fps 横向滚动与零抖动上下屏切换体验",
-            "强化扫描异常保护：遇到单次目录请求波动先复核登录态，不误踢下线、不覆盖已有剧集",
+            "投影仪 TV / 手机 / Windows 桌面端视频封面下方统一展示「00:00:00/2:25:00」已播与总时长",
+            "自动读取云盘 durations.json 与后台轻探测新视频时长，未看/在看/已看一目了然",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

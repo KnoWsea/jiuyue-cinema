@@ -151,3 +151,23 @@ export function formatDuration(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
+
+/** 固定 3 段时分秒格式（如 00:00:00 / 2:25:00），用于视频封面下方「已播/总时长」展示 */
+export function formatHms(seconds: number, padHour = true): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '00:00:00';
+  const s = Math.floor(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${padHour ? pad(h) : h}:${pad(m)}:${pad(sec)}`;
+}
+
+export function formatProgressDurationPair(playedSeconds: number, totalSeconds: number): string {
+  const playedStr = formatHms(playedSeconds, true);
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return `${playedStr}/--:--:--`;
+  }
+  const totalStr = formatHms(totalSeconds, totalSeconds < 3600);
+  return `${playedStr}/${totalStr}`;
+}

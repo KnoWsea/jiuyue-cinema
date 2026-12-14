@@ -54,6 +54,7 @@ export interface Episode {
   title: string; // 去掉节目名、日期、字幕后缀后的标题
   date?: string; // YYYY-MM-DD
   size: number;
+  duration?: number; // 视频总时长（秒），来自 durations.json 或本地元数据探测
   thumbUrl?: string; // 云盘自动截帧
   coverFileId?: string; // 同名 jpg/png/webp
   nfoFileId?: string;

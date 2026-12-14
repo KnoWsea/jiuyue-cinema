@@ -246,16 +246,54 @@ export function sortEpisodes(eps: Episode[]): Episode[] {
 
 const META_NAMES = {
   nfo: /^tvshow\.nfo$/i,
+  durations: /^durations\.json$/i,
   poster: /^(poster|folder|cover)\.(jpe?g|png|webp)$/i,
   fanart: /^(fanart|backdrop|background|banner)\.(jpe?g|png|webp)$/i,
   logo: /^(logo|clearlogo)\.(png|webp)$/i,
 };
+
+function parseDurationsJson(raw: string): { byId: Record<string, number>; byName: Record<string, number> } {
+  const byId: Record<string, number> = {};
+  const byName: Record<string, number> = {};
+  try {
+    const clean = (raw || '').replace(/^\uFEFF/, '').trim();
+    if (!clean) return { byId, byName };
+    const parsed = JSON.parse(clean);
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.byId && typeof parsed.byId === 'object') {
+        for (const [k, v] of Object.entries(parsed.byId)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) byId[String(k)] = Math.round(n);
+        }
+      }
+      if (parsed.byName && typeof parsed.byName === 'object') {
+        for (const [k, v] of Object.entries(parsed.byName)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) byName[String(k)] = Math.round(n);
+        }
+      }
+      // 兼容扁平映射 { "xxx.mp4": 5400 } 或 { "fileId": 5400 }
+      for (const [k, v] of Object.entries(parsed)) {
+        if (k === 'byId' || k === 'byName') continue;
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) {
+          if (/^\d{10,}$/.test(k)) byId[k] = Math.round(n);
+          else byName[k] = Math.round(n);
+        }
+      }
+    }
+  } catch {
+    // ignore malformed durations.json
+  }
+  return { byId, byName };
+}
 
 export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn): Promise<ShowData> {
   const top = await list(root.id);
   const meta: ShowMeta = { genres: [], actors: [] };
 
   const nfoFile = top.files.find((f) => META_NAMES.nfo.test(f.name));
+  const durationsFile = top.files.find((f) => META_NAMES.durations.test(f.name));
   const posterFile = top.files.find((f) => META_NAMES.poster.test(f.name));
   const fanartFile = top.files.find((f) => META_NAMES.fanart.test(f.name));
   const logoFile = top.files.find((f) => META_NAMES.logo.test(f.name));
@@ -270,6 +308,15 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
           return null;
         })
     : Promise.resolve(null);
+
+  const durationsPromise = durationsFile
+    ? readText(durationsFile.id)
+        .then(parseDurationsJson)
+        .catch((e) => {
+          if (isAuthErr(e)) throw e;
+          return { byId: {} as Record<string, number>, byName: {} as Record<string, number> };
+        })
+    : Promise.resolve({ byId: {} as Record<string, number>, byName: {} as Record<string, number> });
 
   const actorFolder = top.folders.find((f) => /^\.?actors$/i.test(f.name) || f.name === '演员');
   const actorFilesPromise = actorFolder
@@ -327,6 +374,16 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
 
   const parsed = await nfoPromise;
   if (parsed) Object.assign(meta, parsed);
+
+  const durMap = await durationsPromise;
+  if (Object.keys(durMap.byId).length > 0 || Object.keys(durMap.byName).length > 0) {
+    for (const s of seasons) {
+      for (const ep of s.episodes) {
+        const d = durMap.byId[ep.fileId] || durMap.byName[ep.fileName];
+        if (d && d > 0) ep.duration = d;
+      }
+    }
+  }
 
   const actorFiles = await actorFilesPromise;
   if (actorFiles.length) {

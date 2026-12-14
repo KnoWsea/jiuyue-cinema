@@ -13,8 +13,14 @@ import {
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
+import {
+  getCachedEpisodeDuration,
+  probeEpisodeDuration,
+  saveEpisodeDurationsBatch,
+  subscribeDurationCache,
+} from '../engine/durationCache';
 import { isEpisodeWatched } from '../engine/library';
-import { formatDuration } from '../engine/progressService';
+import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Actor } from '../types';
@@ -42,6 +48,9 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
+  const [, setDurationTick] = useState(0);
+
+  useEffect(() => subscribeDurationCache(() => setDurationTick((t) => t + 1)), []);
 
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const playBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -51,13 +60,25 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // 若当前节目缓存缺少刮削信息或演员简介，静默后台自动补扫一次（每个节目仅触发一次防循环）
+  // 若当前节目缓存缺少刮削信息、演员简介/头像或总时长清单，静默后台自动补扫一次（每个节目仅触发一次防循环）
   const autoRefreshedRef = useRef<string>('');
   useEffect(() => {
     if (!show || scanning) return;
+    // 先把已知的 ep.duration 同步进本地时长缓存
+    const known: Array<[string, number]> = [];
+    for (const s of show.seasons) {
+      for (const ep of s.episodes) {
+        if (ep.duration && ep.duration > 0) known.push([ep.fileId, ep.duration]);
+      }
+    }
+    if (known.length) saveEpisodeDurationsBatch(known);
+
     if (autoRefreshedRef.current === rootId) return;
+    const allEps = show.seasons.flatMap((s) => s.episodes);
+    const missingAllDurations = allEps.length > 0 && allEps.every((e) => !e.duration);
     const missingMeta =
       !show.meta.plot ||
+      missingAllDurations ||
       (show.meta.actors.length > 0 &&
         (show.meta.actors.every((a) => !a.bio) || show.meta.actors.some((a) => !a.thumbFileId && !a.thumb)));
     if (missingMeta) {
@@ -112,6 +133,23 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   }, [seasons, selectedSeasonKey]);
 
   const displayEpisodes = activeSeason?.episodes || [];
+
+  // 对当前季里仍未知总时长的视频（如刚上传的新视频），后台低并发轻量探测 MP4 头部时长并缓存
+  useEffect(() => {
+    if (!displayEpisodes.length || scanning) return;
+    const missing = displayEpisodes.filter(
+      (ep) => !ep.duration && !(progressMap[ep.fileId]?.duration > 0) && !getCachedEpisodeDuration(ep.fileId)
+    );
+    if (!missing.length) return;
+    // 最多一次排队前 12 个未知视频，避免刚打开老缓存时刷太多请求
+    const batch = missing.slice(0, 12);
+    const t = window.setTimeout(() => {
+      for (const ep of batch) {
+        void probeEpisodeDuration(ep.fileId);
+      }
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [displayEpisodes, progressMap, scanning]);
 
   // 进入详情页时强制回到最顶部，并将投影仪初始焦点停在顶部主播放按钮（不触发自动滚到底部）
   useEffect(() => {
@@ -528,13 +566,22 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 const watched = isEpisodeWatched(prog);
                 const hasProgress = Boolean(prog && (watched || prog.position >= 5));
                 const isPreferred = ep.fileId === lastWatchedInSeasonId;
+                const totalDur = ep.duration || prog?.duration || getCachedEpisodeDuration(ep.fileId) || 0;
+                const playedSec = watched
+                  ? totalDur || prog?.duration || prog?.position || 0
+                  : prog && prog.position > 0
+                    ? totalDur > 0
+                      ? Math.min(prog.position, totalDur)
+                      : prog.position
+                    : 0;
                 const pct = watched
                   ? 100
-                  : prog && prog.duration > 0
-                    ? Math.min(100, Math.max(4, Math.round((prog.position / prog.duration) * 100)))
+                  : prog && totalDur > 0
+                    ? Math.min(100, Math.max(4, Math.round((prog.position / totalDur) * 100)))
                     : prog && prog.position >= 5
                       ? 8
                       : 0;
+                const durationLabel = formatProgressDurationPair(playedSec, totalDur);
                 return (
                   <button
                     key={ep.fileId}
@@ -574,7 +621,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       </div>
 
                       {/* 看完 >= 95% 右上角显示绿色小勾 ✓ */}
-                      {watched ? (
+                      {watched && (
                         <span
                           className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#2E9E6B] text-white shadow-md ring-2 ring-white/80"
                           title="已看完"
@@ -582,12 +629,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         >
                           <Check className="h-3.5 w-3.5" strokeWidth={3} />
                         </span>
-                      ) : prog && prog.position >= 5 ? (
-                        <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
-                          {formatDuration(prog.position)}
-                          {prog.duration > 0 ? `/${formatDuration(prog.duration)}` : ''}
-                        </span>
-                      ) : null}
+                      )}
                     </div>
 
                     {/* 看过的视频：封面正下方显示清晰进度条（未看完白灰条、已看完满格绿条） */}
@@ -603,13 +645,14 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       </div>
                     )}
 
-                    <div className="tv-card-body p-2.5 space-y-0.5 flex-1">
+                    <div className="tv-card-body p-2.5 space-y-1 flex-1 flex flex-col justify-between">
                       <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>
-                      {ep.date && (
-                        <div className="text-[10px] font-bold text-white/65 tabular-nums">{ep.date}</div>
-                      )}
+                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-bold tabular-nums">
+                        <span className="text-white/60 shrink-0">{ep.date || ''}</span>
+                        <span className="text-white/85 font-extrabold tracking-tight">{durationLabel}</span>
+                      </div>
                     </div>
                   </button>
                 );

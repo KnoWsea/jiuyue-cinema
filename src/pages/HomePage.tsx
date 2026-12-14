@@ -16,8 +16,9 @@ import {
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
+import { getCachedEpisodeDuration } from '../engine/durationCache';
 import { isEpisodeWatched } from '../engine/library';
-import { formatDuration } from '../engine/progressService';
+import { formatProgressDurationPair } from '../engine/progressService';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
@@ -290,10 +291,12 @@ export const HomePage: React.FC = () => {
               </div>
               <HorizontalScrollRow isTv={isTv} className="flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
                 {continueList.map(({ show, season, episode, index, progress }) => {
+                  const totalDur = episode.duration || progress.duration || getCachedEpisodeDuration(episode.fileId) || 0;
                   const pct =
-                    progress.duration > 0
-                      ? Math.min(100, Math.max(4, Math.round((progress.position / progress.duration) * 100)))
+                    totalDur > 0
+                      ? Math.min(100, Math.max(4, Math.round((progress.position / totalDur) * 100)))
                       : 8;
+                  const durationLabel = formatProgressDurationPair(progress.position, totalDur);
                   return (
                     <button
                       key={show.root.id}
@@ -325,10 +328,6 @@ export const HomePage: React.FC = () => {
                             <Play className="h-5 w-5 fill-current ml-0.5" />
                           </span>
                         </div>
-                        <span className="absolute right-2 bottom-2 rounded-lg bg-black/75 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
-                          {formatDuration(progress.position)}
-                          {progress.duration > 0 ? ` / ${formatDuration(progress.duration)}` : ''}
-                        </span>
                       </div>
 
                       {/* 封面下方清晰进度条（白灰色已播 + 透明白底轨） */}
@@ -336,9 +335,14 @@ export const HomePage: React.FC = () => {
                         <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'rgba(226, 229, 234, 0.92)' }} />
                       </div>
 
-                      <div className="tv-card-body p-3 space-y-0.5">
-                        <div className="text-[11px] font-extrabold text-white/75 truncate">
-                          {show.root.name} · {season.label}
+                      <div className="tv-card-body p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-white/75 truncate">
+                            {show.root.name} · {season.label}
+                          </span>
+                          <span className="text-[10px] font-extrabold text-white/85 tabular-nums shrink-0">
+                            {durationLabel}
+                          </span>
                         </div>
                         <div className="text-xs font-extrabold text-white truncate">
                           {index + 1}、{episode.title}
