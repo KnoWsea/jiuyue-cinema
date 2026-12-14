@@ -125,20 +125,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "点击「重新扫描」全量自动补全视频时长并永久缓存"
+        title = "已播/总时长统一调整至视频封面右下角显示"
         notes = [
-            "点击「重新扫描」或切入含新视频的分类时，自动全量探测所有缺失时长的剧集（取消 12 集限制），支持实时显示「补全时长 x/y」并永久写入本地与片库缓存",
-            "新增视频码率兜底推算，确保任何格式新上传视频都能显示完整 00:00:00/总时长",
+            "Windows EXE / 投影仪 TV / 手机三端剧集卡片与继续观看卡片统一将「已播/总时长（如 00:05:02/1:37:27）」移至封面右下角半透明胶囊位置，底部标题与日期更清爽",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "点击「重新扫描」全量自动补全视频时长并永久缓存"
+        title = "已播/总时长统一调整至视频封面右下角显示"
         notes = [
-            "点击「重新扫描」自动全量补全所有缺失时长的新增剧集（实时进度显示并永久缓存，重启秒出）",
-            "已同步云盘 2012/2013/2014/2020/2022/2023/2024 全部剧集精准时长清单",
+            "投影仪 TV / 手机 / Windows 桌面三端统一将「00:05:02/1:37:27」时长胶囊放置于封面右下角（进度条正上方），视觉更简洁统一",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

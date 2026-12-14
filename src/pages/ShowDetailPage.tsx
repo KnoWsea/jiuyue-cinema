@@ -636,6 +636,14 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                           <Check className="h-3.5 w-3.5" strokeWidth={3} />
                         </span>
                       )}
+
+                      {/* 封面右下角统一显示 已播/总时长（如 00:05:02/1:37:27） */}
+                      <span
+                        className="absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums tracking-tight shadow"
+                        style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+                      >
+                        {durationLabel}
+                      </span>
                     </div>
 
                     {/* 看过的视频：封面正下方显示清晰进度条（未看完白灰条、已看完满格绿条） */}
@@ -651,14 +659,13 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       </div>
                     )}
 
-                    <div className="tv-card-body p-2.5 space-y-1 flex-1 flex flex-col justify-between">
+                    <div className="tv-card-body p-2.5 space-y-0.5 flex-1">
                       <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>
-                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] font-bold tabular-nums">
-                        <span className="text-white/60 shrink-0">{ep.date || ''}</span>
-                        <span className="text-white/85 font-extrabold tracking-tight">{durationLabel}</span>
-                      </div>
+                      {ep.date && (
+                        <div className="text-[10px] font-bold text-white/65 tabular-nums">{ep.date}</div>
+                      )}
                     </div>
                   </button>
                 );

@@ -328,6 +328,12 @@ export const HomePage: React.FC = () => {
                             <Play className="h-5 w-5 fill-current ml-0.5" />
                           </span>
                         </div>
+                        <span
+                          className="absolute right-1.5 bottom-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums tracking-tight shadow"
+                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+                        >
+                          {durationLabel}
+                        </span>
                       </div>
 
                       {/* 封面下方清晰进度条（白灰色已播 + 透明白底轨） */}
@@ -335,14 +341,9 @@ export const HomePage: React.FC = () => {
                         <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'rgba(226, 229, 234, 0.92)' }} />
                       </div>
 
-                      <div className="tv-card-body p-3 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-extrabold text-white/75 truncate">
-                            {show.root.name} · {season.label}
-                          </span>
-                          <span className="text-[10px] font-extrabold text-white/85 tabular-nums shrink-0">
-                            {durationLabel}
-                          </span>
+                      <div className="tv-card-body p-3 space-y-0.5">
+                        <div className="text-[11px] font-extrabold text-white/75 truncate">
+                          {show.root.name} · {season.label}
                         </div>
                         <div className="text-xs font-extrabold text-white truncate">
                           {index + 1}、{episode.title}
