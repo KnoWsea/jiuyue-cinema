@@ -182,27 +182,35 @@ public sealed class Cloud189Bridge
     {
         try
         {
-            var uri = new Uri($"https://cloud.189.cn/api/open/user/getUserInfoForPortal.action?noCache={Random.Shared.NextDouble()}");
-            using var req = BuildRequest(HttpMethod.Get, uri, new Dictionary<string, string>
+            // 使用共享 CoreWebView2Environment 的同源隐藏 WebView2 校验（与登录窗同 IP、同 HTTP/2 连接池）
+            var url = $"https://cloud.189.cn/api/open/user/getUserInfoForPortal.action?noCache={Random.Shared.NextDouble()}";
+            var r = await _mainForm.FetchInCloudWebViewAsync(url, "GET", new Dictionary<string, string>
             {
                 ["Accept"] = "application/json;charset=UTF-8",
-                ["Referer"] = "https://cloud.189.cn/web/main/",
-            }, null);
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
-            IngestCookiesToAll(uri, resp);
-            if ((int)resp.StatusCode != 200) return false;
-            var body = await resp.Content.ReadAsStringAsync(cts.Token);
-            if (string.IsNullOrWhiteSpace(body) || body.TrimStart().StartsWith('<')) return false;
-            using var doc = JsonDocument.Parse(body);
+            }, null, 10000);
+            if (r.status == 400 && r.body.Contains("check ip error", StringComparison.OrdinalIgnoreCase))
+            {
+                await _mainForm.ReloadCloudApiPageAsync();
+                r = await _mainForm.FetchInCloudWebViewAsync(url, "GET", new Dictionary<string, string>
+                {
+                    ["Accept"] = "application/json;charset=UTF-8",
+                }, null, 10000);
+            }
+            if (r.status != 200 || string.IsNullOrWhiteSpace(r.body) || r.body.TrimStart().StartsWith('<'))
+            {
+                Log($"verify fail status={r.status} err={r.error ?? "-"} body={(r.body.Length > 120 ? r.body[..120] : r.body)}");
+                return false;
+            }
+            using var doc = JsonDocument.Parse(r.body);
             if (doc.RootElement.TryGetProperty("res_code", out var rc))
             {
                 return rc.ValueKind == JsonValueKind.Number && rc.GetInt32() == 0;
             }
             return doc.RootElement.TryGetProperty("loginName", out _);
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"verify ex: {ex.Message}");
             return false;
         }
     }
@@ -217,6 +225,45 @@ public sealed class Cloud189Bridge
         var timeoutMs = GetInt(payload, "timeout", 20000);
         var body = GetString(payload, "body");
         var headers = GetHeaders(payload);
+
+        // 对 cloud.189.cn 业务接口统一走同源隐藏 WebView2 的 fetch()（原生 Chromium HTTP/2 单连接多路复用），
+        // 彻底避免公司多线宽带多 TCP 出口轮询触发天翼云盘 check ip error！
+        var firstUri = new Uri(url!);
+        if (firstUri.Host.Equals("cloud.189.cn", StringComparison.OrdinalIgnoreCase))
+        {
+            if (firstUri.AbsolutePath.Contains("loginUrl.action", StringComparison.OrdinalIgnoreCase))
+            {
+                Log("silentRenew via ReloadCloudApiPageAsync");
+                await _mainForm.ReloadCloudApiPageAsync();
+                return new { status = 200, url = "https://cloud.189.cn/web/main/", location = (string?)null, contentType = "text/html", body = "ok" };
+            }
+
+            var wr = await _mainForm.FetchInCloudWebViewAsync(url!, methodStr, headers, body, timeoutMs);
+            if (wr.status == 400 && wr.body.Contains("check ip error", StringComparison.OrdinalIgnoreCase))
+            {
+                Log($"wv check ip error on {firstUri.AbsolutePath}, reloading cloud web/main and retrying...");
+                await _mainForm.ReloadCloudApiPageAsync();
+                wr = await _mainForm.FetchInCloudWebViewAsync(url!, methodStr, headers, body, timeoutMs);
+            }
+            if (!string.IsNullOrEmpty(wr.error))
+            {
+                Log($"wv fetch err {firstUri.AbsolutePath}: {wr.error}");
+                throw new InvalidOperationException("网络请求失败：" + wr.error);
+            }
+            if (wr.status >= 300 || wr.body.Contains("InvalidSessionKey", StringComparison.OrdinalIgnoreCase))
+            {
+                var sn = wr.body.Length > 180 ? wr.body[..180] : wr.body;
+                Log($"wv {methodStr} {firstUri.AbsolutePath} -> {wr.status} body={sn.Replace('\r', ' ').Replace('\n', ' ')}");
+            }
+            return new
+            {
+                status = wr.status,
+                url = wr.url,
+                location = wr.location,
+                contentType = wr.contentType,
+                body = wr.body,
+            };
+        }
 
         var current = url!;
         using var cts = new CancellationTokenSource(Math.Clamp(timeoutMs, 3000, 60000));
@@ -464,6 +511,7 @@ public sealed class Cloud189Bridge
             _vault.ClearAll(_mainForm.CoreWebView?.CookieManager);
             return Task.CompletedTask;
         });
+        await _mainForm.ReloadCloudApiPageAsync("https://cloud.189.cn/web/login.html");
         return new { };
     }
 

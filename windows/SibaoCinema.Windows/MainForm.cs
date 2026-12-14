@@ -1,16 +1,36 @@
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace SibaoCinema.Windows;
 
+public sealed class WebFetchResponse
+{
+    public int status { get; set; }
+    public string url { get; set; } = "";
+    public string? location { get; set; }
+    public string? contentType { get; set; }
+    public string body { get; set; } = "";
+    public string? error { get; set; }
+}
+
 public sealed class MainForm : Form
 {
     private readonly WebView2 _webView = new();
+    // 隐藏的同源天翼云盘 WebView2：与登录窗共享同一个 CoreWebView2Environment 和 Chromium HTTP/2 单长连接，
+    // 彻底解决多线宽带 NAT 出口轮询触发天翼云盘 check ip error 的问题
+    private readonly WebView2 _apiWebView = new();
+    private readonly ConcurrentDictionary<int, TaskCompletionSource<WebFetchResponse>> _apiPending = new();
+    private int _apiSeq;
+    private readonly SemaphoreSlim _apiReloadLock = new(1, 1);
+    private TaskCompletionSource<bool> _apiReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private readonly string _dataRoot;
     private readonly string _coversDir;
     private readonly CookieVault _vault;
@@ -52,9 +72,16 @@ public sealed class MainForm : Form
         _appIcon = LoadEmbeddedIcon();
         if (_appIcon != null) Icon = _appIcon;
 
+        _apiWebView.Size = new Size(1, 1);
+        _apiWebView.Location = new Point(-20, -20);
+        _apiWebView.TabStop = false;
+
         _webView.Dock = DockStyle.Fill;
         _webView.DefaultBackgroundColor = Color.FromArgb(16, 26, 38);
+
         Controls.Add(_webView);
+        Controls.Add(_apiWebView);
+        _apiWebView.SendToBack();
 
         Shown += async (_, _) => await InitializeAsync();
     }
@@ -150,6 +177,9 @@ public sealed class MainForm : Form
             _vault.RestoreToWebView(core.CookieManager);
             await _vault.MergeFromWebViewAsync(core.CookieManager);
 
+            // 初始化隐藏的同源天翼云盘 API WebView2（复用 Chromium HTTP/2 单连接）
+            await InitCloudApiWebViewAsync();
+
             // 映射本地静态前端与封面磁盘缓存目录到离线 HTTPS 虚拟域
             core.SetVirtualHostNameToFolderMapping(
                 "app.sibaocinema.local",
@@ -238,15 +268,185 @@ public sealed class MainForm : Form
         }
     }
 
-    public Task<bool> ShowLoginDialogAsync(string? url, Func<Task<bool>> verifyLoggedInAsync)
+    private async Task InitCloudApiWebViewAsync()
     {
-        return RunOnUiAsync(() =>
+        if (_env == null) return;
+        await _apiWebView.EnsureCoreWebView2Async(_env);
+        var apiCore = _apiWebView.CoreWebView2;
+        apiCore.Settings.UserAgent = Cloud189Bridge.DesktopUserAgent;
+        apiCore.Settings.AreDefaultContextMenusEnabled = false;
+        apiCore.Settings.IsStatusBarEnabled = false;
+        apiCore.IsMuted = true;
+
+        apiCore.WebMessageReceived += (_, args) =>
+        {
+            try
+            {
+                var raw = args.TryGetWebMessageAsString();
+                if (string.IsNullOrEmpty(raw)) return;
+                using var doc = JsonDocument.Parse(raw);
+                var root = doc.RootElement;
+                int id = root.GetProperty("id").GetInt32();
+                if (_apiPending.TryRemove(id, out var tcs))
+                {
+                    var resp = new WebFetchResponse
+                    {
+                        status = root.TryGetProperty("status", out var st) ? st.GetInt32() : 0,
+                        url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "",
+                        location = root.TryGetProperty("location", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null,
+                        contentType = root.TryGetProperty("contentType", out var ct) && ct.ValueKind == JsonValueKind.String ? ct.GetString() : null,
+                        body = root.TryGetProperty("body", out var b) ? (b.GetString() ?? "") : "",
+                        error = root.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.String ? er.GetString() : null,
+                    };
+                    tcs.TrySetResult(resp);
+                }
+            }
+            catch { }
+        };
+
+        await ReloadCloudApiPageAsync();
+    }
+
+    public async Task ReloadCloudApiPageAsync(string targetUrl = "https://cloud.189.cn/web/main/")
+    {
+        await _apiReloadLock.WaitAsync();
+        try
+        {
+            var navDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await RunOnUiAsync(() =>
+            {
+                var apiCore = _apiWebView.CoreWebView2;
+                if (apiCore == null)
+                {
+                    navDone.TrySetResult(false);
+                    return Task.CompletedTask;
+                }
+                void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
+                {
+                    apiCore.NavigationCompleted -= OnNav;
+                    navDone.TrySetResult(e.IsSuccess);
+                }
+                apiCore.NavigationCompleted += OnNav;
+                apiCore.Navigate(targetUrl);
+                return Task.CompletedTask;
+            });
+
+            await Task.WhenAny(navDone.Task, Task.Delay(5000));
+            // 留 400ms 让官方页面可能发生的 SSO/Cookie 写入落地
+            await Task.Delay(400);
+            _apiReadyTcs.TrySetResult(true);
+        }
+        finally
+        {
+            _apiReloadLock.Release();
+        }
+    }
+
+    public async Task<WebFetchResponse> FetchInCloudWebViewAsync(
+        string url,
+        string method,
+        Dictionary<string, string>? headers,
+        string? body,
+        int timeoutMs = 20000)
+    {
+        await Task.WhenAny(_apiReadyTcs.Task, Task.Delay(5000));
+
+        int id = Interlocked.Increment(ref _apiSeq);
+        var tcs = new TaskCompletionSource<WebFetchResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiPending[id] = tcs;
+
+        var reqSpec = JsonSerializer.Serialize(new
+        {
+            id,
+            url,
+            method = string.IsNullOrWhiteSpace(method) ? "GET" : method.ToUpperInvariant(),
+            headers = headers ?? new Dictionary<string, string>(),
+            body,
+        });
+
+        var script = $$"""
+            (function(spec){
+              var opts = {
+                method: spec.method,
+                credentials: 'include',
+                redirect: 'follow',
+                headers: {}
+              };
+              if (spec.headers) {
+                for (var k in spec.headers) {
+                  var kl = k.toLowerCase();
+                  if (kl === 'referer' || kl === 'user-agent' || kl === 'cookie' || kl === 'host' || kl === 'origin') continue;
+                  opts.headers[k] = spec.headers[k];
+                }
+              }
+              if (spec.body !== null && spec.body !== undefined && spec.method !== 'GET' && spec.method !== 'HEAD') {
+                opts.body = spec.body;
+              }
+              fetch(spec.url, opts).then(function(r){
+                return r.text().then(function(txt){
+                  window.chrome.webview.postMessage(JSON.stringify({
+                    id: spec.id,
+                    status: r.status,
+                    url: r.url || spec.url,
+                    contentType: r.headers.get('content-type') || '',
+                    body: txt
+                  }));
+                });
+              }).catch(function(err){
+                window.chrome.webview.postMessage(JSON.stringify({
+                  id: spec.id,
+                  status: 0,
+                  url: spec.url,
+                  body: '',
+                  error: String(err && err.message ? err.message : err)
+                }));
+              });
+            })({{reqSpec}});
+            """;
+
+        RunOnUi(() =>
+        {
+            try
+            {
+                if (_apiWebView.CoreWebView2 == null)
+                {
+                    if (_apiPending.TryRemove(id, out var p))
+                        p.TrySetResult(new WebFetchResponse { status = 0, url = url, error = "API WebView2 未就绪" });
+                    return;
+                }
+                _ = _apiWebView.CoreWebView2.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex)
+            {
+                if (_apiPending.TryRemove(id, out var p))
+                    p.TrySetResult(new WebFetchResponse { status = 0, url = url, error = ex.Message });
+            }
+        });
+
+        var done = await Task.WhenAny(tcs.Task, Task.Delay(Math.Clamp(timeoutMs, 5000, 60000)));
+        if (done != tcs.Task)
+        {
+            _apiPending.TryRemove(id, out _);
+            return new WebFetchResponse { status = 0, url = url, error = "请求超时" };
+        }
+        return await tcs.Task;
+    }
+
+    public async Task<bool> ShowLoginDialogAsync(string? url, Func<Task<bool>> verifyLoggedInAsync)
+    {
+        bool ok = await RunOnUiAsync(() =>
         {
             if (_env == null) return Task.FromResult(false);
             using var dlg = new LoginForm(_env, _vault, verifyLoggedInAsync, url, _appIcon);
             dlg.ShowDialog(this);
             return Task.FromResult(dlg.LoginCompleted);
         });
+        if (ok)
+        {
+            // 登录成功后刷新隐藏同源页面，确保其 HTTP/2 长连接立刻接管最新登录态
+            await ReloadCloudApiPageAsync();
+        }
+        return ok;
     }
 
     public void RunOnUi(Action action)
