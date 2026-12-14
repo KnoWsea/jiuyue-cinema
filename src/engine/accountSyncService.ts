@@ -1,6 +1,7 @@
 import type { CinemaAuthSession, CinemaSyncConfig, LibraryRoot, PlaybackProgress } from '../types';
 import { CINEMA_APP_VERSION, IS_TV_EDITION } from './otaService';
 import { Capacitor } from '@capacitor/core';
+import { isDesktopCloud } from './cloud189';
 
 /**
  * 与「老丢丢背诵」共用同一个 GitHub 私有同步仓库（默认 KnoWsea/wenzhi-memo-sync）：
@@ -279,6 +280,7 @@ export function validateUsername(
 }
 
 function getDeviceLabel(): string {
+  if (isDesktopCloud()) return `Windows Desktop v${CINEMA_APP_VERSION}`;
   const p = Capacitor.getPlatform();
   if (p === 'android') return IS_TV_EDITION ? `Android TV v${CINEMA_APP_VERSION}` : `Android Phone v${CINEMA_APP_VERSION}`;
   if (p === 'ios') return `iOS v${CINEMA_APP_VERSION}`;

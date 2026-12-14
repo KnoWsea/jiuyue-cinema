@@ -19,7 +19,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
-import { Cloud189, getFileText, getPlayableUrl, isNativeCloud } from '../engine/cloud189';
+import { Cloud189, getFileText, getPlayableUrl, isDesktopCloud, isNativeCloud } from '../engine/cloud189';
 import { findEpisode } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { srtToVttBlobUrl } from '../engine/subtitleParser';
@@ -101,6 +101,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [locked, setLocked] = useState(false);
   const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [landscape, setLandscape] = useState(true);
+  const [desktopFullscreen, setDesktopFullscreen] = useState(false);
+  const isDesktop = isDesktopCloud();
 
   const [seekHint, setSeekHint] = useState('');
   const [boost2x, setBoost2x] = useState(false);
@@ -157,13 +159,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return show.seasons.find((s) => s.key === drawerSeasonKey) || loc?.season || show.seasons[0] || null;
   }, [show, drawerSeasonKey, loc]);
 
-  // 进入全屏横屏 + 屏幕常亮，退出恢复
+  // 进入全屏横屏 + 屏幕常亮，退出恢复（Windows 桌面端默认窗口内播放，按全屏按钮/F/F11切换全屏）
   useEffect(() => {
     document.body.dataset.playerActive = 'true';
     if (isNativeCloud()) {
-      void Cloud189.setImmersive({ on: true }).catch(() => {});
+      if (!isDesktop) void Cloud189.setImmersive({ on: true }).catch(() => {});
       void Cloud189.setKeepScreenOn({ on: true }).catch(() => {});
-      if (!isTv) void Cloud189.setOrientation({ mode: 'landscape' }).catch(() => {});
+      if (!isTv && !isDesktop) void Cloud189.setOrientation({ mode: 'landscape' }).catch(() => {});
     }
     return () => {
       delete document.body.dataset.playerActive;
@@ -171,10 +173,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         void Cloud189.setImmersive({ on: false }).catch(() => {});
         void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
         void Cloud189.setBrightness({ level: -1 }).catch(() => {});
-        if (!isTv) void Cloud189.setOrientation({ mode: 'auto' }).catch(() => {});
+        if (!isTv && !isDesktop) void Cloud189.setOrientation({ mode: 'auto' }).catch(() => {});
       }
     };
-  }, [isTv]);
+  }, [isTv, isDesktop]);
 
   const bumpHud = useCallback(() => {
     setHudVisible(true);
@@ -312,12 +314,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   const toggleOrientation = useCallback(() => {
     if (!isNativeCloud()) return;
+    if (isDesktop) {
+      const next = !desktopFullscreen;
+      setDesktopFullscreen(next);
+      void Cloud189.setImmersive({ on: next }).catch(() => {});
+      flashHint(next ? '全屏播放（Esc / F 退出）' : '退出全屏');
+      bumpHud();
+      return;
+    }
     const next = !landscape;
     setLandscape(next);
     void Cloud189.setOrientation({ mode: next ? 'landscape' : 'portrait' }).catch(() => {});
     flashHint(next ? '横屏播放' : '竖屏播放');
     bumpHud();
-  }, [bumpHud, flashHint, landscape]);
+  }, [bumpHud, desktopFullscreen, flashHint, isDesktop, landscape]);
 
   // ---------------- 触摸手势：长按 2x、左右滑进度、左侧滑亮度、右侧滑音量、双击快进退/暂停 ----------------
 
@@ -563,7 +573,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         bumpHud();
-        if (e.key === 'ArrowDown') setDrawerOpen(true);
+        if (isDesktop && videoRef.current) {
+          const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
+          const nextVol = Math.max(0, Math.min(1, videoRef.current.volume + delta));
+          videoRef.current.volume = nextVol;
+          flashHint(`音量 ${Math.round(nextVol * 100)}%`);
+        } else if (e.key === 'ArrowDown') {
+          setDrawerOpen(true);
+        }
+      } else if (isDesktop && (e.key === 'f' || e.key === 'F' || e.key === 'F11')) {
+        e.preventDefault();
+        toggleOrientation();
+      } else if (isDesktop && e.key === 'Escape') {
+        e.preventDefault();
+        if (desktopFullscreen) {
+          setDesktopFullscreen(false);
+          void Cloud189.setImmersive({ on: false }).catch(() => {});
+          flashHint('退出全屏');
+        } else {
+          forceExitPlayer();
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -578,7 +607,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, drawerOpen, end2xBoost, exitConfirmOpen, seekBy, togglePlay]);
+  }, [bumpHud, desktopFullscreen, drawerOpen, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, isDesktop, seekBy, toggleOrientation, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -602,6 +631,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
       onPointerCancel={handleSurfacePointerCancel}
+      onMouseMove={isDesktop ? () => bumpHud() : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
       <video
@@ -609,7 +639,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         src={streamUrl || undefined}
         playsInline
         autoPlay
-        crossOrigin="anonymous"
         className={`h-full w-full bg-black ${fillMode === 'cover' ? 'object-cover' : 'object-contain'}`}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
@@ -830,10 +859,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 <button
                   type="button"
                   onClick={toggleOrientation}
-                  className="rounded-lg bg-white/15 hover:bg-white/25 p-1.5 text-white cursor-pointer"
-                  aria-label="旋转横竖屏"
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
+                  aria-label={isDesktop ? '切换全屏' : '旋转横竖屏'}
                 >
-                  <RotateCw className="h-3.5 w-3.5" />
+                  {isDesktop ? (
+                    <>
+                      {desktopFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                      <span>{desktopFullscreen ? '退出全屏' : '全屏'}</span>
+                    </>
+                  ) : (
+                    <RotateCw className="h-3.5 w-3.5" />
+                  )}
                 </button>
               )}
               {episode.subtitleFileId && (
@@ -860,7 +896,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           </div>
 
           {/* 左侧锁屏按钮（手机端防误触） */}
-          {!isTv && (
+          {!isTv && !isDesktop && (
             <div
               className="pointer-events-auto self-start pl-3"
               onPointerDown={(e) => e.stopPropagation()}

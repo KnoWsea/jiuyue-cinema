@@ -1,0 +1,644 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Web.WebView2.Core;
+
+namespace SibaoCinema.Windows;
+
+/// <summary>
+/// Windows 桌面端原生桥（完全对齐 Android Cloud189Plugin.java）：
+/// - openLogin / request / resolveRedirect / getCachedImagePath / cacheImage / clearImageCache
+/// - logout / getEnv / setImmersive / setKeepScreenOn / setOrientation / setBrightness
+/// </summary>
+public sealed class Cloud189Bridge
+{
+    public const string DesktopUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    private const long MaxImgCacheBytes = 90L * 1024L * 1024L;
+    private const int MaxImgCacheFiles = 600;
+    private static readonly Regex SafeKeyRegex = new(@"[^a-zA-Z0-9._-]", RegexOptions.Compiled);
+
+    private readonly MainForm _mainForm;
+    private readonly CookieVault _vault;
+    private readonly string _coversDir;
+    private readonly HttpClient _http;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _imgLocks = new(StringComparer.Ordinal);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    private static extern uint SetThreadExecutionState(uint esFlags);
+    private const uint ES_CONTINUOUS = 0x80000000;
+    private const uint ES_SYSTEM_REQUIRED = 0x00000001;
+    private const uint ES_DISPLAY_REQUIRED = 0x00000002;
+
+    public Cloud189Bridge(MainForm mainForm, CookieVault vault, string coversDir)
+    {
+        _mainForm = mainForm;
+        _vault = vault;
+        _coversDir = coversDir;
+        Directory.CreateDirectory(_coversDir);
+
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(3),
+            MaxConnectionsPerServer = 16,
+        };
+        _http = new HttpClient(handler)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+    }
+
+    public const string PreloadBridgeScript = """
+        (function(){
+          if (window.__SIBAO_DESKTOP__) return;
+          var seq = 0;
+          var pending = new Map();
+          window.__sibaoDesktopResolve = function(id, ok, payload) {
+            var p = pending.get(id);
+            if (!p) return;
+            pending.delete(id);
+            if (ok) p.resolve(payload);
+            else p.reject(new Error(typeof payload === 'string' ? payload : (payload && payload.message) || '桌面端调用失败'));
+          };
+          function call(method, payload) {
+            return new Promise(function(resolve, reject) {
+              var id = ++seq;
+              pending.set(id, { resolve: resolve, reject: reject });
+              window.chrome.webview.postMessage(JSON.stringify({ id: id, method: method, payload: payload || {} }));
+            });
+          }
+          window.__SIBAO_DESKTOP__ = {
+            openLogin: function(opts) { return call('openLogin', opts); },
+            request: function(opts) { return call('request', opts); },
+            resolveRedirect: function(opts) { return call('resolveRedirect', opts); },
+            getCachedImagePath: function(opts) { return call('getCachedImagePath', opts); },
+            cacheImage: function(opts) { return call('cacheImage', opts); },
+            clearImageCache: function() { return call('clearImageCache', {}); },
+            logout: function() { return call('logout', {}); },
+            getEnv: function() { return call('getEnv', {}); },
+            setImmersive: function(opts) { return call('setImmersive', opts); },
+            setOrientation: function(opts) { return call('setOrientation', opts); },
+            setKeepScreenOn: function(opts) { return call('setKeepScreenOn', opts); },
+            setBrightness: function(opts) { return call('setBrightness', opts); }
+          };
+        })();
+        """;
+
+    public void HandleMessage(string rawJson)
+    {
+        int id = 0;
+        string method = "";
+        JsonElement payload = default;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            id = root.GetProperty("id").GetInt32();
+            method = root.GetProperty("method").GetString() ?? "";
+            if (root.TryGetProperty("payload", out var p))
+            {
+                payload = p.Clone();
+            }
+        }
+        catch
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                object? result = method switch
+                {
+                    "openLogin" => await HandleOpenLoginAsync(payload),
+                    "request" => await HandleRequestAsync(payload),
+                    "resolveRedirect" => await HandleResolveRedirectAsync(payload),
+                    "getCachedImagePath" => HandleGetCachedImagePath(payload),
+                    "cacheImage" => await HandleCacheImageAsync(payload),
+                    "clearImageCache" => HandleClearImageCache(),
+                    "logout" => await HandleLogoutAsync(),
+                    "getEnv" => await HandleGetEnvAsync(),
+                    "setImmersive" => await HandleSetImmersiveAsync(payload),
+                    "setKeepScreenOn" => HandleSetKeepScreenOn(payload),
+                    "setOrientation" => new { },
+                    "setBrightness" => new { },
+                    _ => throw new InvalidOperationException($"未知方法: {method}"),
+                };
+                Reply(id, true, result);
+            }
+            catch (Exception ex)
+            {
+                Reply(id, false, ex.Message);
+            }
+        });
+    }
+
+    private void Reply(int id, bool ok, object? payload)
+    {
+        var payloadJson = JsonSerializer.Serialize(payload ?? new { });
+        var script = $"window.__sibaoDesktopResolve({id}, {(ok ? "true" : "false")}, {payloadJson});";
+        _mainForm.RunOnUi(() =>
+        {
+            try
+            {
+                _ = _mainForm.CoreWebView?.ExecuteScriptAsync(script);
+            }
+            catch { }
+        });
+    }
+
+    private async Task<object> HandleOpenLoginAsync(JsonElement payload)
+    {
+        string? url = GetString(payload, "url");
+        bool completed = await _mainForm.ShowLoginDialogAsync(url, VerifyLoggedInAsync);
+        return new { completed };
+    }
+
+    public async Task<bool> VerifyLoggedInAsync()
+    {
+        try
+        {
+            var uri = new Uri($"https://cloud.189.cn/api/open/user/getUserInfoForPortal.action?noCache={Random.Shared.NextDouble()}");
+            using var req = BuildRequest(HttpMethod.Get, uri, new Dictionary<string, string>
+            {
+                ["Accept"] = "application/json;charset=UTF-8",
+                ["Referer"] = "https://cloud.189.cn/web/main/",
+            }, null);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+            IngestCookiesToAll(uri, resp);
+            if ((int)resp.StatusCode != 200) return false;
+            var body = await resp.Content.ReadAsStringAsync(cts.Token);
+            if (string.IsNullOrWhiteSpace(body) || body.TrimStart().StartsWith('<')) return false;
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("res_code", out var rc))
+            {
+                return rc.ValueKind == JsonValueKind.Number && rc.GetInt32() == 0;
+            }
+            return doc.RootElement.TryGetProperty("loginName", out _);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task<object> HandleRequestAsync(JsonElement payload)
+    {
+        var url = GetString(payload, "url");
+        if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("缺少 url");
+
+        var methodStr = GetString(payload, "method") ?? "GET";
+        var follow = GetBool(payload, "followRedirects", true);
+        var timeoutMs = GetInt(payload, "timeout", 20000);
+        var body = GetString(payload, "body");
+        var headers = GetHeaders(payload);
+
+        var current = url!;
+        using var cts = new CancellationTokenSource(Math.Clamp(timeoutMs, 3000, 60000));
+
+        for (int hops = 0; hops <= 6; hops++)
+        {
+            var uri = new Uri(current);
+            var httpMethod = new HttpMethod(methodStr.ToUpperInvariant());
+            using var req = BuildRequest(httpMethod, uri, headers, hops == 0 ? body : null);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+            IngestCookiesToAll(uri, resp);
+
+            int code = (int)resp.StatusCode;
+            string? loc = resp.Headers.Location != null
+                ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
+                : null;
+
+            if (follow && loc != null && code >= 300 && code < 400 && hops < 6)
+            {
+                current = loc;
+                if (code == 302 || code == 303) methodStr = "GET";
+                continue;
+            }
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
+            var text = Encoding.UTF8.GetString(bytes);
+            var ct = resp.Content.Headers.ContentType?.ToString();
+
+            return new
+            {
+                status = code,
+                url = current,
+                location = loc,
+                contentType = ct,
+                body = text,
+            };
+        }
+
+        throw new InvalidOperationException("重定向次数过多");
+    }
+
+    private async Task<object> HandleResolveRedirectAsync(JsonElement payload)
+    {
+        var url = GetString(payload, "url");
+        if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("缺少 url");
+
+        var current = url!;
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+
+        for (int i = 0; i < 6; i++)
+        {
+            var uri = new Uri(current);
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Range"] = "bytes=0-0",
+            };
+            using var req = BuildRequest(HttpMethod.Get, uri, headers, null);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            IngestCookiesToAll(uri, resp);
+
+            int code = (int)resp.StatusCode;
+            string? loc = resp.Headers.Location != null
+                ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
+                : null;
+
+            if (code >= 300 && code < 400 && loc != null)
+            {
+                current = loc;
+                continue;
+            }
+
+            string? cr = resp.Content.Headers.ContentRange?.ToString();
+            if (code == 200 || code == 206)
+            {
+                return new
+                {
+                    status = code,
+                    url = current,
+                    contentRange = cr,
+                };
+            }
+            throw new InvalidOperationException($"播放地址不可用（HTTP {code}）");
+        }
+
+        throw new InvalidOperationException("跳转次数过多");
+    }
+
+    private object HandleGetCachedImagePath(JsonElement payload)
+    {
+        var key = GetString(payload, "key");
+        if (string.IsNullOrWhiteSpace(key)) return new { hit = false };
+
+        var file = FindCachedImageFile(key!);
+        if (file != null && file.Exists && file.Length > 128)
+        {
+            try { file.LastWriteTimeUtc = DateTime.UtcNow; } catch { }
+            return new
+            {
+                hit = true,
+                path = $"https://covers.sibaocinema.local/{Uri.EscapeDataString(file.Name)}",
+                size = file.Length,
+            };
+        }
+        return new { hit = false };
+    }
+
+    private async Task<object> HandleCacheImageAsync(JsonElement payload)
+    {
+        var key = GetString(payload, "key");
+        var url = GetString(payload, "url");
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(url))
+            throw new ArgumentException("缺少 key 或 url");
+
+        var safe = SanitizeKey(key!);
+        var sem = _imgLocks.GetOrAdd(safe, _ => new SemaphoreSlim(1, 1));
+        await sem.WaitAsync();
+        try
+        {
+            var existing = FindCachedImageFile(key!);
+            if (existing != null && existing.Exists && existing.Length > 128)
+            {
+                try { existing.LastWriteTimeUtc = DateTime.UtcNow; } catch { }
+                return new
+                {
+                    path = $"https://covers.sibaocinema.local/{Uri.EscapeDataString(existing.Name)}",
+                    size = existing.Length,
+                    cached = true,
+                };
+            }
+
+            string current = url!;
+            HttpResponseMessage? finalResp = null;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+
+            try
+            {
+                for (int hops = 0; hops < 6; hops++)
+                {
+                    var uri = new Uri(current);
+                    using var req = BuildRequest(HttpMethod.Get, uri, null, null);
+                    var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                    int code = (int)resp.StatusCode;
+                    string? loc = resp.Headers.Location != null
+                        ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
+                        : null;
+                    if (code >= 300 && code < 400 && loc != null)
+                    {
+                        resp.Dispose();
+                        current = loc;
+                        continue;
+                    }
+                    finalResp = resp;
+                    break;
+                }
+
+                if (finalResp == null || !finalResp.IsSuccessStatusCode)
+                {
+                    int code = finalResp != null ? (int)finalResp.StatusCode : 0;
+                    throw new InvalidOperationException($"下载封面失败（HTTP {code}）");
+                }
+
+                var ct = finalResp.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? "";
+                string ext = ".jpg";
+                if (ct.Contains("png")) ext = ".png";
+                else if (ct.Contains("webp")) ext = ".webp";
+                else if (ct.Contains("gif")) ext = ".gif";
+
+                var destPath = Path.Combine(_coversDir, safe + ext);
+                var tmpPath = Path.Combine(_coversDir, $"{safe}.tmp_{Guid.NewGuid():N}");
+
+                long total = 0;
+                try
+                {
+                    await using (var src = await finalResp.Content.ReadAsStreamAsync(cts.Token))
+                    await using (var dst = File.Create(tmpPath))
+                    {
+                        var buf = new byte[16384];
+                        int n;
+                        while ((n = await src.ReadAsync(buf, cts.Token)) > 0)
+                        {
+                            await dst.WriteAsync(buf.AsMemory(0, n), cts.Token);
+                            total += n;
+                            if (total > 12L * 1024L * 1024L)
+                                throw new InvalidOperationException("图片过大");
+                        }
+                    }
+
+                    if (total < 128)
+                    {
+                        try { File.Delete(tmpPath); } catch { }
+                        throw new InvalidOperationException("封面内容无效");
+                    }
+
+                    File.Move(tmpPath, destPath, overwrite: true);
+                    TrimImageCacheDir();
+
+                    return new
+                    {
+                        path = $"https://covers.sibaocinema.local/{Uri.EscapeDataString(safe + ext)}",
+                        size = total,
+                        cached = false,
+                    };
+                }
+                catch
+                {
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                    throw;
+                }
+            }
+            finally
+            {
+                finalResp?.Dispose();
+            }
+        }
+        finally
+        {
+            sem.Release();
+        }
+    }
+
+    private object HandleClearImageCache()
+    {
+        int removed = 0;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(_coversDir))
+            {
+                try { File.Delete(f); removed++; } catch { }
+            }
+        }
+        catch { }
+        return new { removed };
+    }
+
+    private async Task<object> HandleLogoutAsync()
+    {
+        await _mainForm.RunOnUiAsync(() =>
+        {
+            _vault.ClearAll(_mainForm.CoreWebView?.CookieManager);
+            return Task.CompletedTask;
+        });
+        return new { };
+    }
+
+    private Task<object> HandleGetEnvAsync()
+    {
+        return _mainForm.RunOnUiAsync<object>(() =>
+        {
+            var sz = _mainForm.ClientSize;
+            float dpi = _mainForm.DeviceDpi / 96f;
+            return Task.FromResult<object>(new
+            {
+                isTv = false,
+                isDesktop = true,
+                hasTouch = false,
+                model = $"Windows Desktop ({Environment.OSVersion.Version.Major}.{Environment.OSVersion.Version.Minor})",
+                sdk = 34,
+                widthPx = Math.Max(1024, sz.Width),
+                heightPx = Math.Max(640, sz.Height),
+                density = dpi <= 0 ? 1.0f : dpi,
+            });
+        });
+    }
+
+    private async Task<object> HandleSetImmersiveAsync(JsonElement payload)
+    {
+        bool on = GetBool(payload, "on", false);
+        await _mainForm.RunOnUiAsync(() =>
+        {
+            _mainForm.SetFullscreen(on);
+            return Task.CompletedTask;
+        });
+        return new { };
+    }
+
+    private object HandleSetKeepScreenOn(JsonElement payload)
+    {
+        bool on = GetBool(payload, "on", false);
+        try
+        {
+            SetThreadExecutionState(on ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) : ES_CONTINUOUS);
+        }
+        catch { }
+        return new { };
+    }
+
+    private HttpRequestMessage BuildRequest(
+        HttpMethod method,
+        Uri uri,
+        Dictionary<string, string>? customHeaders,
+        string? body)
+    {
+        var req = new HttpRequestMessage(method, uri);
+        req.Headers.TryAddWithoutValidation("User-Agent", DesktopUserAgent);
+
+        bool hasReferer = false;
+        string? contentType = null;
+        if (customHeaders != null)
+        {
+            foreach (var kv in customHeaders)
+            {
+                if (kv.Key.Equals("Referer", StringComparison.OrdinalIgnoreCase)) hasReferer = true;
+                if (kv.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                {
+                    contentType = kv.Value;
+                    continue;
+                }
+                req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+            }
+        }
+        if (!hasReferer && uri.Host.EndsWith("189.cn", StringComparison.OrdinalIgnoreCase))
+        {
+            req.Headers.TryAddWithoutValidation("Referer", "https://cloud.189.cn/web/main/");
+        }
+
+        // 只向 189.cn 域附带登录 Cookie，避免泄漏给第三方 CDN
+        if (uri.Host.EndsWith("189.cn", StringComparison.OrdinalIgnoreCase))
+        {
+            var cookieHeader = _vault.GetCookieHeader(uri);
+            if (!string.IsNullOrEmpty(cookieHeader))
+            {
+                req.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+            }
+        }
+
+        if (body != null && method != HttpMethod.Get && method != HttpMethod.Head)
+        {
+            req.Content = new StringContent(body, Encoding.UTF8, contentType ?? "application/x-www-form-urlencoded");
+        }
+
+        return req;
+    }
+
+    private void IngestCookiesToAll(Uri uri, HttpResponseMessage resp)
+    {
+        _vault.IngestResponseHeaders(uri, resp, sc =>
+        {
+            _mainForm.RunOnUi(() =>
+            {
+                try
+                {
+                    var cm = _mainForm.CoreWebView?.CookieManager;
+                    if (cm == null) return;
+                    var wvCookie = cm.CreateCookie(sc.Name, sc.Value, sc.Domain, sc.Path);
+                    wvCookie.IsSecure = sc.Secure;
+                    wvCookie.IsHttpOnly = sc.HttpOnly;
+                    wvCookie.Expires = DateTimeOffset.FromUnixTimeSeconds(sc.ExpiresUnix).UtcDateTime;
+                    cm.AddOrUpdateCookie(wvCookie);
+                }
+                catch { }
+            });
+        });
+    }
+
+    private static string SanitizeKey(string key)
+    {
+        var s = SafeKeyRegex.Replace(key, "_");
+        return s.Length > 96 ? s[..96] : s;
+    }
+
+    private FileInfo? FindCachedImageFile(string key)
+    {
+        var safe = SanitizeKey(key);
+        foreach (var ext in new[] { ".jpg", ".png", ".webp", ".gif" })
+        {
+            var p = Path.Combine(_coversDir, safe + ext);
+            var fi = new FileInfo(p);
+            if (fi.Exists && fi.Length > 128) return fi;
+        }
+        return null;
+    }
+
+    private void TrimImageCacheDir()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(_coversDir);
+            var files = dir.GetFiles().Where(f => !f.Name.Contains(".tmp_", StringComparison.Ordinal)).ToList();
+            long total = files.Sum(f => f.Length);
+            if (files.Count <= MaxImgCacheFiles && total <= MaxImgCacheBytes) return;
+
+            files.Sort((a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
+            int remain = files.Count;
+            foreach (var f in files)
+            {
+                if (remain <= MaxImgCacheFiles - 50 && total <= MaxImgCacheBytes * 8 / 10) break;
+                long len = f.Length;
+                try
+                {
+                    f.Delete();
+                    total -= len;
+                    remain--;
+                }
+                catch { }
+            }
+        }
+        catch { }
+    }
+
+    private static string? GetString(JsonElement obj, string prop)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String)
+            return v.GetString();
+        return null;
+    }
+
+    private static bool GetBool(JsonElement obj, string prop, bool fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(prop, out var v))
+        {
+            if (v.ValueKind == JsonValueKind.True) return true;
+            if (v.ValueKind == JsonValueKind.False) return false;
+        }
+        return fallback;
+    }
+
+    private static int GetInt(JsonElement obj, string prop, int fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n))
+            return n;
+        return fallback;
+    }
+
+    private static Dictionary<string, string> GetHeaders(JsonElement obj)
+    {
+        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty("headers", out var h) && h.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in h.EnumerateObject())
+            {
+                if (p.Value.ValueKind == JsonValueKind.String)
+                {
+                    var val = p.Value.GetString();
+                    if (val != null) dict[p.Name] = val;
+                }
+            }
+        }
+        return dict;
+    }
+}

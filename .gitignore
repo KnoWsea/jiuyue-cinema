@@ -14,5 +14,9 @@ android/app/build/
 android/build/
 android/local.properties
 android/capacitor-cordova-android-plugins/build/
+windows/SibaoCinema.Windows/bin/
+windows/SibaoCinema.Windows/obj/
+windows/SibaoCinema.Windows/Assets/www.zip
+windows/dist/
 
 

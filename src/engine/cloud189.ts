@@ -29,14 +29,47 @@ interface Cloud189Native {
   cacheImage(options: { key: string; url: string }): Promise<{ path: string; size?: number; cached?: boolean }>;
   clearImageCache(): Promise<{ removed: number }>;
   logout(): Promise<void>;
-  getEnv(): Promise<{ isTv: boolean; hasTouch: boolean; model: string; sdk: number; widthPx: number; heightPx: number; density: number }>;
+  getEnv(): Promise<{
+    isTv: boolean;
+    isDesktop?: boolean;
+    hasTouch: boolean;
+    model: string;
+    sdk: number;
+    widthPx: number;
+    heightPx: number;
+    density: number;
+  }>;
   setImmersive(options: { on: boolean }): Promise<void>;
   setOrientation(options: { mode: 'auto' | 'landscape' | 'portrait' }): Promise<void>;
   setKeepScreenOn(options: { on: boolean }): Promise<void>;
   setBrightness(options: { level: number }): Promise<void>;
 }
 
-export const Cloud189 = registerPlugin<Cloud189Native>('Cloud189');
+const CapacitorCloud189 = registerPlugin<Cloud189Native>('Cloud189');
+
+function getDesktopBridge(): Cloud189Native | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { __SIBAO_DESKTOP__?: Cloud189Native }).__SIBAO_DESKTOP__;
+}
+
+export function isDesktopCloud(): boolean {
+  return Boolean(getDesktopBridge());
+}
+
+export const Cloud189: Cloud189Native = {
+  openLogin: (opts) => (getDesktopBridge() || CapacitorCloud189).openLogin(opts),
+  request: (opts) => (getDesktopBridge() || CapacitorCloud189).request(opts),
+  resolveRedirect: (opts) => (getDesktopBridge() || CapacitorCloud189).resolveRedirect(opts),
+  getCachedImagePath: (opts) => (getDesktopBridge() || CapacitorCloud189).getCachedImagePath(opts),
+  cacheImage: (opts) => (getDesktopBridge() || CapacitorCloud189).cacheImage(opts),
+  clearImageCache: () => (getDesktopBridge() || CapacitorCloud189).clearImageCache(),
+  logout: () => (getDesktopBridge() || CapacitorCloud189).logout(),
+  getEnv: () => (getDesktopBridge() || CapacitorCloud189).getEnv(),
+  setImmersive: (opts) => (getDesktopBridge() || CapacitorCloud189).setImmersive(opts),
+  setOrientation: (opts) => (getDesktopBridge() || CapacitorCloud189).setOrientation(opts),
+  setKeepScreenOn: (opts) => (getDesktopBridge() || CapacitorCloud189).setKeepScreenOn(opts),
+  setBrightness: (opts) => (getDesktopBridge() || CapacitorCloud189).setBrightness(opts),
+};
 
 export const BASE = 'https://cloud.189.cn';
 export const ROOT_FOLDER_ID = '-11';
@@ -49,7 +82,7 @@ export class SessionExpiredError extends Error {
 }
 
 export function isNativeCloud(): boolean {
-  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Cloud189');
+  return isDesktopCloud() || (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Cloud189'));
 }
 
 /** 超过 2^53 的文件 id 先转成字符串，避免 JSON 精度丢失 */

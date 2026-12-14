@@ -41,6 +41,11 @@ export function invalidateMemoryCover(fileId?: string, directUrl?: string): void
   if (key) memSrcCache.delete(key);
 }
 
+function toLocalCoverSrc(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return Capacitor.convertFileSrc(path);
+}
+
 export async function resolveCachedCover(
   fileId?: string,
   directUrl?: string,
@@ -57,12 +62,12 @@ export async function resolveCachedCover(
   const job = (async (): Promise<string | undefined> => {
     const useNative = isNativeCloud() && nativeDiskCacheSupported;
 
-    // 1. 优先命中 Android 本地磁盘缓存（零网络请求、退出重启依然秒出）
+    // 1. 优先命中本地磁盘缓存（零网络请求、退出重启依然秒出）
     if (useNative && key) {
       try {
         const hit = await Cloud189.getCachedImagePath({ key });
         if (hit?.hit && hit.path) {
-          const localSrc = Capacitor.convertFileSrc(hit.path);
+          const localSrc = toLocalCoverSrc(hit.path);
           memSrcCache.set(key, localSrc);
           return localSrc;
         }
@@ -93,7 +98,7 @@ export async function resolveCachedCover(
       try {
         const saved = await Cloud189.cacheImage({ key, url: remoteUrl });
         if (saved?.path) {
-          const localSrc = Capacitor.convertFileSrc(saved.path);
+          const localSrc = toLocalCoverSrc(saved.path);
           memSrcCache.set(key, localSrc);
           return localSrc;
         }

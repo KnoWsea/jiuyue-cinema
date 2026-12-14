@@ -96,20 +96,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复演员头像受网盘敏感词误杀 & 支持 NFO 指定头像文件名"
+        title = "修复天翼云盘登录页自动关闭与无限循环登录 Bug"
         notes = [
-            "支持通过 tvshow.nfo 中 <thumb> 相对文件名匹配 .actors 目录头像，规避天翼云盘对部分中文演员名触发敏感词拦截的问题（已修复近藤春菜头像）",
-            "详情页自动检测缺失头像并静默补扫，无需手动操作",
+            "修复失效旧 Cookie 残留导致打开「立即登录」后自动跳回并无限循环验证的 Bug：会话失效及登录前自动彻底清空死 Cookie",
+            "新增登录后延迟补校验与兜底提示，避免 Cookie 落盘延迟导致误判未登录",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复近藤春菜等演员头像显示（支持 NFO 英文别名匹配）"
+        title = "修复天翼云盘登录页自动关闭与循环验证 Bug"
         notes = [
-            "支持通过 tvshow.nfo 中 <thumb> 匹配 .actors 内英文文件名，彻底绕开天翼云盘文件名敏感词误杀（近藤春菜官方高清头像已恢复）",
-            "详情页自动检测缺失成员头像并静默刷新缓存",
+            "会话失效与点击「立即登录」前自动清空残留失效 Cookie，彻底杜绝登录页闪退自动关闭与无限循环验证",
+            "新增登录后 Cookie 同步延迟补校验，提升登录稳定性",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.7",
-  "versionCode": 137,
+  "appVersion": "1.3.8",
+  "versionCode": 138,
   "apkVersionCode": 126,
-  "bundleVersion": "1.3.7",
-  "bundleUrl": "ota/bundle-v1.3.7.zip",
+  "bundleVersion": "1.3.8",
+  "bundleUrl": "ota/bundle-v1.3.8.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.7.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.7.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.7.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.7.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.7.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.7.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.8.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.8.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.8.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.8.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.3.8.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.3.8.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.2.6.apk",
   "androidDownloadUrls": [
@@ -23,10 +23,10 @@
     "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-v1.2.6.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "修复演员头像受网盘敏感词误杀 & 支持 NFO 指定头像文件名",
+  "releaseTitle": "修复天翼云盘登录页自动关闭与无限循环登录 Bug",
   "releaseNotes": [
-    "支持通过 tvshow.nfo 中 <thumb> 相对文件名匹配 .actors 目录头像，规避天翼云盘对部分中文演员名触发敏感词拦截的问题（已修复近藤春菜头像）",
-    "详情页自动检测缺失头像并静默补扫，无需手动操作"
+    "修复失效旧 Cookie 残留导致打开「立即登录」后自动跳回并无限循环验证的 Bug：会话失效及登录前自动彻底清空死 Cookie",
+    "新增登录后延迟补校验与兜底提示，避免 Cookie 落盘延迟导致误判未登录"
   ],
-  "updatedAt": "2026-12-13T22:48:06+08:00"
+  "updatedAt": "2026-12-14T12:18:33+08:00"
 }

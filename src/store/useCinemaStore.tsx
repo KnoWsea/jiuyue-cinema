@@ -243,7 +243,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       Cloud189.getEnv()
         .then((env) => {
           setDeviceModel(env.model || '');
-          const autoTv = Boolean(env.isTv) || (!env.hasTouch && env.widthPx >= 960);
+          const autoTv = !env.isDesktop && (Boolean(env.isTv) || (!env.hasTouch && env.widthPx >= 960));
           setDetectedTv(autoTv);
         })
         .catch(() => {});
@@ -459,7 +459,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         setUser(null);
         setAuthStatus('logged_out');
-        if (expired) updateCloudSession(null);
+        if (expired) {
+          updateCloudSession(null);
+          // 会话确认失效后立即清掉残留死 Cookie，防止下次点「立即登录」时 login.html 误跳 /web/main 触发秒关死循环
+          void cloudLogout().catch(() => {});
+        }
         if (manual) showToast('天翼云盘登录已失效，请重新登录');
         return false;
       }
@@ -469,8 +473,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const loginCloud = useCallback(async (): Promise<boolean> => {
     try {
+      // 若当前未处于有效登录态，打开官方登录页前先彻底清空失效/半失效旧 Cookie（含持久化库），
+      // 彻底避免 cloud.189.cn/web/login.html 读到旧 Cookie 自动跳转 /web/main 导致登录页秒关死循环
+      if (authStatus !== 'logged_in') {
+        await cloudLogout().catch(() => {});
+      }
       const completed = await cloudOpenLogin();
-      const ok = await refreshAuth(false);
+      let ok = await refreshAuth(false);
+      // 刚登录完 Android CookieManager 偶尔有数百毫秒同步延迟，失败时补校验一次
+      if (!ok && completed) {
+        await new Promise((r) => window.setTimeout(r, 550));
+        ok = await refreshAuth(false);
+      }
       if (ok) {
         if (completed) {
           const now = Date.now();
@@ -483,13 +497,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         showToast('天翼云盘已登录（预计有效 30 天）');
         void discoverAndScanBackupRoots(true);
+      } else if (completed) {
+        await cloudLogout().catch(() => {});
+        showToast('登录态校验未通过，已自动清理缓存，请重新登录');
       }
       return ok;
     } catch (err) {
       showToast(err instanceof Error ? err.message : '打开登录页失败');
       return false;
     }
-  }, [discoverAndScanBackupRoots, refreshAuth, showToast, updateCloudSession]);
+  }, [authStatus, discoverAndScanBackupRoots, refreshAuth, showToast, updateCloudSession]);
 
   const logoutCloud = useCallback(async () => {
     await cloudLogout();

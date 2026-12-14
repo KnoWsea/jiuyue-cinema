@@ -340,12 +340,70 @@ public class LoginActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private volatile boolean verifyingLogin = false;
+
     private boolean checkLoggedIn(String url) {
-        if (url != null && url.startsWith("https://cloud.189.cn/web/main")) {
-            done(true);
-            return true;
+        if (url == null || !url.startsWith("https://cloud.189.cn/web/main")) {
+            return false;
         }
-        return false;
+        if (finished || verifyingLogin) return true;
+        verifyingLogin = true;
+        CookieManager.getInstance().flush();
+        new Thread(() -> {
+            boolean valid = verifySessionValid();
+            handler.post(() -> {
+                verifyingLogin = false;
+                if (finished) return;
+                if (valid) {
+                    done(true);
+                } else {
+                    // 残留失效 Cookie 触发的假跳转：清空 Cookie 并留在官方登录页，绝不秒关死循环
+                    Cloud189Plugin.clearPersistedCookies(getApplicationContext());
+                    CookieManager cm = CookieManager.getInstance();
+                    cm.removeAllCookies(removed -> {
+                        cm.flush();
+                        if (!finished && webView != null) {
+                            webView.loadUrl(LOGIN_URL);
+                        }
+                    });
+                }
+            });
+        }).start();
+        return true;
+    }
+
+    private boolean verifySessionValid() {
+        java.net.HttpURLConnection conn = null;
+        try {
+            String api = "https://cloud.189.cn/api/open/user/getUserInfoForPortal.action?noCache=" + System.currentTimeMillis();
+            conn = (java.net.HttpURLConnection) new java.net.URL(api).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("User-Agent", DESKTOP_UA);
+            conn.setRequestProperty("Accept", "application/json;charset=UTF-8");
+            conn.setRequestProperty("Referer", "https://cloud.189.cn/web/main/");
+            String cookie = CookieManager.getInstance().getCookie(api);
+            if (cookie != null && !cookie.isEmpty()) {
+                conn.setRequestProperty("Cookie", cookie);
+            }
+            int code = conn.getResponseCode();
+            if (code != 200) return false;
+            java.io.InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            in.close();
+            String body = bos.toString("UTF-8").trim();
+            if (body.isEmpty() || body.startsWith("<")) return false;
+            return body.contains("\"res_code\":0") || body.contains("\"res_code\": 0") || body.contains("\"loginName\"");
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private void done(boolean ok) {
