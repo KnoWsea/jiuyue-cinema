@@ -125,18 +125,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "时长角标紧贴封面最右下角（不遮挡画面字幕）"
+        title = "桌面端详情页海报封面加宽为 1:1 正方形"
         notes = [
-            "Windows EXE / 投影仪 TV / 手机三端剧集卡片与继续观看卡片的时长胶囊贴齐封面最右下角（紧靠进度条上沿），视觉更清爽",
+            "Windows EXE 桌面端详情页海报封面由窄竖图加宽为 1:1 正方形（与投影仪 TV 版保持一致），横版节目标志完整展示不再裁切",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "时长角标紧贴封面最右下角（不遮挡画面字幕）"
+        title = "全端版本同步至 v1.4.5（桌面端海报对齐 1:1 正方形）"
         notes = [
-            "投影仪 TV / 手机 / Windows 桌面三端统一将时长角标紧贴封面最右下角（进度条正上方），不挡视频底部字幕",
+            "同步升级至 v1.4.5：保持投影仪 TV 端 1:1 正方形封面、最右下角时长角标与全量补全时长体验",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

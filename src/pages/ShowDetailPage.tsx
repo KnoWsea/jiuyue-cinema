@@ -364,7 +364,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             {show?.posterFileId && (
               <div
                 className={`shrink-0 overflow-hidden rounded-2xl border border-white/30 shadow-xl bg-[#162230] ${
-                  isTv ? 'block h-44 w-44' : 'hidden sm:block h-36 w-24'
+                  isTv ? 'block h-44 w-44' : 'hidden sm:block h-36 w-36 md:h-44 md:w-44'
                 }`}
               >
                 <CloudImage fileId={show.posterFileId} alt={root.name} className="h-full w-full object-cover object-center" />
