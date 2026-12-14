@@ -35,6 +35,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     roots,
     shows,
     scanningIds,
+    durationProbeProgress,
     scanRoot,
     progressMap,
     navigate,
@@ -44,6 +45,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const root = roots.find((r) => r.id === rootId);
   const show = shows[rootId];
   const scanning = Boolean(scanningIds[rootId]);
+  const probeProg = durationProbeProgress[rootId];
 
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
@@ -75,17 +77,19 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
     if (autoRefreshedRef.current === rootId) return;
     const allEps = show.seasons.flatMap((s) => s.episodes);
-    const missingAllDurations = allEps.length > 0 && allEps.every((e) => !e.duration);
+    const missingManyDurations =
+      allEps.length > 0 &&
+      allEps.filter((e) => !e.duration && !(progressMap[e.fileId]?.duration > 0) && !getCachedEpisodeDuration(e.fileId)).length >= 4;
     const missingMeta =
       !show.meta.plot ||
-      missingAllDurations ||
+      missingManyDurations ||
       (show.meta.actors.length > 0 &&
         (show.meta.actors.every((a) => !a.bio) || show.meta.actors.some((a) => !a.thumbFileId && !a.thumb)));
     if (missingMeta) {
       autoRefreshedRef.current = rootId;
       void scanRoot(rootId, true);
     }
-  }, [rootId, scanRoot, scanning, show]);
+  }, [progressMap, rootId, scanRoot, scanning, show]);
 
   // 详情页返回键拦截：
   // 1. 演员弹窗打开时 -> 关闭弹窗并恢复焦点到原演员卡片
@@ -134,22 +138,20 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const displayEpisodes = activeSeason?.episodes || [];
 
-  // 对当前季里仍未知总时长的视频（如刚上传的新视频），后台低并发轻量探测 MP4 头部时长并缓存
+  // 对当前季里仍未知总时长的视频（如刚上传的新视频），后台全量探测并永久写入缓存（不限数量）
   useEffect(() => {
-    if (!displayEpisodes.length || scanning) return;
+    if (!displayEpisodes.length || scanning || probeProg) return;
     const missing = displayEpisodes.filter(
       (ep) => !ep.duration && !(progressMap[ep.fileId]?.duration > 0) && !getCachedEpisodeDuration(ep.fileId)
     );
     if (!missing.length) return;
-    // 最多一次排队前 12 个未知视频，避免刚打开老缓存时刷太多请求
-    const batch = missing.slice(0, 12);
     const t = window.setTimeout(() => {
-      for (const ep of batch) {
-        void probeEpisodeDuration(ep.fileId);
+      for (const ep of missing) {
+        void probeEpisodeDuration(ep.fileId, ep.size);
       }
-    }, 800);
+    }, 500);
     return () => window.clearTimeout(t);
-  }, [displayEpisodes, progressMap, scanning]);
+  }, [displayEpisodes, probeProg, progressMap, scanning]);
 
   // 进入详情页时强制回到最顶部，并将投影仪初始焦点停在顶部主播放按钮（不触发自动滚到底部）
   useEffect(() => {
@@ -339,11 +341,15 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             data-tv-focusable="true"
             disabled={scanning}
             onClick={() => void scanRoot(root.id, false)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3.5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3.5 py-2 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer tabular-nums"
             style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)' }}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
-            {scanning ? '扫描中' : '重新扫描'}
+            <RefreshCw className={`h-3.5 w-3.5 ${scanning || probeProg ? 'animate-spin' : ''}`} />
+            {scanning
+              ? '扫描中'
+              : probeProg
+                ? `补全时长 ${probeProg.done}/${probeProg.total}`
+                : '重新扫描'}
           </button>
         </div>
       </div>

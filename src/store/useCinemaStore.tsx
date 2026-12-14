@@ -24,6 +24,11 @@ import {
   openLogin as cloudOpenLogin,
   type CloudUser,
 } from '../engine/cloud189';
+import {
+  getCachedEpisodeDuration,
+  probeMissingDurationsBatch,
+  saveEpisodeDurationsBatch,
+} from '../engine/durationCache';
 import { discoverBackupVideoRoots, scanShow } from '../engine/library';
 import {
   CINEMA_APP_VERSION,
@@ -113,6 +118,7 @@ interface CinemaContextValue {
   roots: LibraryRoot[];
   shows: Record<string, ShowData>;
   scanningIds: Record<string, boolean>;
+  durationProbeProgress: Record<string, { done: number; total: number } | undefined>;
   discoveringRoots: boolean;
   addRoot: (root: LibraryRoot) => Promise<void>;
   removeRoot: (rootId: string) => void;
@@ -186,6 +192,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
   const [shows, setShows] = useState<Record<string, ShowData>>(() => loadJson<Record<string, ShowData>>(SHOWS_CACHE_KEY, {}));
   const [scanningIds, setScanningIds] = useState<Record<string, boolean>>({});
+  const [durationProbeProgress, setDurationProbeProgress] = useState<
+    Record<string, { done: number; total: number } | undefined>
+  >({});
   const [discoveringRoots, setDiscoveringRoots] = useState(false);
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
@@ -329,6 +338,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setScanningIds((prev) => ({ ...prev, [root.id]: true }));
       try {
         const data = await scanShow(root, listFolder, getFileText);
+        // 把云盘 durations.json 读到的时长同步写入本地时长缓存
+        const knownEntries: Array<[string, number]> = [];
+        for (const s of data.seasons) {
+          for (const ep of s.episodes) {
+            if (ep.duration && ep.duration > 0) knownEntries.push([ep.fileId, ep.duration]);
+          }
+        }
+        if (knownEntries.length) saveEpisodeDurationsBatch(knownEntries);
+
+        let finalEpisodesForProbe: Array<{ fileId: string; size?: number }> = [];
         setShows((prev) => {
           const old = prev[root.id];
           // 若本次网络抖动导致 tvshow.nfo 临时读取为空，保留上次已成功解析的刮削信息不误清空
@@ -349,6 +368,36 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               fallbackImage: mergedData.fallbackImage || old.fallbackImage,
             };
           }
+          // 合并已缓存/旧扫描/已播进度的视频时长，防止重扫丢失已探测的时长
+          const oldDurById = new Map<string, number>();
+          if (old) {
+            for (const s of old.seasons) {
+              for (const ep of s.episodes) {
+                if (ep.duration && ep.duration > 0) oldDurById.set(ep.fileId, ep.duration);
+              }
+            }
+          }
+          mergedData = {
+            ...mergedData,
+            seasons: mergedData.seasons.map((s) => ({
+              ...s,
+              episodes: s.episodes.map((ep) => {
+                const dur =
+                  ep.duration ||
+                  oldDurById.get(ep.fileId) ||
+                  progressRef.current[ep.fileId]?.duration ||
+                  getCachedEpisodeDuration(ep.fileId) ||
+                  0;
+                return dur > 0 ? { ...ep, duration: dur } : ep;
+              }),
+            })),
+          };
+          finalEpisodesForProbe = mergedData.seasons.flatMap((s) =>
+            s.episodes
+              .filter((ep) => !(ep.duration && ep.duration > 0))
+              .map((ep) => ({ fileId: ep.fileId, size: ep.size }))
+          );
+
           if (
             old &&
             old.meta.actors.some((a) => a.thumbFileId) &&
@@ -375,7 +424,49 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           updateCloudSession({ ...cloudSessionRef.current, lastVerifiedAt: Date.now() });
         }
         if (!silent) {
-          showToast(`已更新「${data.meta.title || root.name}」，共 ${data.episodeCount} 集`);
+          showToast(
+            finalEpisodesForProbe.length > 0
+              ? `已更新「${data.meta.title || root.name}」（共 ${data.episodeCount} 集），正在后台补全 ${finalEpisodesForProbe.length} 集时长…`
+              : `已更新「${data.meta.title || root.name}」，共 ${data.episodeCount} 集`
+          );
+        }
+        // 自动全量补全所有未知时长的剧集并永久写回 shows 缓存与 localStorage（不设数量上限）
+        if (finalEpisodesForProbe.length > 0) {
+          const targets = finalEpisodesForProbe;
+          void probeMissingDurationsBatch(targets, {
+            forceRetry: !silent,
+            onProgress: (done, total) => {
+              setDurationProbeProgress((prev) => ({ ...prev, [root.id]: { done, total } }));
+            },
+          })
+            .then((foundMap) => {
+              const foundCount = Object.keys(foundMap).length;
+              if (foundCount > 0) {
+                setShows((prev) => {
+                  const curShow = prev[root.id];
+                  if (!curShow) return prev;
+                  const updatedShow: ShowData = {
+                    ...curShow,
+                    seasons: curShow.seasons.map((s) => ({
+                      ...s,
+                      episodes: s.episodes.map((ep) => {
+                        const d = foundMap[ep.fileId];
+                        return d && d > 0 ? { ...ep, duration: d } : ep;
+                      }),
+                    })),
+                  };
+                  const next = { ...prev, [root.id]: updatedShow };
+                  saveJson(SHOWS_CACHE_KEY, next);
+                  return next;
+                });
+                if (!silent) {
+                  showToast(`已补全 ${foundCount} 集时长并写入本地缓存`);
+                }
+              }
+            })
+            .finally(() => {
+              setDurationProbeProgress((prev) => ({ ...prev, [root.id]: undefined }));
+            });
         }
       } catch (err) {
         if (err instanceof SessionExpiredError) {
@@ -993,6 +1084,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     roots,
     shows,
     scanningIds,
+    durationProbeProgress,
     discoveringRoots,
     addRoot,
     removeRoot,
