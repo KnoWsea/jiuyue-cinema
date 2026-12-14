@@ -1,41 +1,42 @@
 {
-  "appVersion": "1.4.6",
-  "versionCode": 146,
-  "apkVersionCode": 126,
-  "bundleVersion": "1.4.6",
-  "bundleUrl": "ota/bundle-tv-v1.4.6.zip",
+  "appVersion": "1.5.0",
+  "versionCode": 150,
+  "apkVersionCode": 150,
+  "bundleVersion": "1.5.0",
+  "bundleUrl": "ota/bundle-tv-v1.5.0.zip",
   "bundleUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.4.6.zip",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.4.6.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.4.6.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.4.6.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.4.6.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.4.6.zip"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.5.0.zip",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.5.0.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.5.0.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.5.0.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.5.0.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.5.0.zip"
   ],
-  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
+  "androidDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
   "androidDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.2.6.apk",
-    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.2.6/jiuyue-cinema-tv-v1.2.6.apk"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.5.0.apk",
+    "https://gh-proxy.org/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.5.0/jiuyue-cinema-tv-v1.5.0.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "去掉补全时长弹窗提示，仅在「重新扫描」按钮静默显示进度",
+  "releaseTitle": "全端共享天翼云盘登录态（手机/电脑登一次，投影仪自动免登）",
   "releaseNotes": [
-    "移除补全时长与写入缓存的 Toast 弹窗打扰，仅在「重新扫描」按钮展示实时进度"
+    "新增家庭共享天翼云盘登录态：手机或电脑登录后加密同步至私有仓，投影仪打开自动静默换票免扫码",
+    "本次升级包含原生 Cookie 同步与无感 SSO 换票能力，安装一次新版后后续继续支持免重装热更"
   ],
-  "updatedAt": "2026-12-14T18:23:53+08:00",
-  "windowsVersion": "1.4.6",
-  "windowsDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe",
+  "updatedAt": "2026-12-14T20:03:35+08:00",
+  "windowsVersion": "1.5.0",
+  "windowsDownloadUrl": "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.4.6.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.4.6.exe"
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.5.0.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.5.0.exe"
   ]
 }

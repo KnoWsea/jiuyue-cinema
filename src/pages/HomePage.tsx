@@ -37,7 +37,10 @@ export const HomePage: React.FC = () => {
     authStatus,
     user,
     cloudSession,
+    syncConfig,
+    syncingCloudSession,
     loginCloud,
+    pullSharedCloudSessionNow,
     accountSession,
     openAccountModal,
     roots,
@@ -265,8 +268,9 @@ export const HomePage: React.FC = () => {
               </h2>
               <p className="text-xs font-bold text-white/75 leading-relaxed">
                 直连你的天翼云盘原画播放，登录后自动扫描 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份</code> 下所有包含视频的文件夹，免手动选目录。
+                {syncConfig ? ' 任意一端登录天翼云盘后会自动加密同步至家庭共享，其余设备免扫码直连。' : ''}
               </p>
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center justify-center md:justify-start gap-2.5">
                 <button
                   type="button"
                   data-tv-focusable="true"
@@ -276,6 +280,18 @@ export const HomePage: React.FC = () => {
                   <Cloud className="h-4 w-4" />
                   立即登录天翼云盘
                 </button>
+                {syncConfig && (
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    disabled={syncingCloudSession}
+                    onClick={() => void pullSharedCloudSessionNow(true)}
+                    className="bistro-btn-soft inline-flex items-center gap-2 px-4 py-3 text-xs font-extrabold text-white disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${syncingCloudSession ? 'animate-spin' : ''}`} />
+                    {syncingCloudSession ? '同步登录态中…' : '同步家庭云盘登录态'}
+                  </button>
+                )}
               </div>
             </div>
           </section>

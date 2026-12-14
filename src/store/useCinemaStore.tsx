@@ -3,10 +3,12 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
   DEFAULT_SYNC_REPO,
+  fetchSharedCloudSession,
   loadAccountSession,
   loadAccountSyncConfig,
   loginCinemaAccount,
   parseAccountSyncInput,
+  pushSharedCloudSession,
   registerCinemaAccount,
   saveAccountSession,
   saveAccountSyncConfig,
@@ -16,12 +18,15 @@ import {
 import {
   Cloud189,
   SessionExpiredError,
+  exportCloudCookies,
   getFileText,
   getUserInfo,
+  importCloudCookies,
   isNativeCloud,
   listFolder,
   logout as cloudLogout,
   openLogin as cloudOpenLogin,
+  trySilentRenewSession,
   type CloudUser,
 } from '../engine/cloud189';
 import {
@@ -57,7 +62,15 @@ const ROOTS_KEY = 'jyc_roots_v1';
 const SHOWS_CACHE_KEY = 'jyc_shows_cache_v1';
 const PREFS_KEY = 'jyc_prefs_v1';
 const CLOUD_SESSION_KEY = 'jyc_cloud_session_v1';
+const SHARED_CLOUD_SYNC_STATE_KEY = 'jyc_shared_cloud_sync_v1';
 const CLOUD_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 天翼云盘勾选 30 天免登录周期
+
+interface SharedCloudSyncState {
+  lastAppliedAt?: number;
+  lastPushedAt?: number;
+  lastRejectedAt?: number;
+  lastLoggedOutAt?: number;
+}
 
 const DEFAULT_PREFS: CinemaPrefs = {
   displayMode: 'auto',
@@ -92,13 +105,16 @@ interface CinemaContextValue {
   goBack: () => boolean;
   switchTab: (tab: 'home' | 'library' | 'settings') => void;
 
-  // 天翼云盘会话与 30 天有效期追踪
+  // 天翼云盘会话与 30 天有效期追踪（支持家庭私有仓加密共享登录态）
   authStatus: 'checking' | 'logged_in' | 'logged_out';
   user: CloudUser | null;
   cloudSession: CloudSessionMeta | null;
+  syncingCloudSession: boolean;
   loginCloud: () => Promise<boolean>;
   logoutCloud: () => Promise<void>;
   refreshAuth: (manual?: boolean) => Promise<boolean>;
+  pullSharedCloudSessionNow: (manual?: boolean) => Promise<boolean>;
+  pushSharedCloudSessionNow: (manual?: boolean) => Promise<boolean>;
 
   // 用户账号与云端独立进度同步（与老丢丢背诵同库互通）
   syncConfig: CinemaSyncConfig | null;
@@ -168,12 +184,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // 天翼云盘状态 + 30天有效期元数据
   const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>('checking');
+  const authStatusRef = useRef(authStatus);
+  authStatusRef.current = authStatus;
   const [user, setUser] = useState<CloudUser | null>(null);
+  const userRef = useRef(user);
+  userRef.current = user;
   const [cloudSession, setCloudSession] = useState<CloudSessionMeta | null>(() =>
     loadJson<CloudSessionMeta | null>(CLOUD_SESSION_KEY, null)
   );
   const cloudSessionRef = useRef(cloudSession);
   cloudSessionRef.current = cloudSession;
+  const [syncingCloudSession, setSyncingCloudSession] = useState(false);
+  const cloudSessionSyncInFlightRef = useRef(false);
 
   // 用户账号与云同步状态
   const [syncConfig, setSyncConfig] = useState<CinemaSyncConfig | null>(() => loadAccountSyncConfig());
@@ -228,8 +250,139 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateCloudSession = useCallback((meta: CloudSessionMeta | null) => {
     setCloudSession(meta);
+    cloudSessionRef.current = meta;
     saveJson(CLOUD_SESSION_KEY, meta);
   }, []);
+
+  const pushSharedCloudSessionInternal = useCallback(
+    async (
+      cfg: CinemaSyncConfig,
+      opts: { forceOverwrite?: boolean; manual?: boolean; userHint?: string } = {}
+    ): Promise<boolean> => {
+      if (!isNativeCloud()) return false;
+      const { forceOverwrite = false, manual = false, userHint } = opts;
+      if (cloudSessionSyncInFlightRef.current && !forceOverwrite) return false;
+      cloudSessionSyncInFlightRef.current = true;
+      if (manual) setSyncingCloudSession(true);
+      try {
+        const cookies = await exportCloudCookies();
+        if (!cookies.length) {
+          if (manual) showToast('未能读取可共享的云盘凭证，请先升级最新版安装包后重试');
+          return false;
+        }
+        const now = Date.now();
+        const cur = cloudSessionRef.current;
+        const loggedInAt = cur?.loggedInAt || now;
+        const expiresAt = cur?.expiresAt || now + CLOUD_SESSION_TTL_MS;
+        const accountHint = userHint || userRef.current?.nickname || userRef.current?.loginName || '';
+
+        const res = await pushSharedCloudSession(cfg, {
+          cookies,
+          loggedInAt,
+          expiresAt,
+          accountHint,
+          forceOverwrite,
+        });
+        if (res.ok) {
+          const st = loadJson<SharedCloudSyncState>(SHARED_CLOUD_SYNC_STATE_KEY, {});
+          saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
+            ...st,
+            lastPushedAt: res.updatedAt,
+            lastAppliedAt: res.updatedAt,
+            lastLoggedOutAt: undefined,
+            lastRejectedAt: undefined,
+          });
+          if (cloudSessionRef.current) {
+            updateCloudSession({ ...cloudSessionRef.current, syncedAt: res.updatedAt });
+          }
+          if (manual) showToast('已加密同步天翼云盘登录态至家庭共享，其余设备打开即可免登');
+          return true;
+        }
+        if (manual) {
+          showToast(res.skippedReason === 'remote_newer' ? '云端已有更新的家庭共享登录态' : '暂无需重复上传');
+        }
+        return false;
+      } catch (err) {
+        if (manual) showToast(err instanceof Error ? err.message : '上传共享登录态失败');
+        return false;
+      } finally {
+        cloudSessionSyncInFlightRef.current = false;
+        if (manual) setSyncingCloudSession(false);
+      }
+    },
+    [showToast, updateCloudSession]
+  );
+
+  const tryAdoptSharedCloudSession = useCallback(
+    async (cfg: CinemaSyncConfig, opts: { manual?: boolean } = {}): Promise<boolean> => {
+      if (!isNativeCloud()) return false;
+      const { manual = false } = opts;
+      if (cloudSessionSyncInFlightRef.current) return false;
+      cloudSessionSyncInFlightRef.current = true;
+      setSyncingCloudSession(true);
+      try {
+        const remote = await fetchSharedCloudSession(cfg);
+        if (!remote || !remote.cookies.length) {
+          if (manual) showToast('家庭同步库中暂无共享的天翼云盘登录态，请先在任意一端登录');
+          return false;
+        }
+        const st = loadJson<SharedCloudSyncState>(SHARED_CLOUD_SYNC_STATE_KEY, {});
+        if (!manual) {
+          if (st.lastRejectedAt && remote.updatedAt <= st.lastRejectedAt) return false;
+          if (st.lastLoggedOutAt && remote.updatedAt <= st.lastLoggedOutAt) return false;
+        }
+
+        const imported = await importCloudCookies(remote.cookies, true);
+        if (imported <= 0) {
+          if (manual) showToast('当前安装包版本暂不支持导入共享登录态，请先升级最新版');
+          return false;
+        }
+
+        // 若携带 30 天 SSON，先在后台静默走一次官方 SSO，为当前设备 IP 签发全新的 COOKIE_LOGIN_USER
+        if (remote.hasSson) {
+          await trySilentRenewSession().catch(() => false);
+        }
+
+        try {
+          const info = await getUserInfo();
+          const now = Date.now();
+          setUser(info);
+          setAuthStatus('logged_in');
+          updateCloudSession({
+            loggedInAt: remote.loggedInAt || now,
+            expiresAt: remote.expiresAt || now + CLOUD_SESSION_TTL_MS,
+            lastVerifiedAt: now,
+            estimated: false,
+            syncedAt: remote.updatedAt,
+            syncedFromDevice: remote.sourceDevice,
+          });
+          saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
+            ...st,
+            lastAppliedAt: remote.updatedAt,
+            lastRejectedAt: undefined,
+            lastLoggedOutAt: undefined,
+          });
+          showToast(`已自动同步家庭云盘登录态（来自 ${remote.sourceDevice}）`);
+          return true;
+        } catch {
+          saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
+            ...st,
+            lastRejectedAt: remote.updatedAt,
+          });
+          await cloudLogout().catch(() => {});
+          if (manual) showToast('家庭共享的云盘登录态已过期，请在任意一端重新登录天翼云盘');
+          return false;
+        }
+      } catch (err) {
+        if (manual) showToast(err instanceof Error ? err.message : '拉取家庭云盘登录态失败');
+        return false;
+      } finally {
+        cloudSessionSyncInFlightRef.current = false;
+        setSyncingCloudSession(false);
+      }
+    },
+    [showToast, updateCloudSession]
+  );
 
   const isTv = useMemo(() => IS_TV_EDITION || detectedTv, [detectedTv]);
 
@@ -466,11 +619,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           // 二次复核是否真的会话失效，防止单个并发子请求偶发异常误踢下线并清空有效 Cookie
           const stillValid = await getUserInfo().then(() => true).catch(() => false);
           if (!stillValid) {
-            setAuthStatus('logged_out');
-            setUser(null);
-            updateCloudSession(null);
-            void cloudLogout().catch(() => {});
-            if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+            const healed = syncCfgRef.current
+              ? await tryAdoptSharedCloudSession(syncCfgRef.current, { manual: false })
+              : false;
+            if (!healed) {
+              setAuthStatus('logged_out');
+              setUser(null);
+              updateCloudSession(null);
+              void cloudLogout().catch(() => {});
+              if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+            }
           } else if (!silent) {
             showToast('部分目录请求波动，请稍后点击刷新重试');
           }
@@ -481,7 +639,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setScanningIds((prev) => ({ ...prev, [root.id]: false }));
       }
     },
-    [showToast, updateCloudSession]
+    [showToast, tryAdoptSharedCloudSession, updateCloudSession]
   );
 
   const scanRoot = useCallback(
@@ -528,11 +686,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (err instanceof SessionExpiredError) {
           const stillValid = await getUserInfo().then(() => true).catch(() => false);
           if (!stillValid) {
-            setAuthStatus('logged_out');
-            setUser(null);
-            updateCloudSession(null);
-            void cloudLogout().catch(() => {});
-            if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+            const healed = syncCfgRef.current
+              ? await tryAdoptSharedCloudSession(syncCfgRef.current, { manual: false })
+              : false;
+            if (!healed) {
+              setAuthStatus('logged_out');
+              setUser(null);
+              updateCloudSession(null);
+              void cloudLogout().catch(() => {});
+              if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+            }
           } else if (!silent) {
             showToast('目录扫描波动，请稍后重试');
           }
@@ -543,7 +706,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setDiscoveringRoots(false);
       }
     },
-    [scanRootInternal, showToast, updateCloudSession]
+    [scanRootInternal, showToast, tryAdoptSharedCloudSession, updateCloudSession]
   );
 
   const refreshAuth = useCallback(
@@ -571,6 +734,14 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             estimated: true,
           });
         }
+        // 本机已登录且绑定家庭同步仓时，后台静默检查并补推共享凭证（远端若已有更新凭证会自动跳过）
+        if (syncCfgRef.current) {
+          void pushSharedCloudSessionInternal(syncCfgRef.current, {
+            forceOverwrite: false,
+            manual: false,
+            userHint: info.nickname || info.loginName,
+          });
+        }
         if (manual) showToast('天翼云盘登录会话正常有效');
         return true;
       } catch (err) {
@@ -581,6 +752,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (manual) showToast('网络波动，暂保留登录状态，请稍后再试');
           return true;
         }
+        // 本地未登录或会话过期时，自动尝试从家庭私有同步仓拉取并无感换票
+        if (syncCfgRef.current) {
+          const adopted = await tryAdoptSharedCloudSession(syncCfgRef.current, { manual });
+          if (adopted) return true;
+        }
         setUser(null);
         setAuthStatus('logged_out');
         if (expired) {
@@ -588,11 +764,43 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           // 会话确认失效后立即清掉残留死 Cookie，防止下次点「立即登录」时 login.html 误跳 /web/main 触发秒关死循环
           void cloudLogout().catch(() => {});
         }
-        if (manual) showToast('天翼云盘登录已失效，请重新登录');
+        if (manual && !syncCfgRef.current) showToast('天翼云盘登录已失效，请重新登录');
         return false;
       }
     },
-    [showToast, updateCloudSession]
+    [pushSharedCloudSessionInternal, showToast, tryAdoptSharedCloudSession, updateCloudSession]
+  );
+
+  const pullSharedCloudSessionNow = useCallback(
+    async (manual = true): Promise<boolean> => {
+      const cfg = syncCfgRef.current;
+      if (!cfg) {
+        if (manual) showToast('请先在设置中登录账号或粘贴家庭邀请链接激活同步库');
+        return false;
+      }
+      const ok = await tryAdoptSharedCloudSession(cfg, { manual });
+      if (ok) {
+        void discoverAndScanBackupRoots(true);
+      }
+      return ok;
+    },
+    [discoverAndScanBackupRoots, showToast, tryAdoptSharedCloudSession]
+  );
+
+  const pushSharedCloudSessionNow = useCallback(
+    async (manual = true): Promise<boolean> => {
+      const cfg = syncCfgRef.current;
+      if (!cfg) {
+        if (manual) showToast('请先在设置中登录账号或粘贴家庭邀请链接激活同步库');
+        return false;
+      }
+      return pushSharedCloudSessionInternal(cfg, {
+        forceOverwrite: true,
+        manual,
+        userHint: userRef.current?.nickname || userRef.current?.loginName,
+      });
+    },
+    [pushSharedCloudSessionInternal, showToast]
   );
 
   const loginCloud = useCallback(async (): Promise<boolean> => {
@@ -619,7 +827,19 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             estimated: false,
           });
         }
-        showToast('天翼云盘已登录（预计有效 30 天）');
+        let syncedFamily = false;
+        if (syncCfgRef.current) {
+          syncedFamily = await pushSharedCloudSessionInternal(syncCfgRef.current, {
+            forceOverwrite: true,
+            manual: false,
+            userHint: userRef.current?.nickname || userRef.current?.loginName,
+          });
+        }
+        showToast(
+          syncedFamily
+            ? '天翼云盘已登录，并已加密同步到家庭共享（其余设备免登）'
+            : '天翼云盘已登录（预计有效 30 天）'
+        );
         void discoverAndScanBackupRoots(true);
       } else if (completed) {
         await cloudLogout().catch(() => {});
@@ -630,28 +850,45 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       showToast(err instanceof Error ? err.message : '打开登录页失败');
       return false;
     }
-  }, [authStatus, discoverAndScanBackupRoots, refreshAuth, showToast, updateCloudSession]);
+  }, [authStatus, discoverAndScanBackupRoots, pushSharedCloudSessionInternal, refreshAuth, showToast, updateCloudSession]);
 
   const logoutCloud = useCallback(async () => {
+    const st = loadJson<SharedCloudSyncState>(SHARED_CLOUD_SYNC_STATE_KEY, {});
+    saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
+      ...st,
+      lastLoggedOutAt: Math.max(Date.now(), st.lastAppliedAt || 0),
+    });
     await cloudLogout();
     setUser(null);
     setAuthStatus('logged_out');
     updateCloudSession(null);
-    showToast('已退出天翼云盘登录');
+    showToast('已退出本机天翼云盘登录');
   }, [showToast, updateCloudSession]);
 
   // ---------------- 用户账号注册 / 登录 / 独立进度云同步 ----------------
 
-  const activateSyncByInput = useCallback(async (raw: string): Promise<CinemaSyncConfig> => {
-    const parsed = parseAccountSyncInput(raw, syncCfgRef.current?.repo || DEFAULT_SYNC_REPO);
-    if (!parsed) {
-      throw new Error('未能识别邀请链接或口令，请粘贴背诵/影院邀请链接或 GitHub Token');
-    }
-    await verifyAccountSyncConfig(parsed);
-    saveAccountSyncConfig(parsed);
-    setSyncConfig(parsed);
-    return parsed;
-  }, []);
+  const activateSyncByInput = useCallback(
+    async (raw: string): Promise<CinemaSyncConfig> => {
+      const parsed = parseAccountSyncInput(raw, syncCfgRef.current?.repo || DEFAULT_SYNC_REPO);
+      if (!parsed) {
+        throw new Error('未能识别邀请链接或口令，请粘贴背诵/影院邀请链接或 GitHub Token');
+      }
+      await verifyAccountSyncConfig(parsed);
+      saveAccountSyncConfig(parsed);
+      syncCfgRef.current = parsed;
+      setSyncConfig(parsed);
+      // 激活家庭同步库后自动双向接轨云盘登录态
+      if (authStatusRef.current === 'logged_in') {
+        void pushSharedCloudSessionInternal(parsed, { forceOverwrite: false, manual: false });
+      } else if (authStatusRef.current === 'logged_out') {
+        void tryAdoptSharedCloudSession(parsed, { manual: false }).then((ok) => {
+          if (ok) void discoverAndScanBackupRoots(true);
+        });
+      }
+      return parsed;
+    },
+    [discoverAndScanBackupRoots, pushSharedCloudSessionInternal, tryAdoptSharedCloudSession]
+  );
 
   const disconnectSyncConfig = useCallback(() => {
     saveAccountSyncConfig(null);
@@ -902,7 +1139,15 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             };
             await verifyAccountSyncConfig(parsed);
             saveAccountSyncConfig(parsed);
+            syncCfgRef.current = parsed;
             setSyncConfig(parsed);
+            if (authStatusRef.current === 'logged_in') {
+              void pushSharedCloudSessionInternal(parsed, { forceOverwrite: false, manual: false });
+            } else if (authStatusRef.current === 'logged_out') {
+              void tryAdoptSharedCloudSession(parsed, { manual: false }).then((ok) => {
+                if (ok) void discoverAndScanBackupRoots(true);
+              });
+            }
           } catch {
             // ignore
           }
@@ -918,8 +1163,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           try {
             await verifyAccountSyncConfig(ldd);
             saveAccountSyncConfig(ldd);
+            syncCfgRef.current = ldd;
             setSyncConfig(ldd);
-            showToast('已识别老丢丢背诵同步链接，请登录账号同步进度！');
+            if (authStatusRef.current === 'logged_in') {
+              void pushSharedCloudSessionInternal(ldd, { forceOverwrite: false, manual: false });
+            } else if (authStatusRef.current === 'logged_out') {
+              void tryAdoptSharedCloudSession(ldd, { manual: false }).then((ok) => {
+                if (ok) void discoverAndScanBackupRoots(true);
+              });
+            }
+            showToast('已识别老丢丢背诵同步链接，正在自动同步家庭配置！');
             return true;
           } catch {
             return false;
@@ -929,12 +1182,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (handled) {
         showToast(
-          addedCount > 0 ? `已导入 ${addedCount} 个片库目录！登录天翼云盘即可观看` : '已同步家庭配置'
+          addedCount > 0 ? `已导入 ${addedCount} 个片库目录！正在同步家庭云盘登录态` : '已同步家庭配置'
         );
       }
       return handled;
     },
-    [authStatus, scanRootInternal, showToast]
+    [authStatus, discoverAndScanBackupRoots, pushSharedCloudSessionInternal, scanRootInternal, showToast, tryAdoptSharedCloudSession]
   );
 
   useEffect(() => {
@@ -1036,6 +1289,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (accountSessionRef.current && syncCfgRef.current) {
         void syncAccountNow(true);
       }
+      if (authStatusRef.current === 'logged_out' && syncCfgRef.current) {
+        void tryAdoptSharedCloudSession(syncCfgRef.current, { manual: false }).then((ok) => {
+          if (ok) void discoverAndScanBackupRoots(true);
+        });
+      }
     };
     document.addEventListener('visibilitychange', onForeground);
     window.addEventListener('focus', onForeground);
@@ -1047,7 +1305,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.removeEventListener('focus', onForeground);
       window.removeEventListener('jyc-app-resume', onForeground);
     };
-  }, [checkForUpdate, syncAccountNow]);
+  }, [checkForUpdate, discoverAndScanBackupRoots, syncAccountNow, tryAdoptSharedCloudSession]);
 
   const value: CinemaContextValue = {
     isTv,
@@ -1059,9 +1317,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     authStatus,
     user,
     cloudSession,
+    syncingCloudSession,
     loginCloud,
     logoutCloud,
     refreshAuth,
+    pullSharedCloudSessionNow,
+    pushSharedCloudSessionNow,
     syncConfig,
     accountSession,
     syncingAccount,

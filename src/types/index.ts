@@ -100,11 +100,23 @@ export interface CinemaPrefs {
   autoNext: boolean;
 }
 
+export interface PortableCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  expiresUnix?: number;
+}
+
 export interface CloudSessionMeta {
   loggedInAt: number;
   expiresAt: number;
   lastVerifiedAt: number;
   estimated?: boolean;
+  syncedAt?: number;
+  syncedFromDevice?: string;
 }
 
 export interface CinemaSyncConfig {

@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { CloudFile, CloudFolder } from '../types';
+import type { CloudFile, CloudFolder, PortableCookie } from '../types';
 
 /**
  * 天翼云盘网页版接口（与网页版本身调用的接口一致）。
@@ -29,6 +29,9 @@ interface Cloud189Native {
   cacheImage(options: { key: string; url: string }): Promise<{ path: string; size?: number; cached?: boolean }>;
   clearImageCache(): Promise<{ removed: number }>;
   logout(): Promise<void>;
+  exportCookies?(): Promise<{ cookies: PortableCookie[] }>;
+  importCookies?(options: { cookies: PortableCookie[]; clearFirst?: boolean }): Promise<{ imported: number }>;
+  silentRenew?(): Promise<{ renewed: boolean }>;
   getEnv(): Promise<{
     isTv: boolean;
     isDesktop?: boolean;
@@ -64,6 +67,21 @@ export const Cloud189: Cloud189Native = {
   cacheImage: (opts) => (getDesktopBridge() || CapacitorCloud189).cacheImage(opts),
   clearImageCache: () => (getDesktopBridge() || CapacitorCloud189).clearImageCache(),
   logout: () => (getDesktopBridge() || CapacitorCloud189).logout(),
+  exportCookies: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.exportCookies !== 'function') return { cookies: [] };
+    return impl.exportCookies();
+  },
+  importCookies: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.importCookies !== 'function') return { imported: 0 };
+    return impl.importCookies(opts);
+  },
+  silentRenew: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.silentRenew !== 'function') return { renewed: false };
+    return impl.silentRenew();
+  },
   getEnv: () => (getDesktopBridge() || CapacitorCloud189).getEnv(),
   setImmersive: (opts) => (getDesktopBridge() || CapacitorCloud189).setImmersive(opts),
   setOrientation: (opts) => (getDesktopBridge() || CapacitorCloud189).setOrientation(opts),
@@ -115,7 +133,14 @@ async function apiGetRaw<T = any>(path: string): Promise<T> {
     throw new Error(`云盘返回异常（HTTP ${res.status}）`);
   }
   const code = data?.res_code ?? data?.errorCode;
-  if (code === 'InvalidSessionKey' || code === 'UserInvalidOpenToken' || code === 'InvalidAccessToken') {
+  const errMsg = String(data?.res_message || data?.errorMsg || '');
+  if (
+    code === 'InvalidSessionKey' ||
+    code === 'UserInvalidOpenToken' ||
+    code === 'InvalidAccessToken' ||
+    /check ip error/i.test(errMsg) ||
+    /check ip error/i.test(res.body || '')
+  ) {
     throw new SessionExpiredError();
   }
   if (res.status >= 400 && code !== 0) {
@@ -149,18 +174,34 @@ export interface CloudUser {
 
 /**
  * 利用已持久化的 30 天 SSO Cookie 静默走一次官方 loginUrl 跳转链，无感刷新 SESSION / COOKIE_LOGIN_USER。
+ * 优先使用原生隐藏 WebView（支持完整 JS + 302 SSO 换票），旧版原生壳退回 HTTP 请求。
  */
 export async function trySilentRenewSession(): Promise<boolean> {
   if (!isNativeCloud()) return false;
   if (silentRenewInFlight) return silentRenewInFlight;
   silentRenewInFlight = (async () => {
     try {
-      await Cloud189.request({
-        url: `${BASE}/api/portal/loginUrl.action?redirectURL=${encodeURIComponent(`${BASE}/web/main/`)}`,
-        headers: { Referer: `${BASE}/web/login.html` },
-        followRedirects: true,
-        timeout: 12000,
-      });
+      let usedNativeWebView = false;
+      try {
+        const sr = await Cloud189.silentRenew?.();
+        if (sr && typeof sr.renewed === 'boolean') {
+          usedNativeWebView = true;
+          if (sr.renewed) {
+            const d = await apiGetRaw('/api/open/user/getUserInfoForPortal.action');
+            if (d?.res_code === 0 || d?.res_code === undefined) return true;
+          }
+        }
+      } catch {
+        // 旧版 APK 无 silentRenew 方法，退回 request
+      }
+      if (!usedNativeWebView) {
+        await Cloud189.request({
+          url: `${BASE}/api/portal/loginUrl.action?redirectURL=${encodeURIComponent(`${BASE}/web/main/`)}`,
+          headers: { Referer: `${BASE}/web/login.html` },
+          followRedirects: true,
+          timeout: 12000,
+        });
+      }
       const d = await apiGetRaw('/api/open/user/getUserInfoForPortal.action');
       return d?.res_code === 0 || d?.res_code === undefined;
     } catch {
@@ -170,6 +211,29 @@ export async function trySilentRenewSession(): Promise<boolean> {
     }
   })();
   return silentRenewInFlight;
+}
+
+export async function exportCloudCookies(): Promise<PortableCookie[]> {
+  if (!isNativeCloud()) return [];
+  try {
+    const res = await Cloud189.exportCookies?.();
+    if (!res || !Array.isArray(res.cookies)) return [];
+    return res.cookies.filter(
+      (c) => c && typeof c.name === 'string' && c.name.trim() && typeof c.domain === 'string' && /189\.cn/i.test(c.domain)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function importCloudCookies(cookies: PortableCookie[], clearFirst = true): Promise<number> {
+  if (!isNativeCloud() || !cookies.length) return 0;
+  try {
+    const res = await Cloud189.importCookies?.({ cookies, clearFirst });
+    return Number(res?.imported) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 export async function getUserInfo(): Promise<CloudUser> {

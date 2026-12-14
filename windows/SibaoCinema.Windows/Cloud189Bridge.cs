@@ -95,6 +95,9 @@ public sealed class Cloud189Bridge
             cacheImage: function(opts) { return call('cacheImage', opts); },
             clearImageCache: function() { return call('clearImageCache', {}); },
             logout: function() { return call('logout', {}); },
+            exportCookies: function() { return call('exportCookies', {}); },
+            importCookies: function(opts) { return call('importCookies', opts); },
+            silentRenew: function() { return call('silentRenew', {}); },
             getEnv: function() { return call('getEnv', {}); },
             setImmersive: function(opts) { return call('setImmersive', opts); },
             setOrientation: function(opts) { return call('setOrientation', opts); },
@@ -139,6 +142,9 @@ public sealed class Cloud189Bridge
                     "cacheImage" => await HandleCacheImageAsync(payload),
                     "clearImageCache" => HandleClearImageCache(),
                     "logout" => await HandleLogoutAsync(),
+                    "exportCookies" => await HandleExportCookiesAsync(),
+                    "importCookies" => await HandleImportCookiesAsync(payload),
+                    "silentRenew" => await HandleSilentRenewAsync(),
                     "getEnv" => await HandleGetEnvAsync(),
                     "setImmersive" => await HandleSetImmersiveAsync(payload),
                     "setKeepScreenOn" => HandleSetKeepScreenOn(payload),
@@ -167,6 +173,72 @@ public sealed class Cloud189Bridge
             }
             catch { }
         });
+    }
+
+    private async Task<object> HandleExportCookiesAsync()
+    {
+        var list = await _mainForm.ExportCookiesAsync();
+        Log($"exportCookies count={list.Count} hasSson={list.Any(c => c.Name.Equals("SSON", StringComparison.OrdinalIgnoreCase))}");
+        return new
+        {
+            cookies = list.Select(c => new
+            {
+                name = c.Name,
+                value = c.Value,
+                domain = c.Domain,
+                path = c.Path,
+                secure = c.Secure,
+                httpOnly = c.HttpOnly,
+                expiresUnix = c.ExpiresUnix,
+            }).ToList(),
+        };
+    }
+
+    private async Task<object> HandleImportCookiesAsync(JsonElement payload)
+    {
+        bool clearFirst = GetBool(payload, "clearFirst", true);
+        var incoming = new List<StoredCookie>();
+        if (payload.ValueKind == JsonValueKind.Object &&
+            payload.TryGetProperty("cookies", out var arr) &&
+            arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                var name = GetString(item, "name");
+                var domain = GetString(item, "domain");
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(domain)) continue;
+                long exp = 0;
+                if (item.TryGetProperty("expiresUnix", out var expEl))
+                {
+                    if (expEl.ValueKind == JsonValueKind.Number && expEl.TryGetInt64(out var v)) exp = v;
+                }
+                incoming.Add(new StoredCookie
+                {
+                    Name = name!,
+                    Value = GetString(item, "value") ?? "",
+                    Domain = domain!,
+                    Path = GetString(item, "path") ?? "/",
+                    Secure = GetBool(item, "secure", true),
+                    HttpOnly = GetBool(item, "httpOnly", false),
+                    ExpiresUnix = exp,
+                });
+            }
+        }
+        int imported = await _mainForm.ImportCookiesAsync(incoming, clearFirst);
+        Log($"importCookies count={imported} clearFirst={clearFirst}");
+        return new { imported };
+    }
+
+    private async Task<object> HandleSilentRenewAsync()
+    {
+        bool ok = await _mainForm.SilentSsoRenewInCloudWebViewAsync();
+        if (!ok)
+        {
+            ok = await VerifyLoggedInAsync();
+        }
+        Log($"silentRenew -> {ok}");
+        return new { renewed = ok };
     }
 
     private async Task<object> HandleOpenLoginAsync(JsonElement payload)

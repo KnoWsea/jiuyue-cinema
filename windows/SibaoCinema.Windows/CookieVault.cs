@@ -287,6 +287,76 @@ public sealed class CookieVault
         }
     }
 
+    public List<StoredCookie> ExportCookies()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        lock (_lock)
+        {
+            return _cookies.Values
+                .Where(c => !string.IsNullOrWhiteSpace(c.Name)
+                            && !string.IsNullOrWhiteSpace(c.Domain)
+                            && c.Domain.Contains("189.cn", StringComparison.OrdinalIgnoreCase)
+                            && (c.ExpiresUnix <= 0 || c.ExpiresUnix >= now))
+                .Select(c => new StoredCookie
+                {
+                    Name = c.Name,
+                    Value = c.Value,
+                    Domain = c.Domain,
+                    Path = string.IsNullOrEmpty(c.Path) ? "/" : c.Path,
+                    Secure = c.Secure,
+                    HttpOnly = c.HttpOnly,
+                    ExpiresUnix = c.ExpiresUnix,
+                })
+                .ToList();
+        }
+    }
+
+    public int ImportCookies(IEnumerable<StoredCookie> incoming, bool clearFirst, CoreWebView2CookieManager? cm)
+    {
+        if (clearFirst)
+        {
+            ClearAll(cm);
+        }
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var thirtyDays = DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds();
+        var count = 0;
+
+        lock (_lock)
+        {
+            foreach (var raw in incoming)
+            {
+                if (raw == null || string.IsNullOrWhiteSpace(raw.Name) || string.IsNullOrWhiteSpace(raw.Domain))
+                    continue;
+                if (!raw.Domain.Contains("189.cn", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var exp = raw.ExpiresUnix > 0 ? raw.ExpiresUnix : thirtyDays;
+                if (exp < now) continue;
+
+                var sc = new StoredCookie
+                {
+                    Name = raw.Name.Trim(),
+                    Value = raw.Value ?? "",
+                    Domain = raw.Domain.Trim(),
+                    Path = string.IsNullOrWhiteSpace(raw.Path) ? "/" : raw.Path.Trim(),
+                    Secure = raw.Secure,
+                    HttpOnly = raw.HttpOnly,
+                    ExpiresUnix = exp,
+                };
+                _cookies[MakeKey(sc.Domain, sc.Path, sc.Name)] = sc;
+                count++;
+            }
+            SaveToDiskLocked();
+        }
+
+        if (cm != null)
+        {
+            RestoreToWebView(cm);
+        }
+
+        return count;
+    }
+
     public void ClearAll(CoreWebView2CookieManager? cm)
     {
         lock (_lock)

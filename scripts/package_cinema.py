@@ -125,18 +125,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "去掉补全时长弹窗提示，仅在「重新扫描」按钮静默显示进度"
+        title = "全端共享天翼云盘登录态（私有仓加密同步，一端登录全端免登）"
         notes = [
-            "移除补全时长与写入缓存的底部 Toast 弹窗打扰，仅在右上角「重新扫描」按钮静默展示补全进度",
+            "新增家庭共享天翼云盘登录态：任意一端登录后自动加密同步至私有仓，其余设备打开自动静默换票免登",
+            "本次升级包含原生 Cookie 同步与无感 SSO 换票能力，升级一次安装包后后续继续支持免重装秒更",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "去掉补全时长弹窗提示，仅在「重新扫描」按钮静默显示进度"
+        title = "全端共享天翼云盘登录态（手机/电脑登一次，投影仪自动免登）"
         notes = [
-            "移除补全时长与写入缓存的 Toast 弹窗打扰，仅在「重新扫描」按钮展示实时进度",
+            "新增家庭共享天翼云盘登录态：手机或电脑登录后加密同步至私有仓，投影仪打开自动静默换票免扫码",
+            "本次升级包含原生 Cookie 同步与无感 SSO 换票能力，安装一次新版后后续继续支持免重装热更",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

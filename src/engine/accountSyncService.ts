@@ -1,4 +1,4 @@
-import type { CinemaAuthSession, CinemaSyncConfig, LibraryRoot, PlaybackProgress } from '../types';
+import type { CinemaAuthSession, CinemaSyncConfig, LibraryRoot, PlaybackProgress, PortableCookie } from '../types';
 import { CINEMA_APP_VERSION, IS_TV_EDITION } from './otaService';
 import { Capacitor } from '@capacitor/core';
 import { isDesktopCloud } from './cloud189';
@@ -53,8 +53,7 @@ const SHA256_K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-function sha256Hex(input: string): string {
-  const data = new TextEncoder().encode(input);
+function sha256Raw(data: Uint8Array): Uint8Array {
   const bitLen = data.length * 8;
   const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
   const buf = new Uint8Array(paddedLen);
@@ -121,7 +120,77 @@ function sha256Hex(input: string): string {
     h7 = (h7 + h) >>> 0;
   }
 
-  return [h0, h1, h2, h3, h4, h5, h6, h7].map((n) => n.toString(16).padStart(8, '0')).join('');
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(0, h0, false);
+  outView.setUint32(4, h1, false);
+  outView.setUint32(8, h2, false);
+  outView.setUint32(12, h3, false);
+  outView.setUint32(16, h4, false);
+  outView.setUint32(20, h5, false);
+  outView.setUint32(24, h6, false);
+  outView.setUint32(28, h7, false);
+  return out;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/\s+/g, '');
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function concatBytes(...parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((acc, p) => acc + p.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const p of parts) {
+    out.set(p, offset);
+    offset += p.length;
+  }
+  return out;
+}
+
+function hmacSha256(key: Uint8Array, msg: Uint8Array): Uint8Array {
+  const blockSize = 64;
+  const k = key.length > blockSize ? sha256Raw(key) : key;
+  const padded = new Uint8Array(blockSize);
+  padded.set(k);
+  const ipad = new Uint8Array(blockSize);
+  const opad = new Uint8Array(blockSize);
+  for (let i = 0; i < blockSize; i++) {
+    ipad[i] = padded[i] ^ 0x36;
+    opad[i] = padded[i] ^ 0x5c;
+  }
+  const inner = sha256Raw(concatBytes(ipad, msg));
+  return sha256Raw(concatBytes(opad, inner));
+}
+
+function sha256Hex(input: string): string {
+  return bytesToHex(sha256Raw(new TextEncoder().encode(input)));
 }
 
 export function generateSalt(): string {
@@ -775,4 +844,234 @@ export async function syncCinemaUserWithCloud(
   }
 
   throw new Error('同步冲突重试次数过多，请稍后重试');
+}
+
+// ============================================================
+// 家庭共享天翼云盘登录态（私有仓加密同步：任意一端登录，全端自动免登）
+// ============================================================
+
+const SHARED_CLOUD_SESSION_PATH = 'cinema-shared/cloud_session.json';
+const SHARED_CLOUD_CIPHER = 'sha256-ctr-hmac-v1';
+
+interface EncryptedSharedCloudEnvelope {
+  schemaVersion: 1;
+  cipher: typeof SHARED_CLOUD_CIPHER;
+  updatedAt: number;
+  loggedInAt: number;
+  expiresAt: number;
+  sourceDevice: string;
+  accountHint?: string;
+  hasSson: boolean;
+  salt: string;
+  iv: string;
+  mac: string;
+  ciphertext: string;
+}
+
+export interface SharedCloudSessionRemote {
+  updatedAt: number;
+  loggedInAt: number;
+  expiresAt: number;
+  sourceDevice: string;
+  accountHint?: string;
+  hasSson: boolean;
+  cookies: PortableCookie[];
+  sha?: string;
+}
+
+export function maskAccountHint(raw?: string): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  if (/^\d{11}$/.test(s)) return `${s.slice(0, 3)}****${s.slice(7)}`;
+  if (s.includes('@')) {
+    const [u, d] = s.split('@');
+    return `${u.slice(0, 2)}***@${d}`;
+  }
+  return s.length > 16 ? `${s.slice(0, 14)}…` : s;
+}
+
+function xorCtrKeystream(encKey: Uint8Array, iv: Uint8Array, input: Uint8Array): Uint8Array {
+  const out = new Uint8Array(input.length);
+  const ctr = new Uint8Array(4);
+  const ctrView = new DataView(ctr.buffer);
+  let blockIndex = 0;
+  for (let offset = 0; offset < input.length; offset += 32) {
+    ctrView.setUint32(0, blockIndex++, false);
+    const keystream = sha256Raw(concatBytes(encKey, iv, ctr));
+    const end = Math.min(32, input.length - offset);
+    for (let i = 0; i < end; i++) {
+      out[offset + i] = input[offset + i] ^ keystream[i];
+    }
+  }
+  return out;
+}
+
+function deriveSharedSessionKeys(token: string, saltHex: string): { encKey: Uint8Array; macKey: Uint8Array } {
+  const enc = new TextEncoder();
+  const cleanToken = token.trim();
+  const encKey = sha256Raw(enc.encode(`enc:${saltHex}:${cleanToken}:sibao-cloud-session-v1`));
+  const macKey = sha256Raw(enc.encode(`mac:${saltHex}:${cleanToken}:sibao-cloud-session-v1`));
+  return { encKey, macKey };
+}
+
+function encryptSharedCookies(
+  token: string,
+  cookies: PortableCookie[]
+): { salt: string; iv: string; mac: string; ciphertext: string } {
+  const salt = generateSalt();
+  const iv = generateSalt();
+  const saltBytes = hexToBytes(salt);
+  const ivBytes = hexToBytes(iv);
+  const { encKey, macKey } = deriveSharedSessionKeys(token, salt);
+  const plainBytes = new TextEncoder().encode(JSON.stringify({ cookies }));
+  const cipherBytes = xorCtrKeystream(encKey, ivBytes, plainBytes);
+  const mac = bytesToHex(hmacSha256(macKey, concatBytes(saltBytes, ivBytes, cipherBytes)));
+  return {
+    salt,
+    iv,
+    mac,
+    ciphertext: bytesToBase64(cipherBytes),
+  };
+}
+
+function decryptSharedCookies(token: string, env: EncryptedSharedCloudEnvelope): PortableCookie[] | null {
+  try {
+    if (env.cipher !== SHARED_CLOUD_CIPHER || !env.salt || !env.iv || !env.mac || !env.ciphertext) {
+      return null;
+    }
+    const saltBytes = hexToBytes(env.salt);
+    const ivBytes = hexToBytes(env.iv);
+    const cipherBytes = base64ToBytes(env.ciphertext);
+    const { encKey, macKey } = deriveSharedSessionKeys(token, env.salt);
+    const expectedMac = bytesToHex(hmacSha256(macKey, concatBytes(saltBytes, ivBytes, cipherBytes)));
+    if (expectedMac !== env.mac.toLowerCase()) {
+      return null;
+    }
+    const plainBytes = xorCtrKeystream(encKey, ivBytes, cipherBytes);
+    const parsed = JSON.parse(new TextDecoder().decode(plainBytes)) as { cookies?: PortableCookie[] };
+    if (!Array.isArray(parsed?.cookies)) return null;
+    return parsed.cookies.filter(
+      (c) => c && typeof c.name === 'string' && c.name.trim() && typeof c.domain === 'string' && /189\.cn/i.test(c.domain)
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function putRepoJsonFile(
+  config: CinemaSyncConfig,
+  path: string,
+  contentObj: unknown,
+  sha: string | undefined,
+  message: string
+): Promise<{ ok: true; sha: string } | { ok: false; conflict: boolean; error: string }> {
+  const { owner, name } = splitOwnerRepo(config.repo);
+  const url = `https://api.github.com/repos/${owner}/${name}/contents/${path}`;
+  const payload: Record<string, unknown> = {
+    message,
+    content: utf8ToBase64(JSON.stringify(contentObj, null, 2)),
+    branch: SYNC_BRANCH,
+  };
+  if (sha) payload.sha = sha;
+
+  const res = await githubFetch(url, config.token, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 409 || res.status === 422) {
+    return { ok: false, conflict: true, error: '云端凭证已更新，正在重试…' };
+  }
+  if (res.status === 401) return { ok: false, conflict: false, error: '同步口令无效或已过期' };
+  if (res.status === 403) return { ok: false, conflict: false, error: '同步口令缺少 Contents 写入权限' };
+  if (!res.ok) return { ok: false, conflict: false, error: `上传共享云盘登录态失败（HTTP ${res.status}）` };
+
+  const data = (await res.json()) as { content?: { sha?: string } };
+  return { ok: true, sha: data.content?.sha || sha || '' };
+}
+
+export async function fetchSharedCloudSession(config: CinemaSyncConfig): Promise<SharedCloudSessionRemote | null> {
+  const lookup = await fetchRepoJson<EncryptedSharedCloudEnvelope>(config, SHARED_CLOUD_SESSION_PATH);
+  if (!lookup.exists || !lookup.data) return null;
+  const cookies = decryptSharedCookies(config.token, lookup.data);
+  if (!cookies || cookies.length === 0) return null;
+  return {
+    updatedAt: Number(lookup.data.updatedAt) || 0,
+    loggedInAt: Number(lookup.data.loggedInAt) || 0,
+    expiresAt: Number(lookup.data.expiresAt) || 0,
+    sourceDevice: lookup.data.sourceDevice || '未知设备',
+    accountHint: lookup.data.accountHint,
+    hasSson: Boolean(lookup.data.hasSson),
+    cookies,
+    sha: lookup.sha,
+  };
+}
+
+export async function pushSharedCloudSession(
+  config: CinemaSyncConfig,
+  params: {
+    cookies: PortableCookie[];
+    loggedInAt: number;
+    expiresAt: number;
+    accountHint?: string;
+    forceOverwrite?: boolean;
+  }
+): Promise<{ ok: boolean; updatedAt: number; skippedReason?: string }> {
+  const validCookies = params.cookies.filter(
+    (c) => c && typeof c.name === 'string' && c.name.trim() && typeof c.domain === 'string' && /189\.cn/i.test(c.domain)
+  );
+  if (validCookies.length === 0) {
+    return { ok: false, updatedAt: 0, skippedReason: 'no_cookies' };
+  }
+
+  const hasSson = validCookies.some((c) => c.name.toUpperCase() === 'SSON' && Boolean(c.value));
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await fetchRepoJson<EncryptedSharedCloudEnvelope>(config, SHARED_CLOUD_SESSION_PATH).catch(
+      () => ({ exists: false } as const)
+    );
+    const now = Date.now();
+
+    if (!params.forceOverwrite && existing.exists && existing.data) {
+      const remoteHasSson = Boolean(existing.data.hasSson);
+      const remoteValid = (Number(existing.data.expiresAt) || 0) > now;
+      if (remoteHasSson && remoteValid) {
+        if (!hasSson) {
+          return { ok: false, updatedAt: Number(existing.data.updatedAt) || 0, skippedReason: 'remote_has_sson' };
+        }
+        if ((Number(existing.data.loggedInAt) || 0) >= params.loggedInAt - 5000) {
+          return { ok: false, updatedAt: Number(existing.data.updatedAt) || 0, skippedReason: 'remote_newer' };
+        }
+      }
+    }
+
+    const encrypted = encryptSharedCookies(config.token, validCookies);
+    const envelope: EncryptedSharedCloudEnvelope = {
+      schemaVersion: 1,
+      cipher: SHARED_CLOUD_CIPHER,
+      updatedAt: now,
+      loggedInAt: params.loggedInAt,
+      expiresAt: params.expiresAt,
+      sourceDevice: getDeviceLabel(),
+      accountHint: maskAccountHint(params.accountHint),
+      hasSson,
+      ...encrypted,
+    };
+
+    const put = await putRepoJsonFile(
+      config,
+      SHARED_CLOUD_SESSION_PATH,
+      envelope,
+      existing.exists ? existing.sha : undefined,
+      `sync(cinema): update shared cloud session (${envelope.sourceDevice})`
+    );
+    if (put.ok) {
+      return { ok: true, updatedAt: now };
+    }
+    if (!put.conflict || attempt >= 2) {
+      throw new Error(put.error);
+    }
+  }
+
+  return { ok: false, updatedAt: 0, skippedReason: 'conflict' };
 }

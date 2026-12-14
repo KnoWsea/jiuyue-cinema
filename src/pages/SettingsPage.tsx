@@ -45,9 +45,12 @@ export const SettingsPage: React.FC = () => {
     authStatus,
     user,
     cloudSession,
+    syncingCloudSession,
     loginCloud,
     logoutCloud,
     refreshAuth,
+    pullSharedCloudSessionNow,
+    pushSharedCloudSessionNow,
     syncConfig,
     accountSession,
     syncingAccount,
@@ -336,10 +339,21 @@ export const SettingsPage: React.FC = () => {
               </span>
               <span>最近探活：{cloudValidity.verifiedText}</span>
             </div>
+            {syncConfig && (
+              <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1.5 text-[10px] font-bold text-[#8CE6B4]">
+                <span className="truncate">
+                  {cloudSession?.syncedFromDevice
+                    ? `家庭共享已同步 · 来自 ${cloudSession.syncedFromDevice}`
+                    : cloudSession?.syncedAt
+                      ? `已加密同步至家庭共享（${formatDateTimeShort(cloudSession.syncedAt)}）`
+                      : '已开启家庭共享，任意一端登录全端免登'}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             data-tv-focusable="true"
@@ -349,6 +363,30 @@ export const SettingsPage: React.FC = () => {
             <LogIn className="h-3.5 w-3.5" />
             {authStatus === 'logged_in' ? '重新登录 / 刷新30天' : '登录天翼云盘'}
           </button>
+          {syncConfig && authStatus === 'logged_in' && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              disabled={syncingCloudSession}
+              onClick={() => void pushSharedCloudSessionNow(true)}
+              className="bistro-btn-soft px-3.5 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
+            >
+              <CloudUpload className={`h-3.5 w-3.5 ${syncingCloudSession ? 'animate-pulse' : ''}`} />
+              {syncingCloudSession ? '同步中…' : '同步到家庭'}
+            </button>
+          )}
+          {syncConfig && authStatus !== 'logged_in' && (
+            <button
+              type="button"
+              data-tv-focusable="true"
+              disabled={syncingCloudSession}
+              onClick={() => void pullSharedCloudSessionNow(true)}
+              className="bistro-btn-soft px-3.5 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingCloudSession ? 'animate-spin' : ''}`} />
+              {syncingCloudSession ? '拉取中…' : '拉取家庭登录态'}
+            </button>
+          )}
           {authStatus === 'logged_in' && (
             <button
               type="button"

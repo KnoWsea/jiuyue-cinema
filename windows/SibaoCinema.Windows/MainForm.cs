@@ -349,17 +349,43 @@ public sealed class MainForm : Form
         }
     }
 
+    public async Task<List<StoredCookie>> ExportCookiesAsync()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var cm = _apiWebView.CoreWebView2?.CookieManager ?? _webView.CoreWebView2?.CookieManager;
+            if (cm != null)
+            {
+                await _vault.MergeFromWebViewAsync(cm);
+            }
+        });
+        return _vault.ExportCookies();
+    }
+
+    public async Task<int> ImportCookiesAsync(List<StoredCookie> cookies, bool clearFirst)
+    {
+        int imported = 0;
+        await RunOnUiAsync(() =>
+        {
+            var cm = _apiWebView.CoreWebView2?.CookieManager ?? _webView.CoreWebView2?.CookieManager;
+            imported = _vault.ImportCookies(cookies, clearFirst, cm);
+            return Task.CompletedTask;
+        });
+        return imported;
+    }
+
     /// <summary>
     /// 在隐藏 WebView2 内走官方 loginUrl SSO 跳转链：
     /// 若已勾选「30天内自动登录」（保有 SSON Cookie），即使重启 App 后多线出口 IP 变动，
     /// 也会由浏览器引擎自动无感跳回 cloud.189.cn/web/main/ 并签发绑定到当前新 IP 的 COOKIE_LOGIN_USER。
     /// </summary>
-    public async Task SilentSsoRenewInCloudWebViewAsync()
+    public async Task<bool> SilentSsoRenewInCloudWebViewAsync()
     {
         await _apiReloadLock.WaitAsync();
         try
         {
             var settled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler<CoreWebView2NavigationCompletedEventArgs>? navHandler = null;
             await RunOnUiAsync(() =>
             {
                 var apiCore = _apiWebView.CoreWebView2;
@@ -368,31 +394,38 @@ public sealed class MainForm : Form
                     settled.TrySetResult(false);
                     return Task.CompletedTask;
                 }
-                void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
+                _vault.RestoreToWebView(apiCore.CookieManager);
+                navHandler = (_, _) =>
                 {
                     var cur = apiCore.Source ?? "";
-                    if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase) ||
-                        cur.Contains("cloud.189.cn/web/login", StringComparison.OrdinalIgnoreCase))
+                    if (cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase))
                     {
-                        apiCore.NavigationCompleted -= OnNav;
-                        settled.TrySetResult(cur.Contains("cloud.189.cn/web/main", StringComparison.OrdinalIgnoreCase));
+                        settled.TrySetResult(true);
                     }
-                }
-                apiCore.NavigationCompleted += OnNav;
+                    else if (cur.Contains("cloud.189.cn/web/login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        settled.TrySetResult(false);
+                    }
+                };
+                apiCore.NavigationCompleted += navHandler;
                 apiCore.Navigate("https://cloud.189.cn/api/portal/loginUrl.action?redirectURL=https%3A%2F%2Fcloud.189.cn%2Fweb%2Fmain%2F");
                 return Task.CompletedTask;
             });
 
-            await Task.WhenAny(settled.Task, Task.Delay(6500));
+            var winner = await Task.WhenAny(settled.Task, Task.Delay(7500));
+            bool ok = winner == settled.Task && settled.Task.Result;
             await Task.Delay(400);
             await RunOnUiAsync(async () =>
             {
-                if (_apiWebView.CoreWebView2 != null)
+                var apiCore = _apiWebView.CoreWebView2;
+                if (apiCore != null)
                 {
-                    await _vault.MergeFromWebViewAsync(_apiWebView.CoreWebView2.CookieManager);
+                    if (navHandler != null) apiCore.NavigationCompleted -= navHandler;
+                    await _vault.MergeFromWebViewAsync(apiCore.CookieManager);
                 }
             });
             _apiReadyTcs.TrySetResult(true);
+            return ok;
         }
         finally
         {

@@ -9,15 +9,22 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import androidx.activity.result.ActivityResult;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -33,11 +40,14 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONObject;
 
 /**
  * 天翼云盘网页版接口桥：
@@ -57,6 +67,7 @@ public class Cloud189Plugin extends Plugin {
     private static final String KEY_CLOUD_COOKIE = "cloud_189_cookie";
     private static final String KEY_API_COOKIE = "api_189_cookie";
     private static final String KEY_SSO_COOKIE = "sso_e189_cookie";
+    private static final String KEY_E189_COOKIE = "root_e189_cookie";
 
     @Override
     public void load() {
@@ -87,6 +98,10 @@ public class Cloud189Plugin extends Plugin {
             if (cSso != null && !cSso.trim().isEmpty()) {
                 ed.putString(KEY_SSO_COOKIE, cSso);
             }
+            String cE189 = cm.getCookie("https://e.189.cn/");
+            if (cE189 != null && !cE189.trim().isEmpty()) {
+                ed.putString(KEY_E189_COOKIE, cE189);
+            }
             ed.apply();
         } catch (Exception ignored) {}
     }
@@ -97,14 +112,15 @@ public class Cloud189Plugin extends Plugin {
             SharedPreferences sp = ctx.getSharedPreferences(COOKIE_PREFS, Context.MODE_PRIVATE);
             CookieManager cm = CookieManager.getInstance();
             cm.setAcceptCookie(true);
-            restoreOneOrigin(cm, "https://cloud.189.cn/", sp.getString(KEY_CLOUD_COOKIE, null));
-            restoreOneOrigin(cm, "https://api.cloud.189.cn/", sp.getString(KEY_API_COOKIE, null));
-            restoreOneOrigin(cm, "https://open.e.189.cn/", sp.getString(KEY_SSO_COOKIE, null));
+            restoreOneOrigin(cm, "https://cloud.189.cn/", sp.getString(KEY_CLOUD_COOKIE, null), null);
+            restoreOneOrigin(cm, "https://api.cloud.189.cn/", sp.getString(KEY_API_COOKIE, null), null);
+            restoreOneOrigin(cm, "https://e.189.cn/", sp.getString(KEY_E189_COOKIE, null), ".e.189.cn");
+            restoreOneOrigin(cm, "https://open.e.189.cn/", sp.getString(KEY_SSO_COOKIE, null), ".e.189.cn");
             cm.flush();
         } catch (Exception ignored) {}
     }
 
-    private static void restoreOneOrigin(CookieManager cm, String origin, String saved) {
+    private static void restoreOneOrigin(CookieManager cm, String origin, String saved, String domainAttr) {
         if (saved == null || saved.trim().isEmpty()) return;
         String current = cm.getCookie(origin);
         String[] parts = saved.split(";");
@@ -115,7 +131,10 @@ public class Cloud189Plugin extends Plugin {
             String name = kv.substring(0, eq).trim();
             // 仅补回当前 CookieManager 缺失的 Cookie（不覆盖已有的更新 Cookie）
             if (current == null || !current.contains(name + "=")) {
-                cm.setCookie(origin, kv + "; Path=/; Max-Age=2592000; Secure");
+                String suffix = domainAttr != null
+                    ? "; Domain=" + domainAttr + "; Path=/; Max-Age=2592000; Secure"
+                    : "; Path=/; Max-Age=2592000; Secure";
+                cm.setCookie(origin, kv + suffix);
             }
         }
     }
@@ -431,6 +450,259 @@ public class Cloud189Plugin extends Plugin {
         cm.removeAllCookies(ok -> {
             cm.flush();
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void exportCookies(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            restorePersistedCookies(ctx);
+            CookieManager cm = CookieManager.getInstance();
+            cm.flush();
+
+            long exp = (System.currentTimeMillis() / 1000L) + 30L * 24L * 3600L;
+            LinkedHashMap<String, JSObject> dedup = new LinkedHashMap<>();
+
+            collectOriginCookies(cm, "https://e.189.cn/", ".e.189.cn", exp, dedup);
+            collectOriginCookies(cm, "https://open.e.189.cn/", ".e.189.cn", exp, dedup);
+            collectOriginCookies(cm, "https://cloud.189.cn/", ".cloud.189.cn", exp, dedup);
+            collectOriginCookies(cm, "https://api.cloud.189.cn/", "api.cloud.189.cn", exp, dedup);
+
+            JSArray arr = new JSArray();
+            for (JSObject item : dedup.values()) {
+                arr.put(item);
+            }
+            JSObject res = new JSObject();
+            res.put("cookies", arr);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("导出云盘凭证失败：" + e.getMessage());
+        }
+    }
+
+    private static void collectOriginCookies(
+        CookieManager cm,
+        String origin,
+        String domainLabel,
+        long expUnix,
+        LinkedHashMap<String, JSObject> out
+    ) {
+        String raw = cm.getCookie(origin);
+        if (raw == null || raw.trim().isEmpty()) return;
+        String[] parts = raw.split(";");
+        for (String p : parts) {
+            String kv = p.trim();
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String name = kv.substring(0, eq).trim();
+            String value = kv.substring(eq + 1).trim();
+            if (name.isEmpty()) continue;
+
+            String finalDomain = domainLabel;
+            if (".cloud.189.cn".equals(domainLabel) && !"COOKIE_LOGIN_USER".equalsIgnoreCase(name)) {
+                finalDomain = "cloud.189.cn";
+            }
+            if ("api.cloud.189.cn".equals(domainLabel)) {
+                JSObject existingCloud = out.get(".cloud.189.cn|" + name);
+                if (existingCloud != null && value.equals(existingCloud.optString("value"))) continue;
+                JSObject existingRoot = out.get("cloud.189.cn|" + name);
+                if (existingRoot != null && value.equals(existingRoot.optString("value"))) continue;
+            }
+            String key = finalDomain + "|" + name;
+            JSObject obj = new JSObject();
+            obj.put("name", name);
+            obj.put("value", value);
+            obj.put("domain", finalDomain);
+            obj.put("path", "/");
+            obj.put("secure", true);
+            obj.put("httpOnly", "SSON".equalsIgnoreCase(name) || "COOKIE_LOGIN_USER".equalsIgnoreCase(name) || "OPENINFO".equalsIgnoreCase(name));
+            obj.put("expiresUnix", expUnix);
+            out.put(key, obj);
+        }
+    }
+
+    @PluginMethod
+    public void importCookies(PluginCall call) {
+        final JSArray arr = call.getArray("cookies");
+        final boolean clearFirst = Boolean.TRUE.equals(call.getBoolean("clearFirst", true));
+        Activity act = getActivity();
+        if (act == null) {
+            call.reject("无法获取 Activity 上下文");
+            return;
+        }
+
+        Runnable applyCookies = () -> {
+            try {
+                CookieManager cm = CookieManager.getInstance();
+                cm.setAcceptCookie(true);
+                int imported = 0;
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject item = arr.optJSONObject(i);
+                        if (item == null) continue;
+                        String name = item.optString("name", "").trim();
+                        String value = item.optString("value", "");
+                        String domain = item.optString("domain", "").trim().toLowerCase();
+                        String path = item.optString("path", "/").trim();
+                        if (path.isEmpty()) path = "/";
+                        boolean secure = item.optBoolean("secure", true);
+                        if (name.isEmpty() || domain.isEmpty() || !domain.contains("189.cn")) continue;
+
+                        String secureAttr = secure ? "; Secure" : "";
+                        if (domain.equals("e.189.cn") || domain.equals(".e.189.cn") || domain.endsWith(".e.189.cn")) {
+                            String cookieStr = name + "=" + value + "; Domain=.e.189.cn; Path=" + path + "; Max-Age=2592000" + secureAttr;
+                            cm.setCookie("https://e.189.cn/", cookieStr);
+                            cm.setCookie("https://open.e.189.cn/", cookieStr);
+                        } else if (domain.equals(".cloud.189.cn")) {
+                            String cookieStr = name + "=" + value + "; Domain=.cloud.189.cn; Path=" + path + "; Max-Age=2592000" + secureAttr;
+                            cm.setCookie("https://cloud.189.cn/", cookieStr);
+                            cm.setCookie("https://api.cloud.189.cn/", cookieStr);
+                        } else {
+                            String bareHost = domain.startsWith(".") ? domain.substring(1) : domain;
+                            String cookieStr = name + "=" + value + "; Path=" + path + "; Max-Age=2592000" + secureAttr;
+                            cm.setCookie("https://" + bareHost + "/", cookieStr);
+                        }
+                        imported++;
+                    }
+                }
+                cm.flush();
+                persistCookies(getContext());
+                JSObject res = new JSObject();
+                res.put("imported", imported);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("导入云盘凭证失败：" + e.getMessage());
+            }
+        };
+
+        act.runOnUiThread(() -> {
+            if (clearFirst) {
+                clearPersistedCookies(getContext());
+                CookieManager cm = CookieManager.getInstance();
+                cm.removeAllCookies(ok -> {
+                    cm.flush();
+                    applyCookies.run();
+                });
+            } else {
+                applyCookies.run();
+            }
+        });
+    }
+
+    /**
+     * 使用后台无界面 WebView 走一次天翼云盘官方 loginUrl SSO 跳转链：
+     * 利用已同步/持久化的 30 天 SSON Cookie 自动为当前设备 IP 签发全新的 COOKIE_LOGIN_USER。
+     */
+    @PluginMethod
+    public void silentRenew(PluginCall call) {
+        Activity act = getActivity();
+        if (act == null) {
+            JSObject res = new JSObject();
+            res.put("renewed", false);
+            call.resolve(res);
+            return;
+        }
+        act.runOnUiThread(() -> {
+            try {
+                final Handler handler = new Handler(Looper.getMainLooper());
+                final AtomicBoolean settled = new AtomicBoolean(false);
+                final WebView wv = new WebView(act);
+                WebSettings ws = wv.getSettings();
+                ws.setJavaScriptEnabled(true);
+                ws.setDomStorageEnabled(true);
+                ws.setUserAgentString(LoginActivity.DESKTOP_UA);
+                ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+                CookieManager cm = CookieManager.getInstance();
+                cm.setAcceptCookie(true);
+                cm.setAcceptThirdPartyCookies(wv, true);
+
+                final Runnable[] loginFailTask = new Runnable[1];
+                final Runnable[] timeoutTask = new Runnable[1];
+
+                final Runnable finishOk = () -> {
+                    if (!settled.compareAndSet(false, true)) return;
+                    if (loginFailTask[0] != null) handler.removeCallbacks(loginFailTask[0]);
+                    if (timeoutTask[0] != null) handler.removeCallbacks(timeoutTask[0]);
+                    handler.postDelayed(() -> {
+                        try {
+                            CookieManager.getInstance().flush();
+                            persistCookies(getContext());
+                        } catch (Exception ignored) {}
+                        try {
+                            wv.stopLoading();
+                            wv.setWebViewClient(new WebViewClient());
+                            wv.destroy();
+                        } catch (Exception ignored) {}
+                        JSObject res = new JSObject();
+                        res.put("renewed", true);
+                        call.resolve(res);
+                    }, 350L);
+                };
+
+                final Runnable finishFail = () -> {
+                    if (!settled.compareAndSet(false, true)) return;
+                    if (loginFailTask[0] != null) handler.removeCallbacks(loginFailTask[0]);
+                    if (timeoutTask[0] != null) handler.removeCallbacks(timeoutTask[0]);
+                    handler.postDelayed(() -> {
+                        try {
+                            CookieManager.getInstance().flush();
+                            persistCookies(getContext());
+                        } catch (Exception ignored) {}
+                        try {
+                            wv.stopLoading();
+                            wv.setWebViewClient(new WebViewClient());
+                            wv.destroy();
+                        } catch (Exception ignored) {}
+                        JSObject res = new JSObject();
+                        res.put("renewed", false);
+                        call.resolve(res);
+                    }, 50L);
+                };
+
+                wv.setWebViewClient(new WebViewClient() {
+                    private void inspect(String url, boolean finishedPage) {
+                        if (url == null || settled.get()) return;
+                        String low = url.toLowerCase();
+                        if (low.contains("cloud.189.cn/web/main")) {
+                            finishOk.run();
+                        } else if (finishedPage && low.contains("cloud.189.cn/web/login")) {
+                            if (loginFailTask[0] != null) handler.removeCallbacks(loginFailTask[0]);
+                            loginFailTask[0] = () -> {
+                                String cur = wv.getUrl();
+                                if (cur != null && cur.toLowerCase().contains("cloud.189.cn/web/main")) {
+                                    finishOk.run();
+                                } else {
+                                    finishFail.run();
+                                }
+                            };
+                            handler.postDelayed(loginFailTask[0], 1400L);
+                        }
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        inspect(request.getUrl().toString(), false);
+                        return false;
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        super.onPageFinished(view, url);
+                        inspect(url, true);
+                    }
+                });
+
+                timeoutTask[0] = finishFail;
+                handler.postDelayed(timeoutTask[0], 8500L);
+
+                wv.loadUrl("https://cloud.189.cn/api/portal/loginUrl.action?redirectURL=https%3A%2F%2Fcloud.189.cn%2Fweb%2Fmain%2F");
+            } catch (Exception e) {
+                JSObject res = new JSObject();
+                res.put("renewed", false);
+                call.resolve(res);
+            }
         });
     }
 
