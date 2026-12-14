@@ -16,6 +16,7 @@ import {
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
+import { prefetchEpisodeStream } from '../engine/cloud189';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import { isEpisodeWatched } from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
@@ -135,6 +136,16 @@ export const HomePage: React.FC = () => {
     }
     return list;
   }, [cloudLoggedIn, progressMap, shows]);
+
+  // 静默预热首页「继续观看」首条剧集的 CDN 直链与头尾索引，点击即可秒播
+  const topContinueFileId = continueList[0]?.episode.fileId || '';
+  useEffect(() => {
+    if (!cloudLoggedIn || !topContinueFileId) return;
+    const t = window.setTimeout(() => {
+      void prefetchEpisodeStream(topContinueFileId, true);
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [cloudLoggedIn, topContinueFileId]);
 
   return (
     <div

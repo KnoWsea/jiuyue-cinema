@@ -125,20 +125,21 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全端共享天翼云盘登录态（私有仓加密同步，一端登录全端免登）"
+        title = "秒开秒拖大升级：加载展示剧集封面 + 6 线程本机并发流媒体加速"
         notes = [
-            "新增家庭共享天翼云盘登录态：任意一端登录后自动加密同步至私有仓，其余设备打开自动静默换票免登",
-            "本次升级包含原生 Cookie 同步与无感 SSO 换票能力，升级一次安装包后后续继续支持免重装秒更",
+            "加载视频时直接展示当前集缓存高清封面，彻底告别系统灰圆默认播放图标",
+            "新增 6 线程本机并发 Range 预读代理（32MB 滑动缓存 + 头尾索引预热）与直链智能预取，起播与拖动大幅提速",
+            "优化进度条拖动松手提交与已缓冲区间可视化，拖动更丝滑不卡连接",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全端共享天翼云盘登录态（手机/电脑登一次，投影仪自动免登）"
+        title = "秒开秒拖大升级：加载展示剧集封面 + 6 线程本机并发流媒体加速"
         notes = [
-            "新增家庭共享天翼云盘登录态：手机或电脑登录后加密同步至私有仓，投影仪打开自动静默换票免扫码",
-            "本次升级包含原生 Cookie 同步与无感 SSO 换票能力，安装一次新版后后续继续支持免重装热更",
+            "加载视频时直接展示本集高清封面，首帧解码平滑淡出，彻底去除系统灰圆默认图",
+            "新增 6 线程本机并发 Range 预读代理（32MB 滑动缓存 + 头尾索引预热）与遥控器焦点直链预取，起播快进更流畅",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

@@ -27,6 +27,7 @@ public sealed class Cloud189Bridge
     private readonly string _coversDir;
     private readonly string _logPath;
     private readonly HttpClient _http;
+    private readonly LocalStreamProxy _streamProxy;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _imgLocks = new(StringComparer.Ordinal);
 
     private void Log(string msg)
@@ -66,6 +67,13 @@ public sealed class Cloud189Bridge
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
+        _streamProxy = new LocalStreamProxy(_http, _vault, Log);
+    }
+
+    public void Shutdown()
+    {
+        try { _streamProxy.Dispose(); } catch { }
+        try { _http.Dispose(); } catch { }
     }
 
     public const string PreloadBridgeScript = """
@@ -91,6 +99,7 @@ public sealed class Cloud189Bridge
             openLogin: function(opts) { return call('openLogin', opts); },
             request: function(opts) { return call('request', opts); },
             resolveRedirect: function(opts) { return call('resolveRedirect', opts); },
+            prepareStream: function(opts) { return call('prepareStream', opts); },
             getCachedImagePath: function(opts) { return call('getCachedImagePath', opts); },
             cacheImage: function(opts) { return call('cacheImage', opts); },
             clearImageCache: function() { return call('clearImageCache', {}); },
@@ -138,6 +147,7 @@ public sealed class Cloud189Bridge
                     "openLogin" => await HandleOpenLoginAsync(payload),
                     "request" => await HandleRequestAsync(payload),
                     "resolveRedirect" => await HandleResolveRedirectAsync(payload),
+                    "prepareStream" => await HandlePrepareStreamAsync(payload),
                     "getCachedImagePath" => HandleGetCachedImagePath(payload),
                     "cacheImage" => await HandleCacheImageAsync(payload),
                     "clearImageCache" => HandleClearImageCache(),
@@ -239,6 +249,23 @@ public sealed class Cloud189Bridge
         }
         Log($"silentRenew -> {ok}");
         return new { renewed = ok };
+    }
+
+    private async Task<object> HandlePrepareStreamAsync(JsonElement payload)
+    {
+        var key = GetString(payload, "key");
+        var url = GetString(payload, "url");
+        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(url))
+            throw new ArgumentException("缺少 key 或 url");
+
+        long totalSize = 0;
+        if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("totalSize", out var tsEl))
+        {
+            if (tsEl.ValueKind == JsonValueKind.Number && tsEl.TryGetInt64(out var v)) totalSize = v;
+        }
+        bool warmup = GetBool(payload, "warmup", false);
+        var (proxyUrl, resolvedSize, ct) = await _streamProxy.PrepareStreamAsync(key!, url!, totalSize, warmup);
+        return new { proxyUrl, totalSize = resolvedSize, contentType = ct };
     }
 
     private async Task<object> HandleOpenLoginAsync(JsonElement payload)

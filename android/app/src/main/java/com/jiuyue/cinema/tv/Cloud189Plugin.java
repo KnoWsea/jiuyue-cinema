@@ -61,6 +61,18 @@ public class Cloud189Plugin extends Plugin {
 
     private static final ExecutorService IO = Executors.newFixedThreadPool(6);
     private static final ConcurrentHashMap<String, Object> IMG_LOCKS = new ConcurrentHashMap<>();
+    private static volatile LocalStreamProxy STREAM_PROXY = null;
+    private static final Object STREAM_PROXY_LOCK = new Object();
+
+    private static LocalStreamProxy ensureStreamProxy() throws Exception {
+        if (STREAM_PROXY != null) return STREAM_PROXY;
+        synchronized (STREAM_PROXY_LOCK) {
+            if (STREAM_PROXY == null) {
+                STREAM_PROXY = new LocalStreamProxy();
+            }
+            return STREAM_PROXY;
+        }
+    }
     private static final long MAX_IMG_CACHE_BYTES = 90L * 1024L * 1024L;
     private static final int MAX_IMG_CACHE_FILES = 600;
     static final String COOKIE_PREFS = "jyc_cloud_cookie_vault";
@@ -257,6 +269,44 @@ public class Cloud189Plugin extends Plugin {
                 call.reject("跳转次数过多");
             } catch (Exception e) {
                 call.reject("解析播放地址失败：" + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void prepareStream(PluginCall call) {
+        final String key = call.getString("key");
+        final String url = call.getString("url");
+        if (key == null || key.trim().isEmpty() || url == null || url.trim().isEmpty()) {
+            call.reject("缺少 key 或 url");
+            return;
+        }
+        long knownTotalSize = 0L;
+        try {
+            Object rawTs = call.getData().opt("totalSize");
+            if (rawTs instanceof Number) {
+                knownTotalSize = ((Number) rawTs).longValue();
+            }
+        } catch (Exception ignored) {}
+        final long totalSizeArg = knownTotalSize;
+        final boolean warmup = Boolean.TRUE.equals(call.getBoolean("warmup", false));
+
+        IO.execute(() -> {
+            try {
+                LocalStreamProxy proxy = ensureStreamProxy();
+                LocalStreamProxy.PreparedResult r = proxy.prepareStream(key, url, totalSizeArg, warmup);
+                JSObject res = new JSObject();
+                res.put("proxyUrl", r.proxyUrl);
+                res.put("totalSize", r.totalSize);
+                res.put("contentType", r.contentType);
+                call.resolve(res);
+            } catch (Exception e) {
+                // 若代理起服异常，平滑降级返回原直链，绝不阻塞播放
+                JSObject fallback = new JSObject();
+                fallback.put("proxyUrl", url);
+                fallback.put("totalSize", totalSizeArg);
+                fallback.put("contentType", "video/mp4");
+                call.resolve(fallback);
             }
         });
     }

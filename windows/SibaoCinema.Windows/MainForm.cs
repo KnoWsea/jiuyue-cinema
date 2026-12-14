@@ -84,6 +84,7 @@ public sealed class MainForm : Form
         _apiWebView.SendToBack();
 
         Shown += async (_, _) => await InitializeAsync();
+        FormClosed += (_, _) => _bridge.Shutdown();
     }
 
     protected override void OnHandleCreated(EventArgs e)

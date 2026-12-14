@@ -25,6 +25,12 @@ interface Cloud189Native {
     body?: string;
   }): Promise<NativeResponse>;
   resolveRedirect(options: { url: string }): Promise<{ status: number; url: string; contentRange?: string }>;
+  prepareStream?(options: {
+    key: string;
+    url: string;
+    totalSize?: number;
+    warmup?: boolean;
+  }): Promise<{ proxyUrl: string; totalSize: number; contentType?: string }>;
   getCachedImagePath(options: { key: string }): Promise<{ hit: boolean; path?: string; size?: number }>;
   cacheImage(options: { key: string; url: string }): Promise<{ path: string; size?: number; cached?: boolean }>;
   clearImageCache(): Promise<{ removed: number }>;
@@ -63,6 +69,13 @@ export const Cloud189: Cloud189Native = {
   openLogin: (opts) => (getDesktopBridge() || CapacitorCloud189).openLogin(opts),
   request: (opts) => (getDesktopBridge() || CapacitorCloud189).request(opts),
   resolveRedirect: (opts) => (getDesktopBridge() || CapacitorCloud189).resolveRedirect(opts),
+  prepareStream: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.prepareStream !== 'function') {
+      return { proxyUrl: opts.url, totalSize: opts.totalSize || 0, contentType: 'video/mp4' };
+    }
+    return impl.prepareStream(opts);
+  },
   getCachedImagePath: (opts) => (getDesktopBridge() || CapacitorCloud189).getCachedImagePath(opts),
   cacheImage: (opts) => (getDesktopBridge() || CapacitorCloud189).cacheImage(opts),
   clearImageCache: () => (getDesktopBridge() || CapacitorCloud189).clearImageCache(),
@@ -360,16 +373,129 @@ export async function getFileText(fileId: string): Promise<string> {
   return r2.body || '';
 }
 
-// ---------------- 视频播放地址 ----------------
+// ---------------- 视频播放地址（带 20 分钟直链缓存、单飞合并、DNS 预连接与本机多线程并发代理） ----------------
+
+interface ResolvedPlayEntry {
+  directUrl: string;
+  proxyUrl?: string;
+  totalSize: number;
+  kbps?: number;
+  at: number;
+}
+
+const PLAY_URL_TTL = 20 * 60 * 1000;
+const playUrlCache = new Map<string, ResolvedPlayEntry>();
+const playUrlInFlight = new Map<string, Promise<ResolvedPlayEntry>>();
+const preconnectedOrigins = new Set<string>();
+
+function parseTotalSizeFromContentRange(cr?: string): number {
+  if (!cr) return 0;
+  const m = cr.match(/\/(\d+)\s*$/);
+  return m ? Number(m[1]) || 0 : 0;
+}
+
+function preconnectOrigin(rawUrl: string): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const origin = new URL(rawUrl).origin;
+    if (!origin.startsWith('http') || preconnectedOrigins.has(origin)) return;
+    preconnectedOrigins.add(origin);
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = origin;
+    document.head.appendChild(link);
+  } catch {
+    // ignore
+  }
+}
+
+async function resolvePlayEntry(fileId: string, forceRefresh = false): Promise<ResolvedPlayEntry> {
+  if (!forceRefresh) {
+    const hit = playUrlCache.get(fileId);
+    if (hit && Date.now() - hit.at < PLAY_URL_TTL) {
+      return hit;
+    }
+    const inflight = playUrlInFlight.get(fileId);
+    if (inflight) return inflight;
+  } else {
+    playUrlCache.delete(fileId);
+  }
+
+  const task = (async (): Promise<ResolvedPlayEntry> => {
+    const d = await apiGet(`/api/portal/getNewVlcVideoPlayUrl.action?fileId=${encodeURIComponent(fileId)}&type=2`);
+    const raw = String(d?.normal?.url || '').replace(/&amp;/g, '&');
+    if (!raw) throw new Error(d?.res_message || d?.normal?.message || '获取播放地址失败');
+    const r = await Cloud189.resolveRedirect({ url: raw });
+    preconnectOrigin(r.url);
+    const totalSize = parseTotalSizeFromContentRange(r.contentRange);
+    const entry: ResolvedPlayEntry = {
+      directUrl: r.url,
+      totalSize,
+      kbps: d?.normal?.videoKbps,
+      at: Date.now(),
+    };
+    playUrlCache.set(fileId, entry);
+    return entry;
+  })();
+
+  playUrlInFlight.set(fileId, task);
+  try {
+    return await task;
+  } finally {
+    if (playUrlInFlight.get(fileId) === task) {
+      playUrlInFlight.delete(fileId);
+    }
+  }
+}
 
 /**
- * 取网页版在线播放地址（原画），并解析成 CDN 地址。
- * 网页给的播放地址大约只能跳转 6 次，CDN 地址可以反复 Range 拖动。
+ * 静默预热指定剧集的播放地址与本机并发代理（可选预读首片与末尾 moov 索引）：
+ * - 在首页「继续观看」、详情页主播放/焦点集、当前集播起来后的下一集调用
+ * - 真正点播放时 0ms 跳过接口与 302 跳转，秒进视频首帧
  */
-export async function getPlayableUrl(fileId: string): Promise<{ url: string; kbps?: number }> {
-  const d = await apiGet(`/api/portal/getNewVlcVideoPlayUrl.action?fileId=${encodeURIComponent(fileId)}&type=2`);
-  const raw = String(d?.normal?.url || '').replace(/&amp;/g, '&');
-  if (!raw) throw new Error(d?.res_message || d?.normal?.message || '获取播放地址失败');
-  const r = await Cloud189.resolveRedirect({ url: raw });
-  return { url: r.url, kbps: d?.normal?.videoKbps };
+export async function prefetchEpisodeStream(fileId: string, warmupBytes = false): Promise<void> {
+  if (!isNativeCloud() || !fileId) return;
+  try {
+    const entry = await resolvePlayEntry(fileId, false);
+    if (warmupBytes) {
+      const prepared = await Cloud189.prepareStream?.({
+        key: fileId,
+        url: entry.directUrl,
+        totalSize: entry.totalSize,
+        warmup: true,
+      });
+      if (prepared?.proxyUrl) {
+        entry.proxyUrl = prepared.proxyUrl;
+        if (prepared.totalSize > 0) entry.totalSize = prepared.totalSize;
+      }
+    }
+  } catch {
+    // 后台预取失败静默忽略，不影响正常交互
+  }
+}
+
+/**
+ * 取网页版在线播放地址（原画），并自动挂载本机 6 线程并发 Range 加速代理（支持 32~64MB 内存预读与秒拖）。
+ */
+export async function getPlayableUrl(
+  fileId: string,
+  forceRefresh = false
+): Promise<{ url: string; directUrl: string; kbps?: number }> {
+  const entry = await resolvePlayEntry(fileId, forceRefresh);
+  try {
+    const prepared = await Cloud189.prepareStream?.({
+      key: fileId,
+      url: entry.directUrl,
+      totalSize: entry.totalSize,
+      warmup: true,
+    });
+    if (prepared?.proxyUrl) {
+      entry.proxyUrl = prepared.proxyUrl;
+      if (prepared.totalSize > 0) entry.totalSize = prepared.totalSize;
+      return { url: prepared.proxyUrl, directUrl: entry.directUrl, kbps: entry.kbps };
+    }
+  } catch {
+    // 降级直连 CDN
+  }
+  return { url: entry.directUrl, directUrl: entry.directUrl, kbps: entry.kbps };
 }

@@ -19,7 +19,15 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
-import { Cloud189, getFileText, getPlayableUrl, isDesktopCloud, isNativeCloud } from '../engine/cloud189';
+import { CloudImage } from '../components/CloudImage';
+import {
+  Cloud189,
+  getFileText,
+  getPlayableUrl,
+  isDesktopCloud,
+  isNativeCloud,
+  prefetchEpisodeStream,
+} from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
 import { findEpisode } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
@@ -33,6 +41,9 @@ interface PlayerPageProps {
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+// 透明 1x1 像素占位图：彻底屏蔽 Android WebView 在 <video> 首帧未解码前绘制的灰色大圆播放图标
+const TRANSPARENT_POSTER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 type GestureMode = 'none' | 'longpress' | 'seek' | 'volume' | 'brightness';
 
@@ -93,9 +104,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [streamUrl, setStreamUrl] = useState('');
   const [loading, setLoading] = useState(true);
+  const [firstFrameReady, setFirstFrameReady] = useState(false);
   const [error, setError] = useState('');
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const scrubTimeRef = useRef<number | null>(null);
   const [duration, setDuration] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [hudVisible, setHudVisible] = useState(true);
@@ -218,18 +233,67 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     [duration, episode, loc, recordProgress, rootId]
   );
 
-  const fetchStream = useCallback(async (targetFileId: string, resumeAt: number) => {
+  const fetchStream = useCallback(async (targetFileId: string, resumeAt: number, forceRefresh = false) => {
     setLoading(true);
+    setFirstFrameReady(false);
+    setBufferedEnd(0);
     setError('');
     resumePosRef.current = resumeAt;
     try {
-      const res = await getPlayableUrl(targetFileId);
+      const res = await getPlayableUrl(targetFileId, forceRefresh);
       setStreamUrl(res.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : '获取播放地址失败');
       setLoading(false);
     }
   }, []);
+
+  // 当前集首帧播起来 3 秒后，后台静默预热下一集直链与头尾索引，实现切集秒播
+  const nextEpisodeFileId = nextTarget?.episode.fileId || '';
+  useEffect(() => {
+    if (!firstFrameReady || !nextEpisodeFileId) return;
+    const t = window.setTimeout(() => {
+      void prefetchEpisodeStream(nextEpisodeFileId, true);
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [firstFrameReady, nextEpisodeFileId]);
+
+  const updateBufferedEnd = useCallback((v: HTMLVideoElement) => {
+    try {
+      const b = v.buffered;
+      if (!b || b.length === 0) return;
+      const cur = v.currentTime || 0;
+      let best = 0;
+      for (let i = 0; i < b.length; i++) {
+        const s = b.start(i);
+        const e = b.end(i);
+        if (cur >= s - 1 && cur <= e + 1) {
+          best = Math.max(best, e);
+        }
+      }
+      if (best === 0 && b.length > 0) {
+        best = b.end(b.length - 1);
+      }
+      setBufferedEnd(best);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const commitScrub = useCallback(() => {
+    const t = scrubTimeRef.current;
+    if (t === null) return;
+    scrubTimeRef.current = null;
+    setScrubTime(null);
+    setCurrentTime(t);
+    if (videoRef.current && Number.isFinite(t)) {
+      videoRef.current.currentTime = t;
+      if (videoRef.current.paused) {
+        void videoRef.current.play().catch(() => {});
+      }
+    }
+    bumpHud();
+  }, [bumpHud]);
 
   useEffect(() => {
     if (!episode) return;
@@ -638,6 +702,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       <video
         ref={videoRef}
         src={streamUrl || undefined}
+        poster={TRANSPARENT_POSTER}
+        preload="auto"
         playsInline
         autoPlay
         className={`h-full w-full bg-black ${fillMode === 'cover' ? 'object-cover' : 'object-contain'}`}
@@ -652,18 +718,44 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             v.currentTime = resumePosRef.current;
             flashHint(`已续播 ${formatDuration(resumePosRef.current)}`);
           }
-          setLoading(false);
+          updateBufferedEnd(v);
           void v.play().catch(() => {});
         }}
-        onPlaying={() => {
+        onLoadedData={(e) => {
+          const v = e.currentTarget;
+          if (v.readyState >= 2) {
+            setFirstFrameReady(true);
+            setLoading(false);
+          }
+          updateBufferedEnd(v);
+        }}
+        onCanPlay={(e) => {
+          const v = e.currentTarget;
+          if (v.readyState >= 2) {
+            setFirstFrameReady(true);
+            setLoading(false);
+          }
+          updateBufferedEnd(v);
+        }}
+        onProgress={(e) => updateBufferedEnd(e.currentTarget)}
+        onPlaying={(e) => {
           setPlaying(true);
+          setFirstFrameReady(true);
           setLoading(false);
+          updateBufferedEnd(e.currentTarget);
         }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setLoading(true)}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
-          setCurrentTime(v.currentTime || 0);
+          if (scrubTimeRef.current === null) {
+            setCurrentTime(v.currentTime || 0);
+          }
+          if (!firstFrameReady && v.currentTime > 0 && v.readyState >= 2) {
+            setFirstFrameReady(true);
+            setLoading(false);
+          }
+          updateBufferedEnd(v);
           if (Date.now() - lastSavedRef.current >= 10_000) {
             persistProgress(false);
           }
@@ -683,7 +775,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             retriedRef.current = true;
             const at = videoRef.current?.currentTime || resumePosRef.current || 0;
             flashHint('播放地址已刷新，正在续播…');
-            void fetchStream(episode.fileId, at);
+            void fetchStream(episode.fileId, at, true);
           } else {
             setLoading(false);
             setError('视频播放失败（可能是网络抖动或天翼登录过期）');
@@ -692,6 +784,31 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       >
         {subEnabled && subUrl && <track kind="subtitles" src={subUrl} srcLang="zh" label="中文字幕" default />}
       </video>
+
+      {/* 首帧出画前的全屏剧集封面背景（彻底取代 WebView 灰圆默认播放图标，首帧解码后平滑淡出） */}
+      {!error && (
+        <div
+          className={`pointer-events-none absolute inset-0 z-10 overflow-hidden bg-black transition-opacity duration-200 ${
+            firstFrameReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <CloudImage
+            fileId={episode.coverFileId || show.fanartFileId || show.posterFileId}
+            directUrl={episode.thumbUrl}
+            fallbackUrl={show.fallbackImage}
+            alt={episode.title}
+            className="h-full w-full object-cover scale-[1.02] brightness-[0.65]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/45" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-6 text-center text-white">
+            <Loader2 className="h-10 w-10 animate-spin text-white drop-shadow" />
+            <div className="text-sm md:text-base font-extrabold text-white drop-shadow line-clamp-1 max-w-xl">
+              {loc.index + 1}、{episode.title}
+            </div>
+            <span className="text-xs font-bold text-white/85 drop-shadow">正在多线程加速缓冲原画…</span>
+          </div>
+        </div>
+      )}
 
       {/* 长按 2.0x 倍速顶部胶囊 */}
       {boost2x && (
@@ -741,18 +858,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 加载中 */}
-      {loading && !error && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/35 text-white">
-          <Loader2 className="h-10 w-10 animate-spin text-white" />
-          <span className="text-xs font-bold">正在加载原画视频流…</span>
+      {/* 播中拖动/缓冲加载提示（首帧未就绪时由上方封面层承接，不重复叠两层转圈） */}
+      {loading && firstFrameReady && !error && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/25 text-white">
+          <Loader2 className="h-9 w-9 animate-spin text-white drop-shadow" />
+          <span className="text-xs font-bold drop-shadow">正在极速缓冲…</span>
         </div>
       )}
 
       {/* 错误提示 */}
       {error && (
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-white"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-white"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="text-sm font-extrabold text-white">{error}</div>
@@ -778,7 +895,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
       {/* 轻提示 */}
       {seekHint && !seekPreview && !boost2x && (
-        <div className="pointer-events-none absolute inset-x-0 top-1/4 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 top-1/4 z-30 flex justify-center">
           <div className="rounded-2xl bg-black/75 px-4 py-2 text-sm font-extrabold text-white backdrop-blur-md tabular-nums">
             {seekHint}
           </div>
@@ -808,7 +925,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
       {/* 顶底控制条（更低矮紧凑，减少遮挡画面） */}
       {hudVisible && !locked && !error && (
-        <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 pointer-events-none">
+        <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 pointer-events-none">
           {/* 顶栏 */}
           <div
             className="pointer-events-auto flex items-center justify-between gap-2.5 px-3 md:px-6 pt-2.5 pb-1 safe-top text-white"
@@ -925,32 +1042,52 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 text-[11px] font-extrabold tabular-nums">
-              <span className="min-w-[38px] text-right">{formatDuration(currentTime)}</span>
               {(() => {
-                const playPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+                const shownTime = scrubTime !== null ? scrubTime : currentTime;
+                const playPct = duration > 0 ? Math.min(100, Math.max(0, (shownTime / duration) * 100)) : 0;
+                const bufPct = duration > 0 ? Math.min(100, Math.max(playPct, (bufferedEnd / duration) * 100)) : playPct;
                 return (
-                  <div className="relative flex-1 flex items-center h-6">
-                    <input
-                      type="range"
-                      min={0}
-                      max={duration || 1}
-                      step={1}
-                      value={Math.min(currentTime, duration || 1)}
-                      onChange={(e) => {
-                        const t = Number(e.target.value);
-                        setCurrentTime(t);
-                        if (videoRef.current) videoRef.current.currentTime = t;
-                        bumpHud();
-                      }}
-                      className="cinema-seek-range w-full cursor-pointer"
-                      style={{
-                        background: `linear-gradient(to right, rgba(226, 229, 234, 0.92) 0%, rgba(226, 229, 234, 0.92) ${playPct}%, rgba(255, 255, 255, 0.25) ${playPct}%, rgba(255, 255, 255, 0.25) 100%)`,
-                      }}
-                    />
-                  </div>
+                  <>
+                    <span className="min-w-[38px] text-right">{formatDuration(shownTime)}</span>
+                    <div className="relative flex-1 flex items-center h-6">
+                      {scrubTime !== null && (
+                        <div
+                          className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-full bg-black/80 border border-white/25 px-2.5 py-0.5 text-[11px] font-extrabold text-white shadow-lg backdrop-blur-md tabular-nums"
+                          style={{ left: `${Math.min(94, Math.max(6, playPct))}%` }}
+                        >
+                          {formatDuration(scrubTime)}
+                        </div>
+                      )}
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration || 1}
+                        step={1}
+                        value={Math.min(shownTime, duration || 1)}
+                        onChange={(e) => {
+                          const t = Number(e.target.value);
+                          scrubTimeRef.current = t;
+                          setScrubTime(t);
+                          bumpHud();
+                        }}
+                        onPointerUp={commitScrub}
+                        onTouchEnd={commitScrub}
+                        onMouseUp={commitScrub}
+                        onKeyUp={(e) => {
+                          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Enter') {
+                            commitScrub();
+                          }
+                        }}
+                        className="cinema-seek-range w-full cursor-pointer"
+                        style={{
+                          background: `linear-gradient(to right, rgba(226, 229, 234, 0.94) 0%, rgba(226, 229, 234, 0.94) ${playPct}%, rgba(255, 255, 255, 0.42) ${playPct}%, rgba(255, 255, 255, 0.42) ${bufPct}%, rgba(255, 255, 255, 0.22) ${bufPct}%, rgba(255, 255, 255, 0.22) 100%)`,
+                        }}
+                      />
+                    </div>
+                    <span className="min-w-[38px]">{formatDuration(duration)}</span>
+                  </>
                 );
               })()}
-              <span className="min-w-[38px]">{formatDuration(duration)}</span>
             </div>
 
             <div className="flex items-center justify-between gap-2">

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
+import { prefetchEpisodeStream } from '../engine/cloud189';
 import {
   getCachedEpisodeDuration,
   probeEpisodeDuration,
@@ -61,6 +62,21 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const lastActorBtnRef = useRef<HTMLButtonElement | null>(null);
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const hoverPrefetchTimerRef = useRef<number | null>(null);
+
+  const scheduleHoverPrefetch = (epFileId: string) => {
+    if (hoverPrefetchTimerRef.current !== null) window.clearTimeout(hoverPrefetchTimerRef.current);
+    hoverPrefetchTimerRef.current = window.setTimeout(() => {
+      hoverPrefetchTimerRef.current = null;
+      void prefetchEpisodeStream(epFileId, false);
+    }, 260);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (hoverPrefetchTimerRef.current !== null) window.clearTimeout(hoverPrefetchTimerRef.current);
+    };
+  }, []);
 
   // 若当前节目缓存缺少刮削信息、演员简介/头像或总时长清单，静默后台自动补扫一次（每个节目仅触发一次防循环）
   const autoRefreshedRef = useRef<string>('');
@@ -249,6 +265,16 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     }
     return null;
   }, [show, progressMap, rootId, activeSeason]);
+
+  // 进入详情页自动预热「继续播放」目标集的直链与头尾索引，点主按钮即刻秒开
+  const resumeFileId = resumeTarget?.episode.fileId || '';
+  useEffect(() => {
+    if (!resumeFileId) return;
+    const t = window.setTimeout(() => {
+      void prefetchEpisodeStream(resumeFileId, true);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [resumeFileId]);
 
   if (!root) {
     return (
@@ -597,6 +623,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     type="button"
                     data-tv-focusable="true"
                     data-tv-preferred={isPreferred ? 'true' : undefined}
+                    onMouseEnter={() => scheduleHoverPrefetch(ep.fileId)}
+                    onFocus={() => scheduleHoverPrefetch(ep.fileId)}
                     onClick={() =>
                       navigate({
                         name: 'player',
