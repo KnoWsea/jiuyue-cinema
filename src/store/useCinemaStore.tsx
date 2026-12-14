@@ -424,13 +424,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           updateCloudSession({ ...cloudSessionRef.current, lastVerifiedAt: Date.now() });
         }
         if (!silent) {
-          showToast(
-            finalEpisodesForProbe.length > 0
-              ? `已更新「${data.meta.title || root.name}」（共 ${data.episodeCount} 集），正在后台补全 ${finalEpisodesForProbe.length} 集时长…`
-              : `已更新「${data.meta.title || root.name}」，共 ${data.episodeCount} 集`
-          );
+          showToast(`已更新「${data.meta.title || root.name}」，共 ${data.episodeCount} 集`);
         }
-        // 自动全量补全所有未知时长的剧集并永久写回 shows 缓存与 localStorage（不设数量上限）
+        // 自动全量补全所有未知时长的剧集并永久写回 shows 缓存与 localStorage（仅在「重新扫描」按钮展示进度，不弹 Toast 打扰）
         if (finalEpisodesForProbe.length > 0) {
           const targets = finalEpisodesForProbe;
           void probeMissingDurationsBatch(targets, {
@@ -459,9 +455,6 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   saveJson(SHOWS_CACHE_KEY, next);
                   return next;
                 });
-                if (!silent) {
-                  showToast(`已补全 ${foundCount} 集时长并写入本地缓存`);
-                }
               }
             })
             .finally(() => {

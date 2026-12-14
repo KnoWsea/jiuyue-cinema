@@ -125,18 +125,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "桌面端详情页海报封面加宽为 1:1 正方形"
+        title = "去掉补全时长弹窗提示，仅在「重新扫描」按钮静默显示进度"
         notes = [
-            "Windows EXE 桌面端详情页海报封面由窄竖图加宽为 1:1 正方形（与投影仪 TV 版保持一致），横版节目标志完整展示不再裁切",
+            "移除补全时长与写入缓存的底部 Toast 弹窗打扰，仅在右上角「重新扫描」按钮静默展示补全进度",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全端版本同步至 v1.4.5（桌面端海报对齐 1:1 正方形）"
+        title = "去掉补全时长弹窗提示，仅在「重新扫描」按钮静默显示进度"
         notes = [
-            "同步升级至 v1.4.5：保持投影仪 TV 端 1:1 正方形封面、最右下角时长角标与全量补全时长体验",
+            "移除补全时长与写入缓存的 Toast 弹窗打扰，仅在「重新扫描」按钮展示实时进度",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
