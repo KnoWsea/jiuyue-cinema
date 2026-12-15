@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import {
   Cloud189,
   getFileText,
@@ -1309,11 +1310,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               </button>
             </div>
 
-            {/* 季分类切换栏 */}
+            {/* 季分类切换栏（多季支持横向拖拽、滚轮、左右翻页箭头与触摸滑动） */}
             {show.seasons.length > 1 && (
-              <div
-                data-tv-row="true"
-                className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar shrink-0 touch-pan-x"
+              <HorizontalScrollRow
+                isTv={isTv}
+                compactArrows
+                className="relative flex items-center gap-1.5 overflow-x-auto pb-1.5 no-scrollbar shrink-0 touch-pan-x"
               >
                 {show.seasons.map((s) => {
                   const selected = s.key === drawerSeason.key;
@@ -1345,7 +1347,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     </button>
                   );
                 })}
-              </div>
+              </HorizontalScrollRow>
             )}
 
             {/* 该季剧集列表 */}

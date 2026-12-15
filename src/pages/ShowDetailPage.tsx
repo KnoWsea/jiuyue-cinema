@@ -545,12 +545,13 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </section>
         )}
 
-        {/* 季标签 + 单排横向剧集列表（切季自动定位上次观看集到中间；data-tv-row 锁死左右顺序防来回跳） */}
+        {/* 季标签 + 单排横向剧集列表（分类与剧集统一支持拖拽/滚轮/左右箭头/触屏与遥控 60fps 居中滑动） */}
         {seasons.length > 0 && (
           <section className="space-y-3">
-            <div
-              data-tv-row="true"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1"
+            <HorizontalScrollRow
+              isTv={isTv}
+              compactArrows
+              className="relative flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5 touch-pan-x"
             >
               {seasons.map((s) => {
                 const active = activeSeason?.key === s.key;
@@ -586,7 +587,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   </button>
                 );
               })}
-            </div>
+            </HorizontalScrollRow>
 
             <HorizontalScrollRow
               innerRef={epRowRef}

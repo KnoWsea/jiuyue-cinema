@@ -10,6 +10,8 @@ interface HorizontalScrollRowProps {
   dataTvRow?: boolean;
   /** 是否在桌面端支持鼠标滚轮直接横向滚动（默认 true） */
   wheelHorizontal?: boolean;
+  /** 精简翻页箭头（适合分类标签等较矮的横向栏） */
+  compactArrows?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
   innerRef,
   dataTvRow = true,
   wheelHorizontal = true,
+  compactArrows = false,
 }) => {
   const localRef = useRef<HTMLDivElement | null>(null);
   const desktop = !isTv && (isDesktopCloud() || (typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse)')?.matches));
@@ -176,10 +179,12 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
           type="button"
           onClick={() => scrollByPage(-1)}
           aria-label="向左翻页"
-          className="absolute left-1.5 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 text-white shadow-lg backdrop-blur-md transition-opacity opacity-85 hover:opacity-100 hover:scale-105 cursor-pointer"
-          style={{ backgroundColor: 'rgba(16, 26, 38, 0.78)' }}
+          className={`absolute left-1 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full border border-white/25 text-white shadow-lg backdrop-blur-md transition-opacity opacity-85 hover:opacity-100 hover:scale-105 cursor-pointer ${
+            compactArrows ? 'h-8 w-8' : 'h-10 w-10 left-1.5'
+          }`}
+          style={{ backgroundColor: 'rgba(16, 26, 38, 0.82)' }}
         >
-          <ChevronLeft className="h-5 w-5" />
+          <ChevronLeft className={compactArrows ? 'h-4 w-4' : 'h-5 w-5'} />
         </button>
       )}
       {desktop && canRight && (
@@ -187,10 +192,12 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
           type="button"
           onClick={() => scrollByPage(1)}
           aria-label="向右翻页"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/25 text-white shadow-lg backdrop-blur-md transition-opacity opacity-85 hover:opacity-100 hover:scale-105 cursor-pointer"
-          style={{ backgroundColor: 'rgba(16, 26, 38, 0.78)' }}
+          className={`absolute right-1 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full border border-white/25 text-white shadow-lg backdrop-blur-md transition-opacity opacity-85 hover:opacity-100 hover:scale-105 cursor-pointer ${
+            compactArrows ? 'h-8 w-8' : 'h-10 w-10 right-1.5'
+          }`}
+          style={{ backgroundColor: 'rgba(16, 26, 38, 0.82)' }}
         >
-          <ChevronRight className="h-5 w-5" />
+          <ChevronRight className={compactArrows ? 'h-4 w-4' : 'h-5 w-5'} />
         </button>
       )}
     </div>

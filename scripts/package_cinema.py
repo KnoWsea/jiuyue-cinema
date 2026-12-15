@@ -130,19 +130,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "右侧滑音量 100% 对齐安卓系统媒体音量 + 亮度手势读取真实起点"
+        title = "多季分类栏支持横向滑动/拖拽/翻页箭头（427 KB 免重装秒更）"
         notes = [
-            "修复视频页右侧上下滑只改网页软音量、未联动系统媒体音量导致显示到顶但系统音量未满的问题",
-            "右侧滑动直接调用 Android AudioManager 实时调节系统媒体音量，与手机物理音量键完全同步",
+            "节目详情页与播放选集抽屉的季分类栏统一接入横向滚动组件，支持鼠标拖拽、滚轮横滚、悬浮翻页箭头与触屏滑动",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "音量调节 100% 对齐安卓系统媒体音量"
+        title = "多季分类栏支持流畅横向滑动（427 KB 免重装秒更）"
         notes = [
-            "新增 Android AudioManager 原生音量同步接口，播放页音量与系统媒体音量完全一致",
+            "节目详情页与播放选集抽屉的多季分类栏支持与视频列表一致的横向滑动与聚焦居中",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
