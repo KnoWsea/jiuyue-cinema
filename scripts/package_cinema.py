@@ -130,18 +130,18 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "多季分类栏支持横向滑动/拖拽/翻页箭头（427 KB 免重装秒更）"
+        title = "进入片库自动定位到上次观看的分类与视频（427 KB 免重装秒更）"
         notes = [
-            "节目详情页与播放选集抽屉的季分类栏统一接入横向滚动组件，支持鼠标拖拽、滚轮横滚、悬浮翻页箭头与触屏滑动",
+            "进入节目详情页时自动切至最近观看记录所在的季分类，并同步将分类标签与上次观看的视频居中定位到视野中",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "多季分类栏支持流畅横向滑动（427 KB 免重装秒更）"
+        title = "进入片库自动定位到上次观看的分类与视频（427 KB 免重装秒更）"
         notes = [
-            "节目详情页与播放选集抽屉的多季分类栏支持与视频列表一致的横向滑动与聚焦居中",
+            "进入节目详情页时自动定位到上次观看记录所在的分类并居中展示该集，遥控器下移可直接聚焦上次观看视频",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

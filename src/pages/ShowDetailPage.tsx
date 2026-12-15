@@ -62,6 +62,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const lastActorBtnRef = useRef<HTMLButtonElement | null>(null);
   const epRowRef = useRef<HTMLDivElement | null>(null);
   const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const seasonRowRef = useRef<HTMLDivElement | null>(null);
+  const seasonBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const hoverPrefetchTimerRef = useRef<number | null>(null);
 
   const scheduleHoverPrefetch = (epFileId: string) => {
@@ -147,10 +149,43 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   }, [selectedActor]);
 
   const seasons = show?.seasons || [];
+
+  // 切换不同节目时清空手动季选择，重新自动定位到该节目的上次观看季与集
+  useEffect(() => {
+    setSelectedSeasonKey('');
+  }, [rootId]);
+
+  // 跨全部分类（季）找出本节目最近一次观看记录所在的季与集
+  const lastWatchedOverall = useMemo(() => {
+    if (!seasons.length) return null;
+    let best: { seasonKey: string; fileId: string; updatedAt: number } | null = null;
+    for (const s of seasons) {
+      for (const ep of s.episodes) {
+        const p = progressMap[ep.fileId];
+        if (!p) continue;
+        if (p.finished || isEpisodeWatched(p) || p.position >= 5) {
+          const ts = p.updatedAt || 0;
+          if (!best || ts >= best.updatedAt) {
+            best = { seasonKey: s.key, fileId: ep.fileId, updatedAt: ts };
+          }
+        }
+      }
+    }
+    return best;
+  }, [seasons, progressMap]);
+
   const activeSeason = useMemo(() => {
     if (!seasons.length) return null;
-    return seasons.find((s) => s.key === selectedSeasonKey) || seasons[0];
-  }, [seasons, selectedSeasonKey]);
+    if (selectedSeasonKey) {
+      const picked = seasons.find((s) => s.key === selectedSeasonKey);
+      if (picked) return picked;
+    }
+    if (lastWatchedOverall) {
+      const lastSeason = seasons.find((s) => s.key === lastWatchedOverall.seasonKey);
+      if (lastSeason) return lastSeason;
+    }
+    return seasons[0];
+  }, [seasons, selectedSeasonKey, lastWatchedOverall]);
 
   const displayEpisodes = activeSeason?.episodes || [];
 
@@ -203,7 +238,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     for (const ep of activeSeason.episodes) {
       const p = progressMap[ep.fileId];
       if (!p) continue;
-      if (p.finished || p.position >= 5) {
+      if (p.finished || isEpisodeWatched(p) || p.position >= 5) {
         if ((p.updatedAt || 0) >= bestUpdated) {
           bestUpdated = p.updatedAt || 0;
           bestId = ep.fileId;
@@ -212,6 +247,30 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     }
     return bestId;
   }, [activeSeason, progressMap]);
+
+  // 自动将当前激活的分类（季）标签水平居中到分类栏中（避免多季时目标分类在屏幕外）
+  useEffect(() => {
+    if (!activeSeason) return;
+    const scrollSeasonTab = () => {
+      const row = seasonRowRef.current;
+      const btn = seasonBtnRefs.current[activeSeason.key];
+      if (!row || !btn) return;
+      const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
+      if (maxScroll <= 0) {
+        row.scrollLeft = 0;
+        return;
+      }
+      const centered = btn.offsetLeft + btn.offsetWidth / 2 - row.clientWidth / 2;
+      row.scrollLeft = Math.max(0, Math.min(maxScroll, centered));
+    };
+
+    const raf = window.requestAnimationFrame(scrollSeasonTab);
+    const t = window.setTimeout(scrollSeasonTab, 80);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [activeSeason?.key, seasons.length]);
 
   // 切换分类（季）或首次进入时：自动将该分类上次观看的那一集水平居中定位到选集行中；
   // 仅操作横向 scrollLeft，绝不改变页面垂直位置（保持展示最上面）
@@ -240,7 +299,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t);
     };
-  }, [activeSeason?.key, lastWatchedInSeasonId]);
+  }, [activeSeason?.key, lastWatchedInSeasonId, displayEpisodes.length]);
 
   // 找本节目最近一次未播完的播放记录，用来渲染主按钮「继续播放」
   const resumeTarget = useMemo(() => {
@@ -549,6 +608,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         {seasons.length > 0 && (
           <section className="space-y-3">
             <HorizontalScrollRow
+              innerRef={seasonRowRef}
               isTv={isTv}
               compactArrows
               className="relative flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5 touch-pan-x"
@@ -558,8 +618,12 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 return (
                   <button
                     key={s.key}
+                    ref={(el) => {
+                      seasonBtnRefs.current[s.key] = el;
+                    }}
                     type="button"
                     data-tv-focusable="true"
+                    data-tv-preferred={active ? 'true' : undefined}
                     onClick={() => setSelectedSeasonKey(s.key)}
                     className={`shrink-0 rounded-full px-4 py-2 text-sm font-extrabold transition-all cursor-pointer border ${
                       active
