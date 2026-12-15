@@ -972,21 +972,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }}
       />
 
-      {/* 自定义高清外挂字幕层（样式三：白字柔和描边 + 轻半透圆角底衬；HUD 弹出时自动上移避让进度条） */}
+      {/* 自定义高清外挂字幕层（无黑底、纯白字清晰描边，固定贴近屏幕底部不随 HUD 弹跳） */}
       {subEnabled && activeSubtitleText && (
         <div
           data-testid="custom-subtitle-overlay"
           data-sub-size={subtitleSize}
-          className={`pointer-events-none absolute inset-x-0 z-15 flex justify-center px-4 sm:px-8 md:px-14 transition-all duration-200 ${
-            hudVisible && !locked ? 'bottom-20 sm:bottom-22 md:bottom-24' : 'bottom-4 sm:bottom-6 md:bottom-8'
-          }`}
+          className="pointer-events-none absolute inset-x-0 bottom-2 sm:bottom-3 md:bottom-4 z-15 flex justify-center px-4 sm:px-8 md:px-14"
         >
           <div
-            className={`max-w-[92%] md:max-w-[82%] rounded-xl px-3.5 py-1.5 text-center font-extrabold text-white whitespace-pre-line tracking-wide ${subtitleFontClass}`}
+            className={`max-w-[94%] md:max-w-[86%] text-center font-extrabold text-white whitespace-pre-line tracking-wide ${subtitleFontClass}`}
             style={{
-              backgroundColor: 'rgba(10, 14, 20, 0.56)',
               textShadow:
-                '0 1px 3px rgba(0, 0, 0, 0.96), 0 0 8px rgba(0, 0, 0, 0.85), 1px 1px 0 rgba(0, 0, 0, 0.92), -1px -1px 0 rgba(0, 0, 0, 0.92)',
+                '0 0 4px rgba(0, 0, 0, 0.98), 0 1px 3px rgba(0, 0, 0, 0.98), 1.5px 1.5px 0 rgba(0, 0, 0, 0.95), -1.5px -1.5px 0 rgba(0, 0, 0, 0.95), 1.5px -1.5px 0 rgba(0, 0, 0, 0.95), -1.5px 1.5px 0 rgba(0, 0, 0, 0.95), 0 2px 8px rgba(0, 0, 0, 0.85)',
             }}
           >
             {activeSubtitleText}

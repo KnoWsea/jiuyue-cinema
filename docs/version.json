@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.6.7",
-  "versionCode": 167,
+  "appVersion": "1.6.8",
+  "versionCode": 168,
   "apkVersionCode": 164,
-  "bundleVersion": "1.6.7",
-  "bundleUrl": "ota/bundle-v1.6.7.zip",
+  "bundleVersion": "1.6.8",
+  "bundleUrl": "ota/bundle-v1.6.8.zip",
   "bundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.7.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.7.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.7.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.7.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.7.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.6.7.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.8.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.8.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.8.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.8.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.6.8.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.6.8.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.6.4.apk",
   "androidDownloadUrls": [
@@ -23,20 +23,20 @@
     "https://gh-proxy.com/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.6.4/jiuyue-cinema-v1.6.4.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "生肉视频自动加载高清外挂字幕 + 支持小/中/大三档字号调节（免重装秒更）",
+  "releaseTitle": "外挂字幕去黑底并固定贴底显示（免重装秒更）",
   "releaseNotes": [
-    "按文件名智能区分压制硬字幕与未压制生肉：生肉视频自动加载同目录 .srt/.vtt/.ass 字幕，已压制 _中文字幕 视频默认关闭防重影",
-    "全新自定义高清样式三字幕层（白字柔和描边 + 轻半透底衬，弹出进度条自动上移避让），并新增 小/中/大 三档字号一键切换与记忆"
+    "外挂字幕移除黑底，采用纯白字高对比度多向描边，观感更贴近压制硬字幕",
+    "字幕固定贴近屏幕底部显示，呼出或隐藏进度条时字幕位置保持静止不再上下移动"
   ],
-  "updatedAt": "2026-12-16T00:29:17+08:00",
-  "windowsVersion": "1.6.7",
-  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
+  "updatedAt": "2026-12-16T00:35:38+08:00",
+  "windowsVersion": "1.6.8",
+  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.7.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.6.7.exe"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.6.8.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.6.8.exe"
   ]
 }
