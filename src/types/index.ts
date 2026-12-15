@@ -93,11 +93,13 @@ export interface PlaybackProgress {
 }
 
 export type DisplayMode = 'auto' | 'phone' | 'tv';
+export type SubtitleSize = 'small' | 'medium' | 'large';
 
 export interface CinemaPrefs {
   displayMode: DisplayMode;
   episodeSortDesc: boolean;
   autoNext: boolean;
+  subtitleSize?: SubtitleSize;
 }
 
 export interface PortableCookie {

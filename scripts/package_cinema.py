@@ -130,18 +130,20 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "进入片库自动定位到上次观看的分类与视频（427 KB 免重装秒更）"
+        title = "生肉视频自动加载高清外挂字幕 + 支持小/中/大三档字号调节（免重装秒更）"
         notes = [
-            "进入节目详情页时自动切至最近观看记录所在的季分类，并同步将分类标签与上次观看的视频居中定位到视野中",
+            "按文件名智能区分压制硬字幕与未压制生肉：生肉视频自动加载同目录 .srt/.vtt/.ass 字幕，已压制 _中文字幕 视频默认关闭防重影",
+            "全新自定义高清样式三字幕层（白字柔和描边 + 轻半透底衬，弹出进度条自动上移避让），并新增 小/中/大 三档字号一键切换与记忆",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "进入片库自动定位到上次观看的分类与视频（427 KB 免重装秒更）"
+        title = "生肉视频自动加载高清外挂字幕 + 支持小/中/大三档字号调节（免重装秒更）"
         notes = [
-            "进入节目详情页时自动定位到上次观看记录所在的分类并居中展示该集，遥控器下移可直接聚焦上次观看视频",
+            "生肉视频自动加载高清自定义软字幕，已压制硬字幕视频默认不加载防重影",
+            "支持遥控器一键开关字幕及切换 小 / 中 / 大 三档字号并自动记忆偏好",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

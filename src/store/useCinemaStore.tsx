@@ -76,6 +76,7 @@ const DEFAULT_PREFS: CinemaPrefs = {
   displayMode: 'auto',
   episodeSortDesc: false,
   autoNext: true,
+  subtitleSize: 'medium',
 };
 
 function loadJson<T>(key: string, fallback: T): T {

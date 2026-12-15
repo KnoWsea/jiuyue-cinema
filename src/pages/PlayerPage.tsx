@@ -30,10 +30,11 @@ import {
   prefetchEpisodeStream,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
-import { findEpisode } from '../engine/library';
+import { findEpisode, shouldAutoEnableSubtitle } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
-import { srtToVttBlobUrl } from '../engine/subtitleParser';
+import { findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
+import type { SubtitleSize } from '../types';
 
 interface PlayerPageProps {
   rootId: string;
@@ -42,6 +43,16 @@ interface PlayerPageProps {
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const SUBTITLE_SIZE_OPTIONS: Array<{ key: SubtitleSize; label: string }> = [
+  { key: 'small', label: '小' },
+  { key: 'medium', label: '中' },
+  { key: 'large', label: '大' },
+];
+const SUBTITLE_SIZE_LABELS: Record<SubtitleSize, string> = {
+  small: '小',
+  medium: '中',
+  large: '大',
+};
 // 透明 1x1 像素占位图：彻底屏蔽 Android WebView 在 <video> 首帧未解码前绘制的灰色大圆播放图标
 const TRANSPARENT_POSTER =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -62,7 +73,7 @@ interface GestureState {
 }
 
 export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileId }) => {
-  const { isTv, shows, progressMap, recordProgress, prefs, goBack, showToast } = useCinema();
+  const { isTv, shows, progressMap, recordProgress, prefs, updatePrefs, goBack, showToast } = useCinema();
 
   const show = shows[rootId];
   const [curSeasonKey, setCurSeasonKey] = useState(seasonKey);
@@ -126,8 +137,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [seekPreview, setSeekPreview] = useState<{ target: number; delta: number } | null>(null);
   const [meterHud, setMeterHud] = useState<{ kind: 'volume' | 'brightness'; pct: number } | null>(null);
 
-  const [subUrl, setSubUrl] = useState('');
+  const [subCues, setSubCues] = useState<SubtitleCue[]>([]);
+  const [subLoadedFileId, setSubLoadedFileId] = useState('');
   const [subEnabled, setSubEnabled] = useState(false);
+  const subtitleSize: SubtitleSize = prefs.subtitleSize || 'medium';
 
   const resumePosRef = useRef<number>(0);
   const retriedRef = useRef<boolean>(false);
@@ -352,16 +365,39 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   useEffect(() => {
     if (!episode) return;
+    let cancelled = false;
     retriedRef.current = false;
     setSubEnabled(false);
-    setSubUrl((old) => {
-      if (old) URL.revokeObjectURL(old);
-      return '';
-    });
+    setSubCues([]);
+    setSubLoadedFileId('');
+
+    // 生肉/未压制视频 + 同目录存在外挂字幕 -> 自动加载并开启高清软字幕；
+    // 已压制硬字幕（文件名含 中文字幕/硬字幕/熟肉 等）-> 默认关闭避免双层重影，保留手动开关。
+    const subId = episode.subtitleFileId;
+    if (subId && shouldAutoEnableSubtitle(episode.fileName, subId)) {
+      void getFileText(subId)
+        .then((txt) => {
+          if (cancelled) return;
+          const parsed = parseSubtitleCues(txt);
+          if (parsed.length > 0) {
+            setSubCues(parsed);
+            setSubLoadedFileId(subId);
+            setSubEnabled(true);
+            flashHint('生肉视频 · 已自动加载外挂字幕');
+          }
+        })
+        .catch(() => {
+          // 静默兜底，用户仍可手动点击字幕按钮重试
+        });
+    }
+
     const saved = progressMap[episode.fileId];
     const startAt = saved && !saved.finished && saved.position >= 5 ? saved.position : 0;
     void fetchStream(episode.fileId, startAt);
     bumpHud();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [episode?.fileId]);
 
@@ -411,27 +447,72 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   );
 
   const toggleSubtitle = useCallback(async () => {
-    if (!episode?.subtitleFileId) {
+    const subId = episode?.subtitleFileId;
+    if (!subId) {
       showToast('本集目录未找到外挂字幕（视频可能已内嵌中文字幕）');
       return;
     }
     if (subEnabled) {
       setSubEnabled(false);
       flashHint('外挂字幕：关');
+      bumpHud();
       return;
     }
-    if (!subUrl) {
+    if (subLoadedFileId !== subId || subCues.length === 0) {
       try {
-        const txt = await getFileText(episode.subtitleFileId);
-        setSubUrl(srtToVttBlobUrl(txt));
+        const txt = await getFileText(subId);
+        const parsed = parseSubtitleCues(txt);
+        if (parsed.length === 0) {
+          showToast('外挂字幕文件为空或格式无法识别');
+          return;
+        }
+        setSubCues(parsed);
+        setSubLoadedFileId(subId);
       } catch {
         showToast('加载外挂字幕失败');
         return;
       }
     }
     setSubEnabled(true);
-    flashHint('外挂字幕：开');
-  }, [episode?.subtitleFileId, flashHint, showToast, subEnabled, subUrl]);
+    flashHint(`外挂字幕：开（字号${SUBTITLE_SIZE_LABELS[subtitleSize]}）`);
+    bumpHud();
+  }, [bumpHud, episode?.subtitleFileId, flashHint, showToast, subCues.length, subEnabled, subLoadedFileId, subtitleSize]);
+
+  const setSubtitleSize = useCallback(
+    (next: SubtitleSize) => {
+      updatePrefs({ subtitleSize: next });
+      flashHint(`字幕字号：${SUBTITLE_SIZE_LABELS[next]}`);
+      bumpHud();
+    },
+    [bumpHud, flashHint, updatePrefs]
+  );
+
+  const cycleSubtitleSize = useCallback(() => {
+    const order: SubtitleSize[] = ['small', 'medium', 'large'];
+    const next = order[(order.indexOf(subtitleSize) + 1) % order.length];
+    setSubtitleSize(next);
+  }, [setSubtitleSize, subtitleSize]);
+
+  const activeSubtitleText = useMemo(() => {
+    if (!subEnabled || subCues.length === 0) return '';
+    return findActiveSubtitleText(subCues, scrubTime !== null ? scrubTime : currentTime);
+  }, [currentTime, scrubTime, subCues, subEnabled]);
+
+  const subtitleFontClass = useMemo(() => {
+    if (subtitleSize === 'small') {
+      return isTv
+        ? 'text-[20px] leading-[1.44]'
+        : 'text-[13.5px] sm:text-[15.5px] md:text-[18px] leading-[1.46]';
+    }
+    if (subtitleSize === 'large') {
+      return isTv
+        ? 'text-[34px] leading-[1.4]'
+        : 'text-[20px] sm:text-[24px] md:text-[29px] leading-[1.42]';
+    }
+    return isTv
+      ? 'text-[27px] leading-[1.42]'
+      : 'text-[16.5px] sm:text-[19.5px] md:text-[23px] leading-[1.44]';
+  }, [isTv, subtitleSize]);
 
   const cycleSpeed = useCallback(() => {
     const nextIdx = (speedIdx + 1) % SPEEDS.length;
@@ -889,9 +970,29 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             setError('视频播放失败（可能是网络抖动或天翼登录过期）');
           }
         }}
-      >
-        {subEnabled && subUrl && <track kind="subtitles" src={subUrl} srcLang="zh" label="中文字幕" default />}
-      </video>
+      />
+
+      {/* 自定义高清外挂字幕层（样式三：白字柔和描边 + 轻半透圆角底衬；HUD 弹出时自动上移避让进度条） */}
+      {subEnabled && activeSubtitleText && (
+        <div
+          data-testid="custom-subtitle-overlay"
+          data-sub-size={subtitleSize}
+          className={`pointer-events-none absolute inset-x-0 z-15 flex justify-center px-4 sm:px-8 md:px-14 transition-all duration-200 ${
+            hudVisible && !locked ? 'bottom-20 sm:bottom-22 md:bottom-24' : 'bottom-4 sm:bottom-6 md:bottom-8'
+          }`}
+        >
+          <div
+            className={`max-w-[92%] md:max-w-[82%] rounded-xl px-3.5 py-1.5 text-center font-extrabold text-white whitespace-pre-line tracking-wide ${subtitleFontClass}`}
+            style={{
+              backgroundColor: 'rgba(10, 14, 20, 0.56)',
+              textShadow:
+                '0 1px 3px rgba(0, 0, 0, 0.96), 0 0 8px rgba(0, 0, 0, 0.85), 1px 1px 0 rgba(0, 0, 0, 0.92), -1px -1px 0 rgba(0, 0, 0, 0.92)',
+            }}
+          >
+            {activeSubtitleText}
+          </div>
+        </div>
+      )}
 
       {/* 首帧出画前的全屏剧集封面背景（彻底取代 WebView 灰圆默认播放图标，首帧解码后平滑淡出） */}
       {!error && (
@@ -1102,16 +1203,55 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 </button>
               )}
               {episode.subtitleFileId && (
-                <button
-                  type="button"
-                  onClick={() => void toggleSubtitle()}
-                  className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
-                    subEnabled ? 'bg-white text-[#18222F]' : 'bg-white/15 hover:bg-white/25 text-white'
-                  }`}
-                >
-                  <Subtitles className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">字幕</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => void toggleSubtitle()}
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                      subEnabled ? 'bg-white text-[#18222F]' : 'bg-white/15 hover:bg-white/25 text-white'
+                    }`}
+                  >
+                    <Subtitles className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">字幕</span>
+                  </button>
+                  {subEnabled && (
+                    <>
+                      {/* 手机竖屏超窄顶栏：单按钮循环切 小/中/大 */}
+                      <button
+                        type="button"
+                        onClick={cycleSubtitleSize}
+                        className="sm:hidden rounded-lg bg-white/18 hover:bg-white/28 px-2 py-1.5 text-[11px] font-extrabold text-white cursor-pointer"
+                        aria-label="切换字幕字号"
+                      >
+                        字·{SUBTITLE_SIZE_LABELS[subtitleSize]}
+                      </button>
+                      {/* 横屏手机 / Windows / 投影仪 TV：三档直选胶囊（小 | 中 | 大） */}
+                      <div
+                        className="hidden sm:inline-flex items-center rounded-lg bg-white/15 p-0.5 gap-0.5"
+                        role="group"
+                        aria-label="字幕字号"
+                      >
+                        {SUBTITLE_SIZE_OPTIONS.map((opt) => {
+                          const active = subtitleSize === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              data-tv-focusable="true"
+                              onClick={() => setSubtitleSize(opt.key)}
+                              className={`rounded-md px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                active ? 'bg-white text-[#18222F]' : 'text-white/85 hover:bg-white/15'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
               )}
               <button
                 type="button"

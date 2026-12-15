@@ -198,8 +198,58 @@ export interface TextFn {
   (fileId: string): Promise<string>;
 }
 
+const HARDSUB_TAG_RE = /(中文字幕|双语字幕|简体中字|繁体中字|繁中|简中|中字|硬字幕|硬字|字幕版|熟肉|内嵌字幕|压制)/i;
+const RAWSUB_TAG_RE = /(生肉|无字幕|软字幕|外挂字幕|(?:^|[^a-z])raw(?:[^a-z]|$))/i;
+const SUBTITLE_EXT = /\.(srt|ass|vtt)$/i;
+const SUB_LANG_SUFFIX_RE = /\.(zh-cn|zh-hans|zh-hant|zh|chs|cht|sc|tc|cn|ja|jp|en)$/i;
+
+/**
+ * 按文件名判断该视频是否已压制硬字幕：
+ * - 文件名显式含「生肉 / 无字幕 / 软字幕 / 外挂字幕 / raw」→ 未压制（false）
+ * - 文件名含「中文字幕 / 中字 / 硬字幕 / 熟肉 / 字幕版 / 压制」→ 已压制硬字幕（true）
+ * - 其余无压制标记的视频（如有同名外挂字幕文件）→ 视为未压制原片（false）
+ */
+export function isLikelyHardsubVideo(fileName: string): boolean {
+  if (RAWSUB_TAG_RE.test(fileName)) return false;
+  return HARDSUB_TAG_RE.test(fileName);
+}
+
+/**
+ * 决定打开播放页时是否自动加载并开启外挂字幕：
+ * 仅当存在外挂字幕文件，且视频不是已压制硬字幕版本（即生肉/原片）时自动开启，避免双层重影。
+ */
+export function shouldAutoEnableSubtitle(fileName: string, subtitleFileId?: string): boolean {
+  if (!subtitleFileId) return false;
+  return !isLikelyHardsubVideo(fileName);
+}
+
+function normalizeMatchStem(name: string): string {
+  return baseName(name)
+    .replace(SUB_LANG_SUFFIX_RE, '')
+    .replace(/[_\-\s]?(中文字幕|双语字幕|硬字幕|字幕版|熟肉|生肉|无字幕|软字幕|外挂字幕|raw)$/i, '')
+    .trim()
+    .toLowerCase();
+}
+
+function scoreSubtitleMatch(subName: string, videoBaseLower: string, videoNormStem: string): number {
+  const subNoLang = baseName(subName).replace(SUB_LANG_SUFFIX_RE, '').trim().toLowerCase();
+  const subNorm = normalizeMatchStem(subName);
+  let score = 0;
+  if (subNoLang === videoBaseLower) score = 100;
+  else if (subNorm && subNorm === videoNormStem) score = 85;
+  else if (videoNormStem && subNoLang.startsWith(videoNormStem)) score = 60;
+  else return 0;
+
+  // 同分优先中文外挂字幕（.zh/.chs/.sc/.srt）
+  if (/\.(zh|zh-cn|zh-hans|chs|sc)\./i.test(subName)) score += 10;
+  else if (/\.(cht|tc|zh-hant)\./i.test(subName)) score += 6;
+  else if (/\.(ja|jp|en)\./i.test(subName)) score -= 8;
+  return score;
+}
+
 function buildEpisodes(files: CloudFile[]): Episode[] {
   const videos = files.filter((f) => VIDEO_EXT.test(f.name));
+  const subFiles = files.filter((f) => SUBTITLE_EXT.test(f.name));
   const byBase = new Map<string, CloudFile[]>();
   for (const f of files) {
     if (VIDEO_EXT.test(f.name)) continue;
@@ -211,6 +261,8 @@ function buildEpisodes(files: CloudFile[]): Episode[] {
   const prefix = commonPrefix(videos.map((v) => v.name));
   return videos.map((v) => {
     const b = baseName(v.name);
+    const bLower = b.toLowerCase();
+    const vNorm = normalizeMatchStem(v.name);
     const side = byBase.get(b) || [];
     const imgs = side.filter((s) => IMAGE_EXT.test(s.name));
     // 优先横版同名图（xxx.jpg / xxx-thumb.jpg），其次 -poster
@@ -219,7 +271,15 @@ function buildEpisodes(files: CloudFile[]): Episode[] {
       imgs.find((s) => /-(thumb|landscape)$/i.test(baseName(s.name))) ||
       imgs.find((s) => /-poster$/i.test(baseName(s.name)));
     const nfo = side.find((s) => /\.nfo$/i.test(s.name));
-    const sub = files.find((s) => /\.(srt|ass|vtt)$/i.test(s.name) && baseName(s.name).replace(/\.(zh|chs|cht|sc|tc|ja|en)$/i, '').startsWith(b.replace(/_中文字幕$/, '')));
+    let sub: CloudFile | undefined;
+    let bestSubScore = 0;
+    for (const sf of subFiles) {
+      const sc = scoreSubtitleMatch(sf.name, bLower, vNorm);
+      if (sc > bestSubScore) {
+        bestSubScore = sc;
+        sub = sf;
+      }
+    }
     const date = parseDate(v.name);
     return {
       fileId: v.id,
