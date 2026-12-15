@@ -130,19 +130,19 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "外挂字幕去黑底并固定贴底显示（免重装秒更）"
+        title = "复刻综艺蓝边白字字幕样式 + 精准贴底边距与即时更新检测（免重装秒更）"
         notes = [
-            "外挂字幕移除黑底，采用纯白字高对比度多向描边，观感更贴近压制硬字幕",
-            "字幕固定贴近屏幕底部显示，呼出或隐藏进度条时字幕位置保持静止不再上下移动",
+            "1:1 复刻日综蓝边白字字幕（纯白饱满字芯 + 深蓝 #153D70 实描边、无黑底、紧凑行距），按屏幕高度比例精准贴底 2.2% 且不随进度条移动",
+            "优化更新清单多节点竞速宽限时间，避免代理节点短暂缓存导致手机端延迟收到新版本提醒",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "外挂字幕去黑底并固定贴底显示（免重装秒更）"
+        title = "复刻综艺蓝边白字字幕样式 + 精准贴底边距与即时更新检测（免重装秒更）"
         notes = [
-            "外挂字幕去黑底改纯白字清晰描边，固定贴近屏幕底部且不随进度条上下移动",
+            "外挂字幕升级为深蓝实描边白字无黑底样式，字号与贴底距离按屏幕比例精准对齐，不随进度条移动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

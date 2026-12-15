@@ -498,21 +498,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return findActiveSubtitleText(subCues, scrubTime !== null ? scrubTime : currentTime);
   }, [currentTime, scrubTime, subCues, subEnabled]);
 
-  const subtitleFontClass = useMemo(() => {
-    if (subtitleSize === 'small') {
-      return isTv
-        ? 'text-[20px] leading-[1.44]'
-        : 'text-[13.5px] sm:text-[15.5px] md:text-[18px] leading-[1.46]';
-    }
-    if (subtitleSize === 'large') {
-      return isTv
-        ? 'text-[34px] leading-[1.4]'
-        : 'text-[20px] sm:text-[24px] md:text-[29px] leading-[1.42]';
-    }
-    return isTv
-      ? 'text-[27px] leading-[1.42]'
-      : 'text-[16.5px] sm:text-[19.5px] md:text-[23px] leading-[1.44]';
-  }, [isTv, subtitleSize]);
+  const subtitleFontSize = useMemo(() => {
+    if (subtitleSize === 'small') return 'clamp(14px, min(3.9vh, 4.4vw), 30px)';
+    if (subtitleSize === 'large') return 'clamp(21px, min(6.1vh, 6.6vw), 48px)';
+    return 'clamp(17px, min(4.9vh, 5.4vw), 38px)';
+  }, [subtitleSize]);
 
   const cycleSpeed = useCallback(() => {
     const nextIdx = (speedIdx + 1) % SPEEDS.length;
@@ -972,22 +962,40 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }}
       />
 
-      {/* 自定义高清外挂字幕层（无黑底、纯白字清晰描边，固定贴近屏幕底部不随 HUD 弹跳） */}
+      {/* 自定义高清外挂字幕层（1:1 复刻综艺蓝边白字：无黑底、深蓝实描边 #16468C、固定贴底 2.2vh 不随进度条移动） */}
       {subEnabled && activeSubtitleText && (
         <div
           data-testid="custom-subtitle-overlay"
           data-sub-size={subtitleSize}
-          className="pointer-events-none absolute inset-x-0 bottom-2 sm:bottom-3 md:bottom-4 z-15 flex justify-center px-4 sm:px-8 md:px-14"
+          className="pointer-events-none absolute inset-x-0 z-[15] flex flex-col items-center px-3 sm:px-6 md:px-10"
+          style={{ bottom: '2.2vh' }}
         >
-          <div
-            className={`max-w-[94%] md:max-w-[86%] text-center font-extrabold text-white whitespace-pre-line tracking-wide ${subtitleFontClass}`}
-            style={{
-              textShadow:
-                '0 0 4px rgba(0, 0, 0, 0.98), 0 1px 3px rgba(0, 0, 0, 0.98), 1.5px 1.5px 0 rgba(0, 0, 0, 0.95), -1.5px -1.5px 0 rgba(0, 0, 0, 0.95), 1.5px -1.5px 0 rgba(0, 0, 0, 0.95), -1.5px 1.5px 0 rgba(0, 0, 0, 0.95), 0 2px 8px rgba(0, 0, 0, 0.85)',
-            }}
-          >
-            {activeSubtitleText}
-          </div>
+          {activeSubtitleText.split('\n').map((line, idx) => (
+            <div
+              key={idx}
+              className="relative max-w-[96%] text-center font-extrabold tracking-[0.02em]"
+              style={{
+                fontSize: subtitleFontSize,
+                lineHeight: 1.4,
+                fontFamily:
+                  '"PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="select-none"
+                style={{
+                  color: '#16468C',
+                  WebkitTextStroke: '0.26em #16468C',
+                  paintOrder: 'stroke fill',
+                  textShadow: '0 2px 5px rgba(6, 18, 42, 0.78)',
+                }}
+              >
+                {line}
+              </span>
+              <span className="absolute inset-0 text-white">{line}</span>
+            </div>
+          ))}
         </div>
       )}
 

@@ -3,8 +3,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export const IS_TV_EDITION =
   ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
-export const CINEMA_APP_VERSION = '1.6.8';
-export const CINEMA_VERSION_CODE = 168;
+export const CINEMA_APP_VERSION = '1.6.9';
+export const CINEMA_VERSION_CODE = 169;
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {
@@ -95,11 +95,12 @@ export async function readClipboardTextSafe(): Promise<string> {
  */
 const MANIFEST_FILE = IS_TV_EDITION ? 'tv-version.json' : 'version.json';
 const MANIFEST_URLS = [
+  `https://knowsea.github.io/jiuyue-cinema/${MANIFEST_FILE}`,
+  `https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
   `https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
   `https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
   `https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
   `https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${MANIFEST_FILE}`,
-  `https://knowsea.github.io/jiuyue-cinema/${MANIFEST_FILE}`,
 ];
 
 export function compareVersion(a: string, b: string): number {
@@ -191,7 +192,7 @@ export async function fetchCinemaManifest(): Promise<CinemaVersionManifest | nul
               return;
             }
             if (graceTimer === null) {
-              graceTimer = window.setTimeout(() => finish(best), 450);
+              graceTimer = window.setTimeout(() => finish(best), 1800);
             }
           }
           if (remaining <= 0) {
