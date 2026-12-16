@@ -10,6 +10,8 @@ interface HorizontalScrollRowProps {
   dataTvRow?: boolean;
   /** 是否在桌面端支持鼠标滚轮直接横向滚动（默认 true） */
   wheelHorizontal?: boolean;
+  /** 锁定鼠标滚轮仅作用于本横向区域（即便滑到最左/最右端也不穿透触发页面上下滚动） */
+  lockWheel?: boolean;
   /** 精简翻页箭头（适合分类标签等较矮的横向栏） */
   compactArrows?: boolean;
 }
@@ -26,8 +28,10 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
   innerRef,
   dataTvRow = true,
   wheelHorizontal = true,
+  lockWheel = false,
   compactArrows = false,
 }) => {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const localRef = useRef<HTMLDivElement | null>(null);
   const desktop = !isTv && (isDesktopCloud() || (typeof window !== 'undefined' && !window.matchMedia?.('(pointer: coarse)')?.matches));
 
@@ -128,23 +132,57 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!desktop || !wheelHorizontal) return;
-    const el = localRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 4) return;
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (delta === 0) return;
-    const atStart = el.scrollLeft <= 1 && delta < 0;
-    const atEnd = el.scrollLeft >= maxScroll - 1 && delta > 0;
-    // 滚到头时放行页面正常上下滚，否则平滑横向滚动
-    if (!atStart && !atEnd) {
-      e.preventDefault();
-      el.scrollLeft += delta * 1.15;
-      updateEdges();
-    }
-  };
+  // 使用原生非 passive wheel 监听（React 合成 onWheel 默认为 passive，调用 preventDefault 无法阻止外层页面上下滚动）
+  useEffect(() => {
+    if (isTv || !wheelHorizontal) return;
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    const onNativeWheel = (e: WheelEvent) => {
+      const el = localRef.current;
+      if (!el) return;
+
+      const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const pixelDelta =
+        e.deltaMode === 1
+          ? rawDelta * 32
+          : e.deltaMode === 2
+            ? rawDelta * Math.max(240, el.clientWidth * 0.85)
+            : rawDelta;
+
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+
+      if (lockWheel) {
+        // 锁定模式：鼠标停留在本区域内时，滚轮仅左右滑动该行，绝不触发整个页面上下滑动
+        e.preventDefault();
+        e.stopPropagation();
+        if (maxScroll > 1 && pixelDelta !== 0) {
+          const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
+          if (next !== el.scrollLeft) {
+            el.scrollLeft = next;
+            updateEdges();
+          }
+        }
+        return;
+      }
+
+      if (maxScroll <= 4 || pixelDelta === 0) return;
+      const atStart = el.scrollLeft <= 1 && pixelDelta < 0;
+      const atEnd = el.scrollLeft >= maxScroll - 1 && pixelDelta > 0;
+      // 非锁定模式下，滚到头时放行页面正常上下滚，否则仅横向滚动并阻止页面上下滚动
+      if (!atStart && !atEnd) {
+        e.preventDefault();
+        e.stopPropagation();
+        el.scrollLeft = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
+        updateEdges();
+      }
+    };
+
+    wrapper.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => {
+      wrapper.removeEventListener('wheel', onNativeWheel);
+    };
+  }, [isTv, wheelHorizontal, lockWheel, updateEdges]);
 
   if (isTv) {
     return (
@@ -155,7 +193,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
   }
 
   return (
-    <div className="relative group/hrow">
+    <div ref={wrapperRef} className="relative group/hrow">
       <div
         ref={setMergedRef}
         data-tv-row={dataTvRow ? 'true' : undefined}
@@ -165,11 +203,10 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
         onMouseUp={endDrag}
         onMouseLeave={endDrag}
         onClickCapture={handleClickCapture}
-        onWheel={handleWheel}
         onDragStart={(e) => e.preventDefault()}
         className={`${className} ${desktop ? 'desktop-hscroll select-none' : ''} ${
-          dragging ? 'cursor-grabbing' : desktop ? 'cursor-grab' : ''
-        }`}
+          lockWheel ? 'overscroll-contain' : ''
+        } ${dragging ? 'cursor-grabbing' : desktop ? 'cursor-grab' : ''}`}
       >
         {children}
       </div>

@@ -562,7 +562,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               </h2>
               <span className="text-[11px] font-bold text-white/60">点击成员查看简介</span>
             </div>
-            <HorizontalScrollRow isTv={isTv} className="flex gap-3 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
+            <HorizontalScrollRow isTv={isTv} lockWheel className="flex gap-3 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
               {meta.actors.map((actor, i) => (
                 <button
                   key={`${actor.name}-${i}`}
@@ -656,6 +656,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             <HorizontalScrollRow
               innerRef={epRowRef}
               isTv={isTv}
+              lockWheel
               className="relative flex gap-3.5 overflow-x-auto pb-3.5 pt-1 no-scrollbar"
             >
               {displayEpisodes.map((ep, idx) => {

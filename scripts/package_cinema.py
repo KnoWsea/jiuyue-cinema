@@ -130,19 +130,19 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "复刻综艺蓝边白字字幕样式 + 精准贴底边距与即时更新检测（免重装秒更）"
+        title = "详情页演员栏与分集栏滚轮锁定横向滑动（不再触发页面上下滚动）"
         notes = [
-            "1:1 复刻日综蓝边白字字幕（纯白饱满字芯 + 深蓝 #153D70 实描边、无黑底、紧凑行距），按屏幕高度比例精准贴底 2.2% 且不随进度条移动",
-            "优化更新清单多节点竞速宽限时间，避免代理节点短暂缓存导致手机端延迟收到新版本提醒",
+            "修复鼠标停留在详情页「相关成员 / 演员」和「分集列表」区域滚动滚轮时，页面同时跟着上下滚动的问题（改用原生非 passive wheel 拦截并锁定边界）",
+            "鼠标悬停在这两个区域内任意位置（含左右翻页箭头与首尾边界）时，滚轮仅控制左右滑动，不再触发外层页面上下滚动",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "复刻综艺蓝边白字字幕样式 + 精准贴底边距与即时更新检测（免重装秒更）"
+        title = "详情页横向滚动体验优化（免重装秒更）"
         notes = [
-            "外挂字幕升级为深蓝实描边白字无黑底样式，字号与贴底距离按屏幕比例精准对齐，不随进度条移动",
+            "同步升级至 v1.7.0，桌面/外接鼠标在详情页演员与分集列表滚动时仅横向滑动不触发页面上下滚动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
