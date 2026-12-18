@@ -111,7 +111,12 @@ public sealed class Cloud189Bridge
             setImmersive: function(opts) { return call('setImmersive', opts); },
             setOrientation: function(opts) { return call('setOrientation', opts); },
             setKeepScreenOn: function(opts) { return call('setKeepScreenOn', opts); },
-            setBrightness: function(opts) { return call('setBrightness', opts); }
+            setBrightness: function(opts) { return call('setBrightness', opts); },
+            setPipState: function(opts) { return call('setPipState', opts); },
+            enterPip: function(opts) { return call('enterPip', opts); },
+            setMiniWindow: function(opts) { return call('setMiniWindow', opts); },
+            startWindowDrag: function() { return call('startWindowDrag', {}); },
+            startWindowResize: function(opts) { return call('startWindowResize', opts); }
           };
         })();
         """;
@@ -160,6 +165,11 @@ public sealed class Cloud189Bridge
                     "setKeepScreenOn" => HandleSetKeepScreenOn(payload),
                     "setOrientation" => new { },
                     "setBrightness" => new { },
+                    "setPipState" => new { },
+                    "enterPip" => await HandleSetMiniWindowAsync(payload, forceOn: true),
+                    "setMiniWindow" => await HandleSetMiniWindowAsync(payload, forceOn: false),
+                    "startWindowDrag" => await HandleStartWindowDragAsync(),
+                    "startWindowResize" => await HandleStartWindowResizeAsync(payload),
                     _ => throw new InvalidOperationException($"未知方法: {method}"),
                 };
                 Reply(id, true, result);
@@ -630,6 +640,7 @@ public sealed class Cloud189Bridge
                 widthPx = Math.Max(1024, sz.Width),
                 heightPx = Math.Max(640, sz.Height),
                 density = dpi <= 0 ? 1.0f : dpi,
+                supportsPip = true,
             });
         });
     }
@@ -640,6 +651,41 @@ public sealed class Cloud189Bridge
         await _mainForm.RunOnUiAsync(() =>
         {
             _mainForm.SetFullscreen(on);
+            return Task.CompletedTask;
+        });
+        return new { };
+    }
+
+    private async Task<object> HandleSetMiniWindowAsync(JsonElement payload, bool forceOn)
+    {
+        bool on = forceOn || GetBool(payload, "on", false);
+        int w = GetInt(payload, "width", 16);
+        int h = GetInt(payload, "height", 9);
+        bool active = false;
+        await _mainForm.RunOnUiAsync(() =>
+        {
+            active = _mainForm.SetMiniWindow(on, w, h);
+            return Task.CompletedTask;
+        });
+        return new { entered = active, active };
+    }
+
+    private async Task<object> HandleStartWindowDragAsync()
+    {
+        await _mainForm.RunOnUiAsync(() =>
+        {
+            _mainForm.StartWindowDrag();
+            return Task.CompletedTask;
+        });
+        return new { };
+    }
+
+    private async Task<object> HandleStartWindowResizeAsync(JsonElement payload)
+    {
+        string edge = GetString(payload, "edge") ?? "se";
+        await _mainForm.RunOnUiAsync(() =>
+        {
+            _mainForm.StartWindowResize(edge);
             return Task.CompletedTask;
         });
         return new { };

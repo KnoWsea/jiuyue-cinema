@@ -43,10 +43,34 @@ public sealed class MainForm : Form
     private FormWindowState _prevWindowState;
     private Rectangle _prevBounds;
 
+    private bool _isMiniWindow;
+    private FormBorderStyle _miniPrevBorderStyle = FormBorderStyle.Sizable;
+    private FormWindowState _miniPrevWindowState = FormWindowState.Normal;
+    private Rectangle _miniPrevBounds;
+    private Size _miniPrevMinSize = new Size(920, 620);
+    private Rectangle _lastMiniBounds;
+
     public CoreWebView2? CoreWebView => _webView.CoreWebView2;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 2;
+    private const int HTLEFT = 10;
+    private const int HTRIGHT = 11;
+    private const int HTTOP = 12;
+    private const int HTTOPLEFT = 13;
+    private const int HTTOPRIGHT = 14;
+    private const int HTBOTTOM = 15;
+    private const int HTBOTTOMLEFT = 16;
+    private const int HTBOTTOMRIGHT = 17;
 
     public MainForm()
     {
@@ -249,6 +273,10 @@ public sealed class MainForm : Form
 
     public void SetFullscreen(bool on)
     {
+        if (on && _isMiniWindow)
+        {
+            SetMiniWindow(false);
+        }
         if (on == _isFullscreen) return;
         _isFullscreen = on;
         if (on)
@@ -267,6 +295,119 @@ public sealed class MainForm : Form
             Bounds = _prevBounds.Width > 200 ? _prevBounds : new Rectangle(100, 100, 1280, 820);
             WindowState = _prevWindowState;
         }
+    }
+
+    public bool SetMiniWindow(bool on, int aspectW = 16, int aspectH = 9)
+    {
+        if (on)
+        {
+            if (_isFullscreen)
+            {
+                SetFullscreen(false);
+            }
+            if (_isMiniWindow)
+            {
+                TopMost = true;
+                return true;
+            }
+
+            _miniPrevBorderStyle = FormBorderStyle;
+            _miniPrevWindowState = WindowState;
+            _miniPrevBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            _miniPrevMinSize = MinimumSize;
+            _isMiniWindow = true;
+
+            var work = Screen.FromControl(this).WorkingArea;
+            Rectangle target;
+            if (_lastMiniBounds.Width >= 320 && _lastMiniBounds.Height >= 180
+                && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(_lastMiniBounds)))
+            {
+                target = _lastMiniBounds;
+            }
+            else
+            {
+                double ratio = (aspectW > 0 && aspectH > 0) ? (double)aspectW / aspectH : (16.0 / 9.0);
+                ratio = Math.Clamp(ratio, 0.75, 2.35);
+                int w = Math.Clamp((int)Math.Round(512 * (DeviceDpi / 96.0)), 380, Math.Max(420, (int)(work.Width * 0.42)));
+                int h = Math.Clamp((int)Math.Round(w / ratio), 200, Math.Max(220, (int)(work.Height * 0.48)));
+                int x = Math.Max(work.Left + 16, work.Right - w - 24);
+                int y = Math.Max(work.Top + 16, work.Bottom - h - 24);
+                target = new Rectangle(x, y, w, h);
+            }
+
+            WindowState = FormWindowState.Normal;
+            MinimumSize = new Size(320, 180);
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = target;
+            TopMost = true;
+
+            try
+            {
+                int round = 2; // DWMWCP_ROUND (Windows 11 圆角)
+                DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+            }
+            catch { }
+
+            EmitPipChangeEvent(true);
+            return true;
+        }
+        else
+        {
+            if (!_isMiniWindow) return false;
+            _lastMiniBounds = Bounds;
+            _isMiniWindow = false;
+            TopMost = false;
+            MinimumSize = _miniPrevMinSize.Width > 0 ? _miniPrevMinSize : new Size(920, 620);
+            FormBorderStyle = _miniPrevBorderStyle == FormBorderStyle.None ? FormBorderStyle.Sizable : _miniPrevBorderStyle;
+            Bounds = _miniPrevBounds.Width > 300 ? _miniPrevBounds : new Rectangle(100, 100, 1280, 820);
+            WindowState = _miniPrevWindowState;
+            EmitPipChangeEvent(false);
+            return false;
+        }
+    }
+
+    public void StartWindowDrag()
+    {
+        if (!_isMiniWindow || IsDisposed) return;
+        try
+        {
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+        catch { }
+    }
+
+    public void StartWindowResize(string edge)
+    {
+        if (!_isMiniWindow || IsDisposed) return;
+        int ht = edge switch
+        {
+            "se" => HTBOTTOMRIGHT,
+            "sw" => HTBOTTOMLEFT,
+            "ne" => HTTOPRIGHT,
+            "nw" => HTTOPLEFT,
+            "e" => HTRIGHT,
+            "w" => HTLEFT,
+            "s" => HTBOTTOM,
+            "n" => HTTOP,
+            _ => HTBOTTOMRIGHT,
+        };
+        try
+        {
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)ht, IntPtr.Zero);
+        }
+        catch { }
+    }
+
+    private void EmitPipChangeEvent(bool active)
+    {
+        try
+        {
+            var script = $"window.dispatchEvent(new CustomEvent('jyc-pip-change', {{ detail: {{ active: {(active ? "true" : "false")}, closed: false, mode: 'desktop' }} }}));";
+            _ = _webView.CoreWebView2?.ExecuteScriptAsync(script);
+        }
+        catch { }
     }
 
     private async Task InitCloudApiWebViewAsync()

@@ -130,19 +130,19 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "详情页演员栏与分集栏滚轮锁定横向滑动（不再触发页面上下滚动）"
+        title = "新增返回桌面自动小窗播放（Android 画中画）与 Windows EXE 置顶小窗播放"
         notes = [
-            "修复鼠标停留在详情页「相关成员 / 演员」和「分集列表」区域滚动滚轮时，页面同时跟着上下滚动的问题（改用原生非 passive wheel 拦截并锁定边界）",
-            "鼠标悬停在这两个区域内任意位置（含左右翻页箭头与首尾边界）时，滚轮仅控制左右滑动，不再触发外层页面上下滚动",
+            "安卓手机版播放视频时返回桌面或切换应用，自动收缩为系统画中画小窗继续播放（支持小窗悬浮暂停/播放与点击还原），顶栏也新增「小窗」手动切换按钮",
+            "Windows 电脑版（EXE）顶栏新增「小窗」按钮（快捷键 P），支持无边框置顶小窗播放、任意拖拽移动、四边/四角自由缩放与双击还原大窗",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "详情页横向滚动体验优化（免重装秒更）"
+        title = "同步升级至 v1.7.1（免重装秒更）"
         notes = [
-            "同步升级至 v1.7.0，桌面/外接鼠标在详情页演员与分集列表滚动时仅横向滑动不触发页面上下滚动",
+            "同步升级至 v1.7.1，与手机版、Windows 桌面版保持版本一致",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

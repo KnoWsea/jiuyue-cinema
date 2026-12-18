@@ -778,6 +778,12 @@ public class Cloud189Plugin extends Plugin {
         res.put("widthPx", dm.widthPixels);
         res.put("heightPx", dm.heightPixels);
         res.put("density", dm.density);
+        boolean supportsPip = false;
+        Activity act = getActivity();
+        if (act instanceof MainActivity) {
+            supportsPip = ((MainActivity) act).supportsNativePip();
+        }
+        res.put("supportsPip", supportsPip);
         call.resolve(res);
     }
 
@@ -914,6 +920,42 @@ public class Cloud189Plugin extends Plugin {
                 : Math.max(0.05f, Math.min(1f, level));
             act.getWindow().setAttributes(lp);
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setPipState(PluginCall call) {
+        final boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        final boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", enabled));
+        final int width = call.getInt("width", 16);
+        final int height = call.getInt("height", 9);
+        Activity act = getActivity();
+        if (!(act instanceof MainActivity)) {
+            call.resolve();
+            return;
+        }
+        act.runOnUiThread(() -> {
+            ((MainActivity) act).updatePipState(enabled, playing, width, height);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void enterPip(PluginCall call) {
+        final int width = call.getInt("width", 16);
+        final int height = call.getInt("height", 9);
+        Activity act = getActivity();
+        if (!(act instanceof MainActivity)) {
+            JSObject res = new JSObject();
+            res.put("entered", false);
+            call.resolve(res);
+            return;
+        }
+        act.runOnUiThread(() -> {
+            boolean entered = ((MainActivity) act).requestEnterPip(width, height);
+            JSObject res = new JSObject();
+            res.put("entered", entered);
+            call.resolve(res);
         });
     }
 

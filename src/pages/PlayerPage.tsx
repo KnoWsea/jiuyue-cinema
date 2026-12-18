@@ -8,6 +8,7 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  PictureInPicture2,
   Play,
   RefreshCw,
   Rewind,
@@ -17,6 +18,7 @@ import {
   Sun,
   Unlock,
   Volume2,
+  X,
   Zap,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
@@ -130,7 +132,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [landscape, setLandscape] = useState(true);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
+  const [inPipMode, setInPipMode] = useState(false);
+  const [miniHovered, setMiniHovered] = useState(false);
   const isDesktop = isDesktopCloud();
+  const miniDragRef = useRef<{ down: boolean; startX: number; startY: number; dragged: boolean }>({
+    down: false,
+    startX: 0,
+    startY: 0,
+    dragged: false,
+  });
 
   const [seekHint, setSeekHint] = useState('');
   const [boost2x, setBoost2x] = useState(false);
@@ -235,7 +245,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         void Cloud189.setImmersive({ on: false }).catch(() => {});
         void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
         void Cloud189.setBrightness({ level: -1 }).catch(() => {});
-        if (!isTv && !isDesktop) void Cloud189.setOrientation({ mode: 'auto' }).catch(() => {});
+        if (isDesktop) {
+          void Cloud189.setMiniWindow?.({ on: false }).catch(() => {});
+        } else if (!isTv) {
+          void Cloud189.setPipState?.({ enabled: false, playing: false }).catch(() => {});
+          void Cloud189.setOrientation({ mode: 'auto' }).catch(() => {});
+        }
       }
     };
   }, [isTv, isDesktop]);
@@ -499,10 +514,125 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, [currentTime, scrubTime, subCues, subEnabled]);
 
   const subtitleFontSize = useMemo(() => {
+    if (inPipMode) {
+      if (subtitleSize === 'small') return 'clamp(9px, min(5.4vh, 4.4vw), 22px)';
+      if (subtitleSize === 'large') return 'clamp(12px, min(7.8vh, 6.2vw), 30px)';
+      return 'clamp(10px, min(6.5vh, 5.2vw), 26px)';
+    }
     if (subtitleSize === 'small') return 'clamp(14px, min(3.9vh, 4.4vw), 30px)';
     if (subtitleSize === 'large') return 'clamp(21px, min(6.1vh, 6.6vw), 48px)';
     return 'clamp(17px, min(4.9vh, 5.4vw), 38px)';
-  }, [subtitleSize]);
+  }, [subtitleSize, inPipMode]);
+
+  // 同步 Android 返回桌面自动进入画中画（PiP）状态：播放中自动开启，暂停/异常时关闭自动切小窗
+  useEffect(() => {
+    if (isTv || isDesktop || !isNativeCloud()) return;
+    const v = videoRef.current;
+    const w = v?.videoWidth || 16;
+    const h = v?.videoHeight || 9;
+    void Cloud189.setPipState?.({
+      enabled: playing && !error,
+      playing: playing && !error,
+      width: w,
+      height: h,
+    }).catch(() => {});
+  }, [isTv, isDesktop, playing, error, firstFrameReady]);
+
+  // 监听原生 Android 画中画与 Windows 桌面小窗状态切换事件，以及 Android PiP 悬浮暂停/播放控制
+  useEffect(() => {
+    const onPipChange = (rawEvent: Event) => {
+      const ev = rawEvent as CustomEvent<{ active?: boolean; closed?: boolean; mode?: string }> & {
+        active?: boolean;
+        closed?: boolean;
+      };
+      const detail = ev.detail && typeof ev.detail === 'object' ? ev.detail : ev;
+      const active = Boolean(detail?.active);
+      const closed = Boolean(detail?.closed);
+      setInPipMode(active);
+      if (active) {
+        setDrawerOpen(false);
+        setHudVisible(false);
+        setDesktopFullscreen(false);
+      } else if (closed) {
+        const v = videoRef.current;
+        if (v && !v.paused) v.pause();
+        persistProgress(true);
+      } else if (!isDesktop && !isTv && isNativeCloud()) {
+        void Cloud189.setImmersive({ on: true }).catch(() => {});
+      }
+    };
+
+    const onPipTogglePlay = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (v.paused) {
+        void v.play().catch(() => {});
+      } else {
+        v.pause();
+        persistProgress(true);
+      }
+    };
+
+    window.addEventListener('jyc-pip-change', onPipChange);
+    window.addEventListener('jyc-pip-toggle-play', onPipTogglePlay);
+    return () => {
+      window.removeEventListener('jyc-pip-change', onPipChange);
+      window.removeEventListener('jyc-pip-toggle-play', onPipTogglePlay);
+    };
+  }, [isDesktop, isTv, persistProgress]);
+
+  const togglePipMode = useCallback(async () => {
+    const v = videoRef.current;
+    const w = v?.videoWidth || 16;
+    const h = v?.videoHeight || 9;
+    if (isDesktop) {
+      const next = !inPipMode;
+      setDrawerOpen(false);
+      setDesktopFullscreen(false);
+      try {
+        const res = await Cloud189.setMiniWindow?.({ on: next, width: w, height: h });
+        const active = typeof res?.active === 'boolean' ? res.active : next;
+        setInPipMode(active);
+        if (!active) {
+          bumpHud();
+          flashHint('已还原大窗');
+        }
+      } catch {
+        showToast('切换小窗失败');
+      }
+      return;
+    }
+    if (!isTv && isNativeCloud()) {
+      setDrawerOpen(false);
+      setHudVisible(false);
+      try {
+        const res = await Cloud189.enterPip?.({ width: w, height: h });
+        if (!res?.entered) {
+          showToast('请先在手机系统设置中开启「四宝影院」画中画权限');
+        }
+      } catch {
+        showToast('当前设备暂不支持系统小窗画中画');
+      }
+      return;
+    }
+    // 普通网页浏览器降级使用标准 HTML5 Picture-in-Picture
+    try {
+      const doc = document as Document & {
+        pictureInPictureElement?: Element | null;
+        exitPictureInPicture?: () => Promise<void>;
+      };
+      const vid = v as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
+      if (doc.pictureInPictureElement && doc.exitPictureInPicture) {
+        await doc.exitPictureInPicture();
+      } else if (vid && typeof vid.requestPictureInPicture === 'function') {
+        await vid.requestPictureInPicture();
+      } else {
+        showToast('当前浏览器不支持画中画小窗');
+      }
+    } catch {
+      showToast('无法开启浏览器画中画');
+    }
+  }, [bumpHud, flashHint, inPipMode, isDesktop, isTv, showToast]);
 
   const cycleSpeed = useCallback(() => {
     const nextIdx = (speedIdx + 1) % SPEEDS.length;
@@ -548,6 +678,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   const handleSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (drawerOpen || error) return;
+    if (inPipMode) {
+      if (isDesktop && e.button === 0) {
+        miniDragRef.current = { down: true, startX: e.clientX, startY: e.clientY, dragged: false };
+      }
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
     const v = videoRef.current;
@@ -597,6 +733,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   };
 
   const handleSurfacePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (inPipMode) {
+      if (isDesktop && miniDragRef.current.down) {
+        const dx = Math.abs(e.clientX - miniDragRef.current.startX);
+        const dy = Math.abs(e.clientY - miniDragRef.current.startY);
+        if (dx > 5 || dy > 5) {
+          miniDragRef.current.dragged = true;
+          miniDragRef.current.down = false;
+          void Cloud189.startWindowDrag?.().catch(() => {});
+        }
+      }
+      return;
+    }
     const g = gestureRef.current;
     if (!g.active || g.pointerId !== e.pointerId || locked) return;
 
@@ -659,6 +807,32 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   };
 
   const handleSurfacePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (inPipMode) {
+      if (isDesktop && miniDragRef.current.down) {
+        const wasDragged = miniDragRef.current.dragged;
+        miniDragRef.current.down = false;
+        miniDragRef.current.dragged = false;
+        if (!wasDragged) {
+          const now = Date.now();
+          const prev = lastTapRef.current;
+          if (now - prev.time < 260 && Math.abs(e.clientX - prev.x) < 40) {
+            if (tapTimerRef.current !== null) {
+              window.clearTimeout(tapTimerRef.current);
+              tapTimerRef.current = null;
+            }
+            lastTapRef.current = { time: 0, x: 0 };
+            void togglePipMode();
+          } else {
+            lastTapRef.current = { time: now, x: e.clientX };
+            tapTimerRef.current = window.setTimeout(() => {
+              tapTimerRef.current = null;
+              togglePlay();
+            }, 220);
+          }
+        }
+      }
+      return;
+    }
     const g = gestureRef.current;
     if (!g.active || g.pointerId !== e.pointerId) return;
     g.active = false;
@@ -723,6 +897,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   };
 
   const handleSurfacePointerCancel = () => {
+    miniDragRef.current.down = false;
+    miniDragRef.current.dragged = false;
     gestureRef.current.active = false;
     cancelLongPress();
     if (boost2x) end2xBoost();
@@ -741,10 +917,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   const forceExitPlayer = useCallback(() => {
     delete (window as unknown as { __jycPlayerBack?: () => boolean }).__jycPlayerBack;
+    if (isDesktop && inPipMode) {
+      void Cloud189.setMiniWindow?.({ on: false }).catch(() => {});
+      setInPipMode(false);
+    }
+    if (!isDesktop && !isTv && isNativeCloud()) {
+      void Cloud189.setPipState?.({ enabled: false, playing: false }).catch(() => {});
+    }
     persistProgress(true);
     setExitConfirmOpen(false);
     goBack();
-  }, [goBack, persistProgress]);
+  }, [goBack, inPipMode, isDesktop, isTv, persistProgress]);
 
   // 统一接管系统返回键与遥控器返回键：
   // 1. 退出确认框已打开 -> 关闭确认框继续播放
@@ -756,6 +939,16 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     win.__jycPlayerBack = () => {
       if (exitConfirmOpen) {
         setExitConfirmOpen(false);
+        return true;
+      }
+      if (isDesktop && inPipMode) {
+        void togglePipMode();
+        return true;
+      }
+      if (isDesktop && desktopFullscreen) {
+        setDesktopFullscreen(false);
+        void Cloud189.setImmersive({ on: false }).catch(() => {});
+        flashHint('退出全屏');
         return true;
       }
       if (drawerOpen) {
@@ -777,7 +970,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return () => {
       delete win.__jycPlayerBack;
     };
-  }, [drawerOpen, exitConfirmOpen, hudVisible, isTv, persistProgress]);
+  }, [desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
 
   // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、确认键暂停、下键选集） ----------------
   useEffect(() => {
@@ -817,9 +1010,14 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       } else if (isDesktop && (e.key === 'f' || e.key === 'F' || e.key === 'F11')) {
         e.preventDefault();
         toggleOrientation();
+      } else if (isDesktop && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        void togglePipMode();
       } else if (isDesktop && e.key === 'Escape') {
         e.preventDefault();
-        if (desktopFullscreen) {
+        if (inPipMode) {
+          void togglePipMode();
+        } else if (desktopFullscreen) {
           setDesktopFullscreen(false);
           void Cloud189.setImmersive({ on: false }).catch(() => {});
           flashHint('退出全屏');
@@ -840,7 +1038,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, desktopFullscreen, drawerOpen, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, isDesktop, seekBy, toggleOrientation, togglePlay]);
+  }, [bumpHud, desktopFullscreen, drawerOpen, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, inPipMode, isDesktop, seekBy, toggleOrientation, togglePipMode, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -859,12 +1057,16 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black select-none overflow-hidden touch-none"
+      className={`fixed inset-0 z-50 bg-black select-none overflow-hidden touch-none ${
+        inPipMode && isDesktop ? 'ring-1 ring-inset ring-white/25' : ''
+      }`}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
       onPointerUp={handleSurfacePointerUp}
       onPointerCancel={handleSurfacePointerCancel}
-      onMouseMove={isDesktop ? () => bumpHud() : undefined}
+      onMouseEnter={isDesktop ? () => { if (inPipMode) setMiniHovered(true); } : undefined}
+      onMouseLeave={isDesktop ? () => setMiniHovered(false) : undefined}
+      onMouseMove={isDesktop ? () => { if (inPipMode) setMiniHovered(true); else bumpHud(); } : undefined}
       onContextMenu={(e) => e.preventDefault()}
     >
       <video
@@ -1117,7 +1319,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       )}
 
       {/* 锁屏浮钮（锁屏时仅显示解锁按钮） */}
-      {hudVisible && locked && !error && (
+      {!inPipMode && hudVisible && locked && !error && (
         <div
           className="absolute left-5 top-1/2 -translate-y-1/2 z-20"
           onPointerDown={(e) => e.stopPropagation()}
@@ -1137,8 +1339,134 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </div>
       )}
 
-      {/* 顶底控制条（更低矮紧凑，减少遮挡画面） */}
-      {hudVisible && !locked && !error && (
+      {/* Windows 桌面小窗专属控制层：悬停显现顶栏（拖拽/还原大窗/关闭）与底栏（播停/进度/字幕），四周支持原生拖边缩放 */}
+      {inPipMode && isDesktop && !error && (
+        <>
+          {/* 四边与四角透明原生缩放热区 */}
+          {(
+            [
+              { edge: 'n', cls: 'inset-x-3 top-0 h-1.5 cursor-ns-resize' },
+              { edge: 's', cls: 'inset-x-3 bottom-0 h-1.5 cursor-ns-resize' },
+              { edge: 'w', cls: 'inset-y-3 left-0 w-1.5 cursor-ew-resize' },
+              { edge: 'e', cls: 'inset-y-3 right-0 w-1.5 cursor-ew-resize' },
+              { edge: 'nw', cls: 'top-0 left-0 h-3 w-3 cursor-nwse-resize' },
+              { edge: 'ne', cls: 'top-0 right-0 h-3 w-3 cursor-nesw-resize' },
+              { edge: 'sw', cls: 'bottom-0 left-0 h-3 w-3 cursor-nesw-resize' },
+              { edge: 'se', cls: 'bottom-0 right-0 h-3 w-3 cursor-nwse-resize' },
+            ] as const
+          ).map((h) => (
+            <div
+              key={h.edge}
+              className={`absolute z-40 ${h.cls}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                void Cloud189.startWindowResize?.({ edge: h.edge }).catch(() => {});
+              }}
+            />
+          ))}
+
+          {/* 悬停轻控制层（移出鼠标后完全隐藏，纯净观影） */}
+          <div
+            data-testid="desktop-mini-hud"
+            className={`absolute inset-0 z-30 flex flex-col justify-between transition-opacity duration-150 pointer-events-none ${
+              miniHovered ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div
+              className="pointer-events-auto flex items-center justify-between gap-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent px-2.5 pt-2 pb-4 text-white cursor-move"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                if ((e.target as HTMLElement).closest('button')) return;
+                e.stopPropagation();
+                void Cloud189.startWindowDrag?.().catch(() => {});
+              }}
+            >
+              <div className="min-w-0 text-[11px] font-extrabold truncate drop-shadow">
+                {loc.index + 1}、{episode.title}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void togglePipMode()}
+                  className="rounded-md bg-white/20 hover:bg-white/35 px-2 py-1 text-[10px] font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
+                  aria-label="还原大窗"
+                  title="还原大窗 (P / Esc)"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  <span>还原</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={forceExitPlayer}
+                  className="rounded-md bg-white/20 hover:bg-[#E85D55]/85 p-1 text-white cursor-pointer"
+                  aria-label="退出播放"
+                  title="退出播放"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="pointer-events-auto bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2.5 pt-4 pb-2 space-y-1 text-white"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 hover:bg-white/35 cursor-pointer shrink-0"
+                  aria-label={playing ? '暂停' : '播放'}
+                >
+                  {playing ? <Pause className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current ml-0.5" />}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={duration > 0 ? duration : 100}
+                  step={0.5}
+                  value={scrubTime !== null ? scrubTime : currentTime}
+                  onChange={(e) => {
+                    const next = parseFloat(e.target.value);
+                    setScrubTime(next);
+                    if (videoRef.current && Number.isFinite(next)) {
+                      videoRef.current.currentTime = next;
+                      setCurrentTime(next);
+                    }
+                  }}
+                  onMouseUp={() => {
+                    setScrubTime(null);
+                    persistProgress(true);
+                  }}
+                  className="flex-1 h-1 accent-white cursor-pointer"
+                  aria-label="小窗播放进度"
+                />
+                <span className="text-[10px] font-bold tabular-nums text-white/85 shrink-0">
+                  {formatDuration(scrubTime !== null ? scrubTime : currentTime)}
+                </span>
+                {episode.subtitleFileId && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleSubtitle()}
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold cursor-pointer shrink-0 ${
+                      subEnabled ? 'bg-white text-[#18222F]' : 'bg-white/20 text-white/90 hover:bg-white/30'
+                    }`}
+                    aria-label="小窗字幕开关"
+                  >
+                    字
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 顶底控制条（更低矮紧凑，减少遮挡画面；小窗模式下隐藏） */}
+      {!inPipMode && hudVisible && !locked && !error && (
         <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 pointer-events-none">
           {/* 顶栏 */}
           <div
@@ -1190,6 +1518,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               >
                 {fillMode === 'contain' ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
               </button>
+              {!isTv && (
+                <button
+                  type="button"
+                  onClick={() => void togglePipMode()}
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
+                  aria-label="小窗播放"
+                  title={isDesktop ? '小窗置顶播放 (P)' : '小窗播放'}
+                >
+                  <PictureInPicture2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">小窗</span>
+                </button>
+              )}
               {!isTv && isNativeCloud() && (
                 <button
                   type="button"

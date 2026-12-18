@@ -47,6 +47,7 @@ interface Cloud189Native {
     widthPx: number;
     heightPx: number;
     density: number;
+    supportsPip?: boolean;
   }>;
   setImmersive(options: { on: boolean }): Promise<void>;
   setOrientation(options: { mode: 'auto' | 'landscape' | 'portrait' }): Promise<void>;
@@ -55,6 +56,11 @@ interface Cloud189Native {
   setVolume?(options: { level: number }): Promise<{ level: number; index?: number; max?: number }>;
   getBrightness?(): Promise<{ level: number }>;
   setBrightness(options: { level: number }): Promise<void>;
+  setPipState?(options: { enabled: boolean; playing?: boolean; width?: number; height?: number }): Promise<void>;
+  enterPip?(options?: { width?: number; height?: number }): Promise<{ entered: boolean }>;
+  setMiniWindow?(options: { on: boolean; width?: number; height?: number }): Promise<{ active: boolean }>;
+  startWindowDrag?(): Promise<void>;
+  startWindowResize?(options: { edge: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' }): Promise<void>;
 }
 
 const CapacitorCloud189 = registerPlugin<Cloud189Native>('Cloud189');
@@ -118,6 +124,31 @@ export const Cloud189: Cloud189Native = {
     return impl.getBrightness();
   },
   setBrightness: (opts) => (getDesktopBridge() || CapacitorCloud189).setBrightness(opts),
+  setPipState: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.setPipState !== 'function') return;
+    await impl.setPipState(opts);
+  },
+  enterPip: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.enterPip !== 'function') return { entered: false };
+    return impl.enterPip(opts || {});
+  },
+  setMiniWindow: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.setMiniWindow !== 'function') return { active: false };
+    return impl.setMiniWindow(opts);
+  },
+  startWindowDrag: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.startWindowDrag !== 'function') return;
+    await impl.startWindowDrag();
+  },
+  startWindowResize: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.startWindowResize !== 'function') return;
+    await impl.startWindowResize(opts);
+  },
 };
 
 export const BASE = 'https://cloud.189.cn';
