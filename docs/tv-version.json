@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.7.1",
-  "versionCode": 171,
+  "appVersion": "1.7.2",
+  "versionCode": 172,
   "apkVersionCode": 164,
-  "bundleVersion": "1.7.1",
-  "bundleUrl": "ota/bundle-tv-v1.7.1.zip",
+  "bundleVersion": "1.7.2",
+  "bundleUrl": "ota/bundle-tv-v1.7.2.zip",
   "bundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.1.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.1.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.1.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.1.zip",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.1.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.7.1.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.2.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.2.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.2.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.2.zip",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v1.7.2.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v1.7.2.zip"
   ],
   "androidDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v1.6.4.apk",
   "androidDownloadUrls": [
@@ -23,19 +23,19 @@
     "https://gh-proxy.com/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.6.4/jiuyue-cinema-tv-v1.6.4.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "同步升级至 v1.7.1（免重装秒更）",
+  "releaseTitle": "同步升级至 v1.7.2（免重装秒更）",
   "releaseNotes": [
-    "同步升级至 v1.7.1，与手机版、Windows 桌面版保持版本一致"
+    "同步升级至 v1.7.2，全屏任意位置双击统一切换暂停/播放"
   ],
-  "updatedAt": "2026-12-18T15:48:30+08:00",
-  "windowsVersion": "1.7.1",
-  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
+  "updatedAt": "2026-12-18T23:51:45+08:00",
+  "windowsVersion": "1.7.2",
+  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.1.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.7.1.exe"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.7.2.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.7.2.exe"
   ]
 }

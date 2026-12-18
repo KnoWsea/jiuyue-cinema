@@ -660,7 +660,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     bumpHud();
   }, [bumpHud, desktopFullscreen, flashHint, isDesktop, landscape]);
 
-  // ---------------- 触摸手势：长按 2x、左右滑进度、左侧滑亮度、右侧滑音量、双击快进退/暂停 ----------------
+  // ---------------- 触摸手势：长按 2x、左右滑进度（快进/快退）、左侧滑亮度、右侧滑音量、任意位置双击暂停/播放 ----------------
 
   const cancelLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -879,10 +879,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         tapTimerRef.current = null;
       }
       lastTapRef.current = { time: 0, x: 0 };
-      const vw = window.innerWidth || 800;
-      if (e.clientX < vw * 0.28) seekBy(-15);
-      else if (e.clientX > vw * 0.72) seekBy(15);
-      else togglePlay();
+      togglePlay();
     } else {
       lastTapRef.current = { time: now, x: e.clientX };
       tapTimerRef.current = window.setTimeout(() => {
