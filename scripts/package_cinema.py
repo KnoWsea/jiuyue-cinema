@@ -159,10 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "极速更新引擎上线：3 节点直连并发竞速 + 增量差量包 + 慢速自动切换"
+        title = "新增 DLNA 局域网投屏 + 修复启动自动同步家庭云盘登录态"
         notes = [
-            "升级手机端原生下载器：热更新改用 3 节点直连并发竞速（零预探测等待）+ 低速自动熔断切节点，秒级拉取新版",
-            "新增本地静态资源复用与增量热更新支持，后续更新体积更小更快（本次需覆盖安装一次 v1.7.3 新包启用新引擎）",
+            "新增局域网 DLNA 投屏：播放页顶栏点击「投屏」即可扫描并投屏到同一 Wi-Fi 下的电视/投影仪（支持手机 6 线程加速中转与电视直连切换，内置完整遥控与续播进度同步）",
+            "修复打开 App 无法自动拉取云端家庭云盘登录态、必须手动点击「同步家庭云盘登录态」的问题",
+            "本次含原生投屏与局域网中转能力，需升级安装 v1.7.4 新包",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "同步升级至 v1.7.3（热更新包瘦身提速）"
+        title = "修复启动自动同步家庭云盘登录态（v1.7.4）"
         notes = [
-            "同步升级至 v1.7.3，剔除热更新包无用大图并优化下载节点排序",
+            "修复打开 TV 端无法自动拉取云端共享天翼云盘登录态、需手动点同步的问题",
+            "重启后自动无感恢复云端有效登录态，免重复手动操作",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

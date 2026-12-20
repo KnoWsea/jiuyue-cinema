@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Cast,
   ChevronLeft,
   FastForward,
   ListVideo,
@@ -16,7 +17,9 @@ import {
   SkipForward,
   Subtitles,
   Sun,
+  Tv,
   Unlock,
+  Volume1,
   Volume2,
   X,
   Zap,
@@ -25,11 +28,14 @@ import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import {
   Cloud189,
+  getDirectPlayableUrl,
   getFileText,
   getPlayableUrl,
   isDesktopCloud,
   isNativeCloud,
   prefetchEpisodeStream,
+  type DlnaControlAction,
+  type DlnaDevice,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
 import { findEpisode, shouldAutoEnableSubtitle } from '../engine/library';
@@ -135,6 +141,31 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [inPipMode, setInPipMode] = useState(false);
   const [miniHovered, setMiniHovered] = useState(false);
   const isDesktop = isDesktopCloud();
+
+  // DLNA 投屏状态（手机端默认走手机 6 线程加速中转并支持切换电视直连，Windows 桌面端默认直连 CDN）
+  const [castModalOpen, setCastModalOpen] = useState(false);
+  const [castScanning, setCastScanning] = useState(false);
+  const [castDevices, setCastDevices] = useState<DlnaDevice[]>([]);
+  const [castError, setCastError] = useState('');
+  const [castLanIp, setCastLanIp] = useState('');
+  const [castMode, setCastMode] = useState<'proxy' | 'direct'>(() => (isDesktopCloud() ? 'direct' : 'proxy'));
+  const [castingDevice, setCastingDevice] = useState<DlnaDevice | null>(null);
+  const [castState, setCastState] = useState<string>('TRANSITIONING');
+  const [castPos, setCastPos] = useState(0);
+  const [castDur, setCastDur] = useState(0);
+  const [castVol, setCastVol] = useState(-1);
+  const [castBusy, setCastBusy] = useState(false);
+  const [castScrubTime, setCastScrubTime] = useState<number | null>(null);
+  const castScrubRef = useRef<number | null>(null);
+  const castDeviceRef = useRef<DlnaDevice | null>(null);
+  const castPosRef = useRef<number>(0);
+  const castDurRef = useRef<number>(0);
+  const castEpisodeIdRef = useRef<string>('');
+  const castModeRef = useRef<'proxy' | 'direct'>(isDesktopCloud() ? 'direct' : 'proxy');
+  castDeviceRef.current = castingDevice;
+  castPosRef.current = castPos;
+  castDurRef.current = castDur;
+  castModeRef.current = castMode;
   const miniDragRef = useRef<{ down: boolean; startX: number; startY: number; dragged: boolean }>({
     down: false,
     startX: 0,
@@ -278,22 +309,27 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       const targetSeasonKey = loc?.season.key || snap?.seasonKey;
       if (!targetFileId || !targetRootId || !targetSeasonKey) return;
 
+      const isCastingNow = Boolean(castDeviceRef.current);
       const pos =
         typeof overridePos === 'number' && Number.isFinite(overridePos)
           ? overridePos
-          : v && Number.isFinite(v.currentTime) && v.currentTime > 0
-            ? v.currentTime
-            : snap && snap.fileId === targetFileId
-              ? snap.position
-              : 0;
+          : isCastingNow && castPosRef.current > 0
+            ? castPosRef.current
+            : v && Number.isFinite(v.currentTime) && v.currentTime > 0
+              ? v.currentTime
+              : snap && snap.fileId === targetFileId
+                ? snap.position
+                : 0;
       const dur =
-        v && Number.isFinite(v.duration) && v.duration > 0
-          ? v.duration
-          : duration > 0
-            ? duration
-            : snap && snap.fileId === targetFileId
-              ? snap.duration
-              : 0;
+        isCastingNow && castDurRef.current > 0
+          ? castDurRef.current
+          : v && Number.isFinite(v.duration) && v.duration > 0
+            ? v.duration
+            : duration > 0
+              ? duration
+              : snap && snap.fileId === targetFileId
+                ? snap.duration
+                : 0;
       if (pos < 2 && !flushCloud) return;
       if (pos < 2 && dur <= 0) return;
 
@@ -378,6 +414,189 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     bumpHud();
   }, [bumpHud, persistProgress]);
 
+  const scanCastDevices = useCallback(async () => {
+    setCastScanning(true);
+    setCastError('');
+    try {
+      const res = await Cloud189.dlnaDiscover?.({ timeoutMs: 2400 });
+      const list = Array.isArray(res?.devices) ? res.devices : [];
+      setCastDevices(list);
+      if (res?.lanIp) setCastLanIp(res.lanIp);
+    } catch (err) {
+      setCastError(err instanceof Error ? err.message : '搜索局域网投屏设备失败');
+    } finally {
+      setCastScanning(false);
+    }
+  }, []);
+
+  const openCastModal = useCallback(() => {
+    setDrawerOpen(false);
+    setCastModalOpen(true);
+    void scanCastDevices();
+  }, [scanCastDevices]);
+
+  const startCastToDevice = useCallback(
+    async (
+      device: DlnaDevice,
+      targetFileId: string,
+      targetTitle: string,
+      startPos: number,
+      overrideMode?: 'proxy' | 'direct'
+    ) => {
+      const mode = overrideMode ?? castModeRef.current;
+      setCastBusy(true);
+      setCastError('');
+      try {
+        let castUrl = '';
+        if (!isDesktop && mode === 'proxy') {
+          let lanRes = await Cloud189.getLanStreamUrl?.({ key: targetFileId });
+          if (!lanRes?.url) {
+            await getPlayableUrl(targetFileId, false);
+            lanRes = await Cloud189.getLanStreamUrl?.({ key: targetFileId });
+          }
+          if (lanRes?.url) {
+            castUrl = lanRes.url;
+            if (lanRes.lanIp) setCastLanIp(lanRes.lanIp);
+          }
+        }
+        if (!castUrl) {
+          castUrl = await getDirectPlayableUrl(targetFileId, false);
+        }
+
+        if (videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause();
+        }
+        if (isDesktop && inPipMode) {
+          void Cloud189.setMiniWindow?.({ on: false }).catch(() => {});
+          setInPipMode(false);
+        }
+
+        const safeStart = Math.max(0, Math.floor(startPos));
+        const res = await Cloud189.dlnaCast?.({
+          deviceId: device.id,
+          url: castUrl,
+          title: targetTitle,
+          startPosition: safeStart,
+        });
+        if (!res?.ok) {
+          throw new Error('电视未接受投屏指令，请确认电视支持 DLNA 或切到另一投屏模式重试');
+        }
+        castEpisodeIdRef.current = targetFileId;
+        setCastingDevice(device);
+        setCastModalOpen(false);
+        setCastState('PLAYING');
+        setCastPos(safeStart);
+        setCastDur(duration > 0 ? Math.floor(duration) : 0);
+        setCastScrubTime(null);
+        castScrubRef.current = null;
+        flashHint(`已投屏至 ${device.name}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '投屏推送失败';
+        setCastError(msg);
+        showToast(msg);
+      } finally {
+        setCastBusy(false);
+      }
+    },
+    [duration, flashHint, inPipMode, isDesktop, showToast]
+  );
+
+  const sendCastControl = useCallback(
+    async (action: DlnaControlAction, value = 0) => {
+      const dev = castDeviceRef.current;
+      if (!dev) return;
+      try {
+        if (action === 'play') setCastState('PLAYING');
+        else if (action === 'pause') setCastState('PAUSED_PLAYBACK');
+        else if (action === 'seek') setCastPos(Math.max(0, Math.floor(value)));
+        else if (action === 'volume') setCastVol(Math.max(0, Math.min(100, Math.round(value))));
+        await Cloud189.dlnaControl?.({ deviceId: dev.id, action, value: Math.round(value) });
+        if (action === 'pause' || action === 'seek') {
+          persistProgress(true, action === 'seek' ? value : castPosRef.current);
+        }
+      } catch {
+        showToast('发送遥控指令失败，请检查与电视的网络连接');
+      }
+    },
+    [persistProgress, showToast]
+  );
+
+  const stopCasting = useCallback(
+    async (resumeLocal = true) => {
+      const dev = castDeviceRef.current;
+      const handoffPos = castPosRef.current;
+      if (dev) {
+        persistProgress(true, handoffPos);
+        void Cloud189.dlnaControl?.({ deviceId: dev.id, action: 'stop' }).catch(() => {});
+      }
+      castEpisodeIdRef.current = '';
+      setCastingDevice(null);
+      setCastScrubTime(null);
+      castScrubRef.current = null;
+      if (resumeLocal && videoRef.current) {
+        if (handoffPos > 2 && (!videoRef.current.duration || handoffPos < videoRef.current.duration - 4)) {
+          videoRef.current.currentTime = handoffPos;
+          setCurrentTime(handoffPos);
+        }
+        void videoRef.current.play().catch(() => {});
+        flashHint('已退出投屏，切回本机续播');
+      }
+    },
+    [flashHint, persistProgress]
+  );
+
+  const commitCastScrub = useCallback(() => {
+    const t = castScrubRef.current;
+    if (t === null) return;
+    castScrubRef.current = null;
+    setCastScrubTime(null);
+    void sendCastControl('seek', t);
+  }, [sendCastControl]);
+
+  // 投屏中每 2 秒轮询电视播放进度、状态与音量，并定期保存观看进度同步至云端
+  useEffect(() => {
+    if (!castingDevice || !episode || !loc) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const st = await Cloud189.dlnaStatus?.({ deviceId: castingDevice.id });
+        if (!alive || !st) return;
+        if (st.state) setCastState(st.state);
+        if (castScrubRef.current === null && typeof st.position === 'number' && st.position >= 0) {
+          setCastPos(st.position);
+        }
+        if (typeof st.duration === 'number' && st.duration > 0) {
+          setCastDur(st.duration);
+          saveEpisodeDuration(episode.fileId, st.duration);
+        }
+        if (typeof st.volume === 'number' && st.volume >= 0) {
+          setCastVol(st.volume);
+        }
+        if (st.position > 0) {
+          latestPlaybackRef.current = {
+            fileId: episode.fileId,
+            rootId,
+            seasonKey: loc.season.key,
+            position: st.position,
+            duration: st.duration || castDurRef.current || duration || 0,
+          };
+          if (Date.now() - lastSavedRef.current >= 10_000) {
+            persistProgress(false, st.position);
+          }
+        }
+      } catch {
+        // 单次轮询抖动忽略
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [castingDevice, duration, episode, loc, persistProgress, rootId]);
+
+  // 切集逻辑：正常模式加载本地流；若当前正在投屏，则自动将新选集推送到电视
   useEffect(() => {
     if (!episode) return;
     let cancelled = false;
@@ -409,6 +628,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     const saved = progressMap[episode.fileId];
     const startAt = saved && !saved.finished && saved.position >= 5 ? saved.position : 0;
     void fetchStream(episode.fileId, startAt);
+
+    if (castDeviceRef.current && castEpisodeIdRef.current !== episode.fileId && show) {
+      const title = `${show.root.name} · ${episode.title}`;
+      void startCastToDevice(castDeviceRef.current, episode.fileId, title, startAt);
+    }
+
     bumpHud();
     return () => {
       cancelled = true;
@@ -524,19 +749,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return 'clamp(17px, min(4.9vh, 5.4vw), 38px)';
   }, [subtitleSize, inPipMode]);
 
-  // 同步 Android 返回桌面自动进入画中画（PiP）状态：播放中自动开启，暂停/异常时关闭自动切小窗
+  // 同步 Android 返回桌面自动进入画中画（PiP）状态：播放中自动开启，暂停/投屏/异常时关闭自动切小窗
   useEffect(() => {
     if (isTv || isDesktop || !isNativeCloud()) return;
     const v = videoRef.current;
     const w = v?.videoWidth || 16;
     const h = v?.videoHeight || 9;
+    const activeLocalPlay = playing && !error && !castingDevice;
     void Cloud189.setPipState?.({
-      enabled: playing && !error,
-      playing: playing && !error,
+      enabled: activeLocalPlay,
+      playing: activeLocalPlay,
       width: w,
       height: h,
     }).catch(() => {});
-  }, [isTv, isDesktop, playing, error, firstFrameReady]);
+  }, [isTv, isDesktop, playing, error, firstFrameReady, castingDevice]);
 
   // 监听原生 Android 画中画与 Windows 桌面小窗状态切换事件，以及 Android PiP 悬浮暂停/播放控制
   useEffect(() => {
@@ -677,7 +903,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, [speedIdx]);
 
   const handleSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drawerOpen || error) return;
+    if (drawerOpen || castModalOpen || castingDevice || error) return;
     if (inPipMode) {
       if (isDesktop && e.button === 0) {
         miniDragRef.current = { down: true, startX: e.clientX, startY: e.clientY, dragged: false };
@@ -914,6 +1140,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
   const forceExitPlayer = useCallback(() => {
     delete (window as unknown as { __jycPlayerBack?: () => boolean }).__jycPlayerBack;
+    if (castDeviceRef.current) {
+      void Cloud189.dlnaControl?.({ deviceId: castDeviceRef.current.id, action: 'stop' }).catch(() => {});
+      castEpisodeIdRef.current = '';
+      setCastingDevice(null);
+    }
     if (isDesktop && inPipMode) {
       void Cloud189.setMiniWindow?.({ on: false }).catch(() => {});
       setInPipMode(false);
@@ -927,7 +1158,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, [goBack, inPipMode, isDesktop, isTv, persistProgress]);
 
   // 统一接管系统返回键与遥控器返回键：
-  // 1. 退出确认框已打开 -> 关闭确认框继续播放
+  // 1. 退出确认框 / 投屏设备选择框已打开 -> 关闭弹窗继续播放
   // 2. 选集抽屉打开 -> 关闭选集并收起控制栏，回到全屏播放（不直接退出视频）
   // 3. 投影仪下控制栏显示中 -> 先收起控制栏回到纯净全屏
   // 4. 投影仪下纯净全屏再次按返回 -> 弹出「确定/取消」退出确认框（默认焦点在「确定」）
@@ -936,6 +1167,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     win.__jycPlayerBack = () => {
       if (exitConfirmOpen) {
         setExitConfirmOpen(false);
+        return true;
+      }
+      if (castModalOpen) {
+        setCastModalOpen(false);
         return true;
       }
       if (isDesktop && inPipMode) {
@@ -961,19 +1196,41 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         setExitConfirmOpen(true);
         return true;
       }
+      if (castDeviceRef.current) {
+        void Cloud189.dlnaControl?.({ deviceId: castDeviceRef.current.id, action: 'stop' }).catch(() => {});
+        castEpisodeIdRef.current = '';
+        setCastingDevice(null);
+      }
       persistProgress(true);
       return false;
     };
     return () => {
       delete win.__jycPlayerBack;
     };
-  }, [desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
+  }, [castModalOpen, desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
 
   // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、确认键暂停、下键选集） ----------------
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // 选集抽屉或退出确认框打开时，方向键与确认键交给 tvNavigation.ts，返回键交给全局 onBack -> __jycPlayerBack
-      if (drawerOpen || exitConfirmOpen) {
+      // 选集抽屉、投屏选择弹窗或退出确认框打开时，方向键与确认键交给对应弹窗处理
+      if (drawerOpen || exitConfirmOpen || castModalOpen) {
+        return;
+      }
+      if (castDeviceRef.current) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const cap = castDurRef.current || duration || castPosRef.current + 3600;
+          void sendCastControl('seek', Math.min(cap, castPosRef.current + 15));
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          void sendCastControl('seek', Math.max(0, castPosRef.current - 15));
+        } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaPlayPause') {
+          e.preventDefault();
+          void sendCastControl(castState === 'PLAYING' ? 'pause' : 'play');
+        } else if (isDesktop && e.key === 'Escape') {
+          e.preventDefault();
+          void stopCasting(true);
+        }
         return;
       }
       if (e.key === 'ArrowRight') {
@@ -1035,7 +1292,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, desktopFullscreen, drawerOpen, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, inPipMode, isDesktop, seekBy, toggleOrientation, togglePipMode, togglePlay]);
+  }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, inPipMode, isDesktop, seekBy, sendCastControl, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -1083,10 +1340,16 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           v.playbackRate = SPEEDS[speedIdx];
           if (resumePosRef.current > 0 && resumePosRef.current < (v.duration || 0) - 5) {
             v.currentTime = resumePosRef.current;
-            flashHint(`已续播 ${formatDuration(resumePosRef.current)}`);
+            if (!castDeviceRef.current) {
+              flashHint(`已续播 ${formatDuration(resumePosRef.current)}`);
+            }
           }
           updateBufferedEnd(v);
-          void v.play().catch(() => {});
+          if (castDeviceRef.current) {
+            v.pause();
+          } else {
+            void v.play().catch(() => {});
+          }
         }}
         onLoadedData={(e) => {
           const v = e.currentTarget;
@@ -1515,6 +1778,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               >
                 {fillMode === 'contain' ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
               </button>
+              {!isTv && isNativeCloud() && (
+                <button
+                  type="button"
+                  onClick={openCastModal}
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-extrabold text-white inline-flex items-center gap-1 cursor-pointer"
+                  aria-label="投屏到电视或投影仪"
+                  title="DLNA 投屏到电视/投影仪"
+                >
+                  <Cast className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">投屏</span>
+                </button>
+              )}
               {!isTv && (
                 <button
                   type="button"
@@ -1739,6 +2014,368 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   </span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DLNA 投屏遥控界面（投屏中覆盖在视频上，完整接管播放/暂停/进度/音量/选集/换设备/退出投屏） */}
+      {castingDevice && (
+        <div
+          className="absolute inset-0 z-30 flex flex-col justify-between bg-[#0B121D] text-white overflow-hidden"
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+        >
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <CloudImage
+              fileId={episode.coverFileId || show.fanartFileId || show.posterFileId}
+              directUrl={episode.thumbUrl}
+              fallbackUrl={show.fallbackImage}
+              alt={episode.title}
+              className="h-full w-full object-cover scale-105 blur-md opacity-30"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#0B121D]/85 via-[#0B121D]/75 to-[#0B121D]/95" />
+          </div>
+
+          {/* 顶部栏 */}
+          <div className="relative z-10 flex items-center justify-between gap-2 px-4 md:px-6 pt-3 pb-2 safe-top">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={forceExitPlayer}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
+                aria-label="返回"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="text-xs md:text-sm font-extrabold truncate">
+                  {loc.index + 1}、{episode.title}
+                </div>
+                <div className="text-[10px] font-bold text-white/70 truncate">
+                  {show.root.name} · {loc.season.label}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={openCastModal}
+                className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                <span>换设备</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ListVideo className="h-3.5 w-3.5" />
+                <span>选集</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void stopCasting(true)}
+                className="rounded-lg bg-[#E85D55]/85 hover:bg-[#E85D55] px-2.5 py-1.5 text-[11px] font-extrabold text-white cursor-pointer"
+              >
+                退出投屏
+              </button>
+            </div>
+          </div>
+
+          {/* 中央状态卡 */}
+          <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-3 min-h-0">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-1 text-xs font-extrabold text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>
+                {castBusy
+                  ? '正在推送视频到设备…'
+                  : castState === 'PAUSED_PLAYBACK'
+                    ? '电视已暂停'
+                    : castState === 'TRANSITIONING'
+                      ? '电视缓冲中…'
+                      : castState === 'STOPPED'
+                        ? '电视已停止'
+                        : '正在电视端播放'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 text-base md:text-lg font-extrabold text-white">
+              <Tv className="h-5 w-5 text-sky-300 shrink-0" />
+              <span className="truncate max-w-[75vw]">{castingDevice.name}</span>
+            </div>
+
+            <div className="text-[11px] font-bold text-white/65">
+              {!isDesktop && castMode === 'proxy'
+                ? '手机 6 线程加速中转中 · 请勿关闭四宝影院'
+                : '电视直连天翼原画 CDN · 手机息屏也可继续播放'}
+            </div>
+
+            {/* 遥控主按钮组 */}
+            <div className="flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => void sendCastControl('seek', Math.max(0, castPosRef.current - 15))}
+                className="flex h-10 px-3.5 items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+              >
+                <Rewind className="h-4 w-4" />
+                <span>15s</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendCastControl(castState === 'PLAYING' ? 'pause' : 'play')}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#18222F] shadow-xl cursor-pointer hover:scale-105 transition-transform"
+                aria-label={castState === 'PLAYING' ? '暂停电视' : '继续电视播放'}
+              >
+                {castState === 'PLAYING' ? (
+                  <Pause className="h-5 w-5" />
+                ) : (
+                  <Play className="h-5 w-5 fill-current ml-0.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cap = castDurRef.current || duration || castPosRef.current + 3600;
+                  void sendCastControl('seek', Math.min(cap, castPosRef.current + 15));
+                }}
+                className="flex h-10 px-3.5 items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+              >
+                <span>15s</span>
+                <FastForward className="h-4 w-4" />
+              </button>
+              {nextTarget && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    persistProgress(true, castPosRef.current);
+                    setCurSeasonKey(nextTarget.seasonKey);
+                    setCurFileId(nextTarget.episode.fileId);
+                  }}
+                  className="flex h-10 px-3.5 items-center gap-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer"
+                >
+                  <SkipForward className="h-4 w-4" />
+                  <span>下一集</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 底部进度条与电视音量控制 */}
+          <div className="relative z-10 px-4 md:px-8 pb-4 pt-2 safe-bottom space-y-2">
+            {(() => {
+              const total = castDur > 0 ? castDur : duration > 0 ? Math.floor(duration) : 0;
+              const shown = castScrubTime !== null ? castScrubTime : castPos;
+              const pct = total > 0 ? Math.min(100, Math.max(0, (shown / total) * 100)) : 0;
+              return (
+                <div className="flex items-center gap-2.5 text-xs font-extrabold tabular-nums">
+                  <span className="min-w-[42px] text-right">{formatDuration(shown)}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={total || 1}
+                    step={1}
+                    value={Math.min(shown, total || 1)}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      castScrubRef.current = t;
+                      setCastScrubTime(t);
+                    }}
+                    onPointerUp={commitCastScrub}
+                    onTouchEnd={commitCastScrub}
+                    onMouseUp={commitCastScrub}
+                    className="cinema-seek-range flex-1 cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, rgba(125, 211, 252, 0.95) 0%, rgba(125, 211, 252, 0.95) ${pct}%, rgba(255, 255, 255, 0.25) ${pct}%, rgba(255, 255, 255, 0.25) 100%)`,
+                    }}
+                  />
+                  <span className="min-w-[42px]">{formatDuration(total)}</span>
+                </div>
+              );
+            })()}
+
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-white/80">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void sendCastControl('volume', Math.max(0, (castVol >= 0 ? castVol : 50) - 5))}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-white cursor-pointer"
+                >
+                  <Volume1 className="h-3.5 w-3.5" />
+                  <span>音量 -</span>
+                </button>
+                <span className="min-w-[42px] text-center tabular-nums text-white/90">
+                  {castVol >= 0 ? `${castVol}%` : '--'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void sendCastControl('volume', Math.min(100, (castVol >= 0 ? castVol : 50) + 5))}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-white cursor-pointer"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>音量 +</span>
+                </button>
+              </div>
+              {!isDesktop && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = castMode === 'proxy' ? 'direct' : 'proxy';
+                    setCastMode(nextMode);
+                    void startCastToDevice(
+                      castingDevice,
+                      episode.fileId,
+                      `${show.root.name} · ${episode.title}`,
+                      castPosRef.current,
+                      nextMode
+                    );
+                  }}
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-white cursor-pointer"
+                >
+                  切到{castMode === 'proxy' ? '电视直连' : '手机加速中转'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DLNA 投屏设备选择弹窗 */}
+      {castModalOpen && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.65)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setCastModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md max-h-[85vh] flex flex-col rounded-[24px] border border-white/20 p-4 md:p-5 text-white shadow-2xl backdrop-blur-xl gap-3"
+            style={{ backgroundColor: 'rgba(15, 24, 38, 0.96)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cast className="h-4 w-4 text-sky-300" />
+                <span className="text-sm font-extrabold">投屏到局域网电视 / 投影仪</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={castScanning}
+                  onClick={() => void scanCastDevices()}
+                  className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${castScanning ? 'animate-spin' : ''}`} />
+                  <span>{castScanning ? '搜索中' : '重新搜索'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCastModalOpen(false)}
+                  className="rounded-lg bg-white/15 hover:bg-white/25 p-1 text-white cursor-pointer"
+                  aria-label="关闭投屏列表"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {!isDesktop && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-white/8 border border-white/10 px-3 py-2 text-[11px]">
+                <span className="font-bold text-white/80">推送方式</span>
+                <div className="inline-flex rounded-lg bg-black/35 p-0.5 gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCastMode('proxy')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-extrabold cursor-pointer ${
+                      castMode === 'proxy' ? 'bg-white text-[#18222F]' : 'text-white/80 hover:bg-white/10'
+                    }`}
+                  >
+                    手机加速中转
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCastMode('direct')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-extrabold cursor-pointer ${
+                      castMode === 'direct' ? 'bg-white text-[#18222F]' : 'text-white/80 hover:bg-white/10'
+                    }`}
+                  >
+                    电视直连
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {castError && (
+              <div className="rounded-xl border border-red-400/35 bg-red-500/15 px-3 py-2 text-xs font-bold text-red-200">
+                {castError}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto space-y-2 min-h-[120px] max-h-[45vh] pr-0.5">
+              {castScanning && castDevices.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 gap-2 text-white/75">
+                  <Loader2 className="h-6 w-6 animate-spin text-sky-300" />
+                  <span className="text-xs font-bold">正在扫描同一 Wi-Fi 下的 DLNA 电视/投影仪…</span>
+                </div>
+              ) : castDevices.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-center space-y-1.5">
+                  <div className="text-xs font-extrabold text-white/90">暂未发现可投屏设备</div>
+                  <div className="text-[11px] leading-relaxed text-white/65">
+                    请确认本机{castLanIp ? `（${castLanIp}）` : ''}与电视/投影仪连接在同一 Wi-Fi，并在电视端打开「DLNA 投屏 / 无线投屏 / 乐播投屏」后点击右上角「重新搜索」。
+                  </div>
+                </div>
+              ) : (
+                castDevices.map((dev) => {
+                  const active = castingDevice?.id === dev.id;
+                  return (
+                    <button
+                      key={dev.id}
+                      type="button"
+                      disabled={castBusy}
+                      onClick={() => {
+                        const startAt = castingDevice ? castPosRef.current : videoRef.current?.currentTime || currentTime;
+                        void startCastToDevice(
+                          dev,
+                          episode.fileId,
+                          `${show.root.name} · ${episode.title}`,
+                          startAt
+                        );
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all cursor-pointer disabled:opacity-60 ${
+                        active
+                          ? 'border-sky-400 bg-sky-500/20'
+                          : 'border-white/15 bg-white/8 hover:bg-white/15'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sky-300">
+                          <Tv className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-white truncate">{dev.name}</div>
+                          <div className="text-[10px] font-bold text-white/60 truncate">
+                            {dev.manufacturer ? `${dev.manufacturer} · ` : ''}
+                            {dev.host}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold text-white">
+                        {castBusy ? '连接中…' : active ? '重推' : '投屏'}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="text-[10px] font-bold text-white/55 leading-relaxed">
+              支持小米、当贝、极米、坚果、海信、TCL、索尼、乐播投屏等主流 DLNA 接收端。
             </div>
           </div>
         </div>

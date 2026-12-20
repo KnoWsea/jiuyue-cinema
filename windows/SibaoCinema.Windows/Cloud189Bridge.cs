@@ -28,6 +28,7 @@ public sealed class Cloud189Bridge
     private readonly string _logPath;
     private readonly HttpClient _http;
     private readonly LocalStreamProxy _streamProxy;
+    private readonly DlnaCaster _dlna = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _imgLocks = new(StringComparer.Ordinal);
 
     private void Log(string msg)
@@ -116,7 +117,12 @@ public sealed class Cloud189Bridge
             enterPip: function(opts) { return call('enterPip', opts); },
             setMiniWindow: function(opts) { return call('setMiniWindow', opts); },
             startWindowDrag: function() { return call('startWindowDrag', {}); },
-            startWindowResize: function(opts) { return call('startWindowResize', opts); }
+            startWindowResize: function(opts) { return call('startWindowResize', opts); },
+            getLanStreamUrl: function(opts) { return call('getLanStreamUrl', opts); },
+            dlnaDiscover: function(opts) { return call('dlnaDiscover', opts); },
+            dlnaCast: function(opts) { return call('dlnaCast', opts); },
+            dlnaControl: function(opts) { return call('dlnaControl', opts); },
+            dlnaStatus: function(opts) { return call('dlnaStatus', opts); }
           };
         })();
         """;
@@ -170,6 +176,11 @@ public sealed class Cloud189Bridge
                     "setMiniWindow" => await HandleSetMiniWindowAsync(payload, forceOn: false),
                     "startWindowDrag" => await HandleStartWindowDragAsync(),
                     "startWindowResize" => await HandleStartWindowResizeAsync(payload),
+                    "getLanStreamUrl" => new { url = "", lanIp = _dlna.GetPrimaryLanIp() },
+                    "dlnaDiscover" => await HandleDlnaDiscoverAsync(payload),
+                    "dlnaCast" => await HandleDlnaCastAsync(payload),
+                    "dlnaControl" => await HandleDlnaControlAsync(payload),
+                    "dlnaStatus" => await HandleDlnaStatusAsync(payload),
                     _ => throw new InvalidOperationException($"未知方法: {method}"),
                 };
                 Reply(id, true, result);
@@ -689,6 +700,63 @@ public sealed class Cloud189Bridge
             return Task.CompletedTask;
         });
         return new { };
+    }
+
+    private async Task<object> HandleDlnaDiscoverAsync(JsonElement payload)
+    {
+        int timeoutMs = GetInt(payload, "timeoutMs", 2400);
+        var list = await _dlna.DiscoverAsync(timeoutMs);
+        return new
+        {
+            devices = list.Select(d => new
+            {
+                id = d.Id,
+                name = d.Name,
+                manufacturer = d.Manufacturer,
+                host = d.Host,
+            }).ToList(),
+            lanIp = _dlna.GetPrimaryLanIp(),
+        };
+    }
+
+    private async Task<object> HandleDlnaCastAsync(JsonElement payload)
+    {
+        string deviceId = GetString(payload, "deviceId") ?? "";
+        string url = GetString(payload, "url") ?? "";
+        string title = GetString(payload, "title") ?? "四宝影院";
+        int startPosition = GetInt(payload, "startPosition", 0);
+        bool ok = await _dlna.CastMediaAsync(deviceId, url, title, startPosition);
+        return new { ok };
+    }
+
+    private async Task<object> HandleDlnaControlAsync(JsonElement payload)
+    {
+        string deviceId = GetString(payload, "deviceId") ?? "";
+        string action = GetString(payload, "action") ?? "";
+        int value = GetInt(payload, "value", 0);
+        bool ok = action switch
+        {
+            "play" => await _dlna.PlayAsync(deviceId),
+            "pause" => await _dlna.PauseAsync(deviceId),
+            "stop" => await _dlna.StopAsync(deviceId),
+            "seek" => await _dlna.SeekAsync(deviceId, value),
+            "volume" => await _dlna.SetVolumeAsync(deviceId, value),
+            _ => false,
+        };
+        return new { ok };
+    }
+
+    private async Task<object> HandleDlnaStatusAsync(JsonElement payload)
+    {
+        string deviceId = GetString(payload, "deviceId") ?? "";
+        var st = await _dlna.GetStatusAsync(deviceId);
+        return new
+        {
+            state = st.State,
+            position = st.Position,
+            duration = st.Duration,
+            volume = st.Volume,
+        };
     }
 
     private object HandleSetKeepScreenOn(JsonElement payload)

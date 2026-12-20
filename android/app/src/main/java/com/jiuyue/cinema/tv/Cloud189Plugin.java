@@ -62,6 +62,7 @@ import org.json.JSONObject;
 public class Cloud189Plugin extends Plugin {
 
     private static final ExecutorService IO = Executors.newFixedThreadPool(6);
+    private static final DlnaCaster DLNA_CASTER = new DlnaCaster();
     private static final ConcurrentHashMap<String, Object> IMG_LOCKS = new ConcurrentHashMap<>();
     private static volatile LocalStreamProxy STREAM_PROXY = null;
     private static final Object STREAM_PROXY_LOCK = new Object();
@@ -956,6 +957,118 @@ public class Cloud189Plugin extends Plugin {
             JSObject res = new JSObject();
             res.put("entered", entered);
             call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void getLanStreamUrl(PluginCall call) {
+        String key = call.getString("key", "");
+        String lanIp = DLNA_CASTER.getLanIpAddress();
+        String url = "";
+        try {
+            LocalStreamProxy proxy = ensureStreamProxy();
+            if (proxy != null && !lanIp.isEmpty() && key != null && !key.isEmpty()) {
+                url = proxy.getLanStreamUrl(key, lanIp);
+            }
+        } catch (Exception ignored) {}
+        JSObject res = new JSObject();
+        res.put("url", url);
+        res.put("lanIp", lanIp);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void dlnaDiscover(PluginCall call) {
+        final int timeoutMs = call.getInt("timeoutMs", 2400);
+        IO.execute(() -> {
+            try {
+                List<DlnaCaster.DlnaDevice> list = DLNA_CASTER.discoverDevices(getContext(), timeoutMs);
+                JSArray arr = new JSArray();
+                for (DlnaCaster.DlnaDevice d : list) {
+                    JSObject obj = new JSObject();
+                    obj.put("id", d.id);
+                    obj.put("name", d.name);
+                    obj.put("manufacturer", d.manufacturer);
+                    obj.put("host", d.host);
+                    arr.put(obj);
+                }
+                JSObject res = new JSObject();
+                res.put("devices", arr);
+                res.put("lanIp", DLNA_CASTER.getLanIpAddress());
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("搜索投屏设备失败：" + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void dlnaCast(PluginCall call) {
+        final String deviceId = call.getString("deviceId", "");
+        final String url = call.getString("url", "");
+        final String title = call.getString("title", "四宝影院");
+        final int startPosition = call.getInt("startPosition", 0);
+        if (deviceId == null || deviceId.isEmpty() || url == null || url.isEmpty()) {
+            call.reject("缺少投屏设备或视频地址");
+            return;
+        }
+        IO.execute(() -> {
+            try {
+                boolean ok = DLNA_CASTER.castMedia(deviceId, url, title, startPosition);
+                JSObject res = new JSObject();
+                res.put("ok", ok);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("投屏推送失败：" + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void dlnaControl(PluginCall call) {
+        final String deviceId = call.getString("deviceId", "");
+        final String action = call.getString("action", "");
+        final int value = call.getInt("value", 0);
+        if (deviceId == null || deviceId.isEmpty() || action == null || action.isEmpty()) {
+            call.reject("缺少投屏控制参数");
+            return;
+        }
+        IO.execute(() -> {
+            try {
+                boolean ok = false;
+                if ("play".equals(action)) ok = DLNA_CASTER.play(deviceId);
+                else if ("pause".equals(action)) ok = DLNA_CASTER.pause(deviceId);
+                else if ("stop".equals(action)) ok = DLNA_CASTER.stop(deviceId);
+                else if ("seek".equals(action)) ok = DLNA_CASTER.seek(deviceId, value);
+                else if ("volume".equals(action)) ok = DLNA_CASTER.setVolume(deviceId, value);
+                JSObject res = new JSObject();
+                res.put("ok", ok);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("投屏控制失败：" + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void dlnaStatus(PluginCall call) {
+        final String deviceId = call.getString("deviceId", "");
+        if (deviceId == null || deviceId.isEmpty()) {
+            call.reject("缺少投屏设备 ID");
+            return;
+        }
+        IO.execute(() -> {
+            try {
+                DlnaCaster.CastStatus st = DLNA_CASTER.getStatus(deviceId);
+                JSObject res = new JSObject();
+                res.put("state", st.state);
+                res.put("position", st.position);
+                res.put("duration", st.duration);
+                res.put("volume", st.volume);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("读取投屏状态失败：" + e.getMessage());
+            }
         });
     }
 

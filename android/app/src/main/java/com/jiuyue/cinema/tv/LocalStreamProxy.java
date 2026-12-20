@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -89,6 +90,7 @@ public final class LocalStreamProxy {
 
     private final ServerSocket serverSocket;
     private final int port;
+    private final String lanToken = UUID.randomUUID().toString().replace("-", "");
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final ExecutorService clientPool = Executors.newCachedThreadPool();
     private final ExecutorService workerPool = Executors.newFixedThreadPool(PREFETCH_AHEAD);
@@ -100,7 +102,7 @@ public final class LocalStreamProxy {
     public LocalStreamProxy() throws IOException {
         System.setProperty("http.keepAlive", "true");
         System.setProperty("http.maxConnections", "12");
-        this.serverSocket = new ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"));
+        this.serverSocket = new ServerSocket(0, 32);
         this.port = this.serverSocket.getLocalPort();
 
         Thread acceptThread = new Thread(this::acceptLoop, "SibaoStreamProxy-Accept");
@@ -110,6 +112,19 @@ public final class LocalStreamProxy {
 
     public int getPort() {
         return port;
+    }
+
+    public String getLanStreamUrl(String key, String lanIp) {
+        if (key == null || key.isEmpty() || lanIp == null || lanIp.isEmpty()) return "";
+        StreamEntry entry = streams.get(key);
+        if (entry == null || entry.totalSize <= 0) return "";
+        String encodedKey;
+        try {
+            encodedKey = URLEncoder.encode(key, "UTF-8");
+        } catch (Exception e) {
+            encodedKey = key;
+        }
+        return "http://" + lanIp + ":" + port + "/stream?key=" + encodedKey + "&token=" + lanToken + "&t=" + entry.updatedAtMs;
     }
 
     public PreparedResult prepareStream(String key, String upstreamUrl, long knownTotalSize, boolean warmup) {
@@ -230,6 +245,15 @@ public final class LocalStreamProxy {
             if ("OPTIONS".equals(method)) {
                 writeSimpleResponse(out, "204 No Content", null, 0);
                 return;
+            }
+
+            // 局域网非回环客户端（电视/投影仪投屏）须携带随机会话 token，防止局域网陌生设备越权访问
+            if (client.getInetAddress() != null && !client.getInetAddress().isLoopbackAddress()) {
+                String tok = parseQueryParam(target, "token");
+                if (!lanToken.equals(tok)) {
+                    writeSimpleResponse(out, "403 Forbidden", "text/plain", 0);
+                    return;
+                }
             }
 
             String key = parseQueryParam(target, "key");

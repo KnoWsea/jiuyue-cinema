@@ -14,6 +14,22 @@ interface NativeResponse {
   body: string;
 }
 
+export interface DlnaDevice {
+  id: string;
+  name: string;
+  manufacturer?: string;
+  host: string;
+}
+
+export interface DlnaStatus {
+  state: string;
+  position: number;
+  duration: number;
+  volume: number;
+}
+
+export type DlnaControlAction = 'play' | 'pause' | 'stop' | 'seek' | 'volume';
+
 interface Cloud189Native {
   openLogin(options?: { url?: string }): Promise<{ completed: boolean }>;
   request(options: {
@@ -61,6 +77,11 @@ interface Cloud189Native {
   setMiniWindow?(options: { on: boolean; width?: number; height?: number }): Promise<{ active: boolean }>;
   startWindowDrag?(): Promise<void>;
   startWindowResize?(options: { edge: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' }): Promise<void>;
+  getLanStreamUrl?(options: { key: string }): Promise<{ url: string; lanIp?: string }>;
+  dlnaDiscover?(options?: { timeoutMs?: number }): Promise<{ devices: DlnaDevice[]; lanIp?: string }>;
+  dlnaCast?(options: { deviceId: string; url: string; title?: string; startPosition?: number }): Promise<{ ok: boolean }>;
+  dlnaControl?(options: { deviceId: string; action: DlnaControlAction; value?: number }): Promise<{ ok: boolean }>;
+  dlnaStatus?(options: { deviceId: string }): Promise<DlnaStatus>;
 }
 
 const CapacitorCloud189 = registerPlugin<Cloud189Native>('Cloud189');
@@ -148,6 +169,37 @@ export const Cloud189: Cloud189Native = {
     const impl = getDesktopBridge() || CapacitorCloud189;
     if (typeof impl.startWindowResize !== 'function') return;
     await impl.startWindowResize(opts);
+  },
+  getLanStreamUrl: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.getLanStreamUrl !== 'function') return { url: '', lanIp: '' };
+    return impl.getLanStreamUrl(opts);
+  },
+  dlnaDiscover: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.dlnaDiscover !== 'function') {
+      throw new Error('当前安装包暂不支持投屏，请先升级到 v1.7.4 安装包');
+    }
+    return impl.dlnaDiscover(opts || {});
+  },
+  dlnaCast: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.dlnaCast !== 'function') {
+      throw new Error('当前安装包暂不支持投屏，请先升级到 v1.7.4 安装包');
+    }
+    return impl.dlnaCast(opts);
+  },
+  dlnaControl: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.dlnaControl !== 'function') return { ok: false };
+    return impl.dlnaControl(opts);
+  },
+  dlnaStatus: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.dlnaStatus !== 'function') {
+      return { state: 'UNKNOWN', position: 0, duration: 0, volume: -1 };
+    }
+    return impl.dlnaStatus(opts);
   },
 };
 
@@ -547,4 +599,12 @@ export async function getPlayableUrl(
     // 降级直连 CDN
   }
   return { url: entry.directUrl, directUrl: entry.directUrl, kbps: entry.kbps };
+}
+
+/**
+ * 获取天翼云盘视频的已签名 CDN 直链（供 DLNA 电视直连投屏使用）。
+ */
+export async function getDirectPlayableUrl(fileId: string, forceRefresh = false): Promise<string> {
+  const entry = await resolvePlayEntry(fileId, forceRefresh);
+  return entry.directUrl;
 }

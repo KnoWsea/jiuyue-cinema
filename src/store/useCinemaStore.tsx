@@ -245,6 +245,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [toastMessage, setToastMessage] = useState('');
   const toastTimerRef = useRef<number | null>(null);
   const appliedInviteRef = useRef('');
+  const manualLogoutThisSessionRef = useRef(false);
+  const autoCloudPullAttemptedCfgRef = useRef<string>('');
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -332,8 +334,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         const st = loadJson<SharedCloudSyncState>(SHARED_CLOUD_SYNC_STATE_KEY, {});
         if (!manual) {
-          if (st.lastRejectedAt && remote.updatedAt <= st.lastRejectedAt) return false;
-          if (st.lastLoggedOutAt && remote.updatedAt <= st.lastLoggedOutAt) return false;
+          if (manualLogoutThisSessionRef.current) return false;
+          // 仅在 15 分钟内对同一份已确认失效的远端凭证做短退避，绝不永久锁死自动拉取
+          const rejectedRecent =
+            Boolean(st.lastRejectedAt && remote.updatedAt <= st.lastRejectedAt) &&
+            Boolean(st.lastRejectedAt && Date.now() - st.lastRejectedAt < 15 * 60 * 1000);
+          if (rejectedRecent) return false;
         }
 
         const imported = await importCloudCookies(remote.cookies, true);
@@ -347,9 +353,22 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           await trySilentRenewSession().catch(() => false);
         }
 
+        const verifyImported = async (): Promise<CloudUser> => {
+          try {
+            return await getUserInfo();
+          } catch (firstErr) {
+            // 刚导入 Cookie / App 冷启动网络就绪偶有 300~600ms 延迟，补校验一次
+            await new Promise((r) => window.setTimeout(r, 600));
+            return getUserInfo().catch(() => {
+              throw firstErr;
+            });
+          }
+        };
+
         try {
-          const info = await getUserInfo();
+          const info = await verifyImported();
           const now = Date.now();
+          manualLogoutThisSessionRef.current = false;
           setUser(info);
           setAuthStatus('logged_in');
           updateCloudSession({
@@ -368,13 +387,22 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           });
           showToast(`已自动同步家庭云盘登录态（来自 ${remote.sourceDevice}）`);
           return true;
-        } catch {
-          saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
-            ...st,
-            lastRejectedAt: remote.updatedAt,
-          });
-          await cloudLogout().catch(() => {});
-          if (manual) showToast('家庭共享的云盘登录态已过期，请在任意一端重新登录天翼云盘');
+        } catch (verifyErr) {
+          // 仅在明确会话过期时做短退避标记；普通网络抖动不写入 lastRejectedAt，下次启动/切回前台会自动重试
+          if (verifyErr instanceof SessionExpiredError) {
+            saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
+              ...st,
+              lastRejectedAt: Date.now(),
+            });
+            await cloudLogout().catch(() => {});
+          }
+          if (manual) {
+            showToast(
+              verifyErr instanceof SessionExpiredError
+                ? '家庭共享的云盘登录态已过期，请在任意一端重新登录天翼云盘'
+                : '同步云盘登录态时网络波动，请稍后重试'
+            );
+          }
           return false;
         }
       } catch (err) {
@@ -863,6 +891,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [authStatus, discoverAndScanBackupRoots, pushSharedCloudSessionInternal, refreshAuth, showToast, updateCloudSession]);
 
   const logoutCloud = useCallback(async () => {
+    manualLogoutThisSessionRef.current = true;
     const st = loadJson<SharedCloudSyncState>(SHARED_CLOUD_SYNC_STATE_KEY, {});
     saveJson(SHARED_CLOUD_SYNC_STATE_KEY, {
       ...st,
@@ -874,6 +903,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updateCloudSession(null);
     showToast('已退出本机天翼云盘登录');
   }, [showToast, updateCloudSession]);
+
+  // 兜底自动拉取：只要已绑定家庭同步库且本机处于未登录状态（且非本次会话主动退出），自动静默同步远端云盘登录态
+  useEffect(() => {
+    if (!isNativeCloud() || authStatus !== 'logged_out' || !syncConfig) return;
+    if (manualLogoutThisSessionRef.current) return;
+    const sig = `${syncConfig.repo}:${syncConfig.token.slice(0, 8)}`;
+    if (autoCloudPullAttemptedCfgRef.current === sig) return;
+    autoCloudPullAttemptedCfgRef.current = sig;
+    void tryAdoptSharedCloudSession(syncConfig, { manual: false }).then((ok) => {
+      if (ok) void discoverAndScanBackupRoots(true);
+    });
+  }, [authStatus, syncConfig, tryAdoptSharedCloudSession, discoverAndScanBackupRoots]);
 
   // ---------------- 用户账号注册 / 登录 / 独立进度云同步 ----------------
 
