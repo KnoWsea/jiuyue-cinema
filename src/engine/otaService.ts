@@ -3,8 +3,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export const IS_TV_EDITION =
   ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
-export const CINEMA_APP_VERSION = '1.7.2';
-export const CINEMA_VERSION_CODE = 172;
+export const CINEMA_APP_VERSION = '1.7.3';
+export const CINEMA_VERSION_CODE = 173;
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {
@@ -31,6 +31,9 @@ export interface CinemaVersionManifest {
   bundleVersion?: string;
   bundleUrl?: string;
   bundleUrls?: string[];
+  deltaBundleUrl?: string;
+  deltaBundleUrls?: string[];
+  deltaBaseVersionCode?: number;
   androidDownloadUrl?: string;
   androidDownloadUrls?: string[];
   releaseTitle?: string;
@@ -54,8 +57,11 @@ interface ApkUpdaterPlugin {
   downloadAndApplyWebBundle(options: {
     url?: string;
     urls?: string[];
+    deltaUrl?: string;
+    deltaUrls?: string[];
+    baseVersionCode?: number;
     bundleVersion: string;
-  }): Promise<{ status: 'applied'; bundleVersion: string }>;
+  }): Promise<{ status: 'applied'; bundleVersion: string; incremental?: boolean }>;
   readClipboardText(): Promise<{ text?: string }>;
   addListener(
     eventName: 'downloadProgress',
@@ -124,14 +130,33 @@ function buildFastBundleUrls(manifest: CinemaVersionManifest): string[] {
   if (rel) {
     const raw = `https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${rel}`;
     add(`https://gh-proxy.com/${raw}`);
-    add(`https://hk.gh-proxy.com/${raw}`);
     add(`https://edgeone.gh-proxy.com/${raw}`);
     add(`https://gh-proxy.org/${raw}`);
-    add(`https://ghfast.top/${raw}`);
     add(`https://knowsea.github.io/jiuyue-cinema/${rel}`);
+    add(`https://hk.gh-proxy.com/${raw}`);
   }
   if (Array.isArray(manifest.bundleUrls)) {
     manifest.bundleUrls.forEach(add);
+  }
+  return list;
+}
+
+function buildFastDeltaUrls(manifest: CinemaVersionManifest): string[] {
+  const rel = (manifest.deltaBundleUrl || '').replace(/^\/+/, '');
+  const list: string[] = [];
+  const add = (u?: string) => {
+    if (u && u.trim() && !list.includes(u.trim())) list.push(u.trim());
+  };
+  if (rel) {
+    const raw = `https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/${rel}`;
+    add(`https://gh-proxy.com/${raw}`);
+    add(`https://edgeone.gh-proxy.com/${raw}`);
+    add(`https://gh-proxy.org/${raw}`);
+    add(`https://knowsea.github.io/jiuyue-cinema/${rel}`);
+    add(`https://hk.gh-proxy.com/${raw}`);
+  }
+  if (Array.isArray(manifest.deltaBundleUrls)) {
+    manifest.deltaBundleUrls.forEach(add);
   }
   return list;
 }
@@ -267,6 +292,7 @@ export async function applyCinemaUpdate(
   }
 
   const urls = buildFastBundleUrls(manifest);
+  const deltaUrls = buildFastDeltaUrls(manifest);
 
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && urls.length > 0) {
     let listener: PluginListenerHandle | null = null;
@@ -276,6 +302,8 @@ export async function applyCinemaUpdate(
       }
       await ApkUpdater.downloadAndApplyWebBundle({
         urls,
+        deltaUrls: deltaUrls.length > 0 ? deltaUrls : undefined,
+        baseVersionCode: manifest.deltaBaseVersionCode || 0,
         bundleVersion: remoteVer,
       });
       return { updated: true, message: `已更新至 v${remoteVer}，即将自动刷新！` };

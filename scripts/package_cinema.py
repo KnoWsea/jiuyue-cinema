@@ -6,6 +6,7 @@
 - 双端安装引导页：docs/index.html（手机版按钮 + 投影仪 TV 版按钮，带 #setup=JYC1:... 分享口令）
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -22,6 +23,23 @@ GH_REPO = "KnoWsea/jiuyue-cinema"
 PAGES_BASE = "https://knowsea.github.io/jiuyue-cinema"
 
 
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _is_always_in_delta(rel: str) -> bool:
+    low = rel.lower()
+    if low in ("index.html", "sw.js", "manifest.webmanifest"):
+        return True
+    if low.startswith("assets/") and (low.endswith(".js") or low.endswith(".css")):
+        return True
+    return False
+
+
 def _ver_code(ver: str) -> int:
     parts = [int(p) for p in re.findall(r"\d+", ver)[:3]]
     while len(parts) < 3:
@@ -29,10 +47,11 @@ def _ver_code(ver: str) -> int:
     return parts[0] * 100 + parts[1] * 10 + parts[2]
 
 
-OTA_EXCLUDE_NAMES = {"icon-source.png", "icon-512.png", "apple-touch-icon.png"}
+OTA_EXCLUDE_NAMES = {"icon-source.png", "icon-512.png", "apple-touch-icon.png", "icon-192.png", "favicon.svg"}
 
 
-def _zip_dir(src_dir: str, dst_zip: str) -> float:
+def _zip_dir(src_dir: str, dst_zip: str) -> tuple[float, dict[str, str]]:
+    hashes: dict[str, str] = {}
     with zipfile.ZipFile(dst_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for root, _, files in os.walk(src_dir):
             for fn in files:
@@ -40,8 +59,9 @@ def _zip_dir(src_dir: str, dst_zip: str) -> float:
                     continue
                 full = os.path.join(root, fn)
                 rel = os.path.relpath(full, src_dir).replace("\\", "/")
+                hashes[rel] = _sha256_file(full)
                 zf.write(full, rel)
-    return os.path.getsize(dst_zip) / (1024.0 * 1024.0)
+    return os.path.getsize(dst_zip) / (1024.0 * 1024.0), hashes
 
 
 def _find_latest_win_exe() -> tuple[str, str] | None:
@@ -59,8 +79,9 @@ def _find_latest_win_exe() -> tuple[str, str] | None:
     return (best[1], best[2]) if best else None
 
 
-def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: str, apk_name: str, title: str, notes: list[str]):
+def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: str, delta_name: str, delta_base_code: int, apk_name: str, title: str, notes: list[str]):
     raw_ota = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/ota/{ota_name}"
+    raw_delta = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/ota/{delta_name}"
     raw_apk = f"https://raw.githubusercontent.com/{GH_REPO}/main/docs/releases/{apk_name}"
     rel_apk = f"https://github.com/{GH_REPO}/releases/download/v{apk_ver}/{apk_name}"
     manifest = {
@@ -71,20 +92,27 @@ def _write_manifest(manifest_path: str, version: str, apk_ver: str, ota_name: st
         "bundleUrl": f"ota/{ota_name}",
         "bundleUrls": [
             f"https://gh-proxy.com/{raw_ota}",
-            f"https://hk.gh-proxy.com/{raw_ota}",
             f"https://edgeone.gh-proxy.com/{raw_ota}",
             f"https://gh-proxy.org/{raw_ota}",
-            f"https://ghfast.top/{raw_ota}",
             f"{PAGES_BASE}/ota/{ota_name}",
+            f"https://hk.gh-proxy.com/{raw_ota}",
         ],
+        "deltaBundleUrl": f"ota/{delta_name}",
+        "deltaBundleUrls": [
+            f"https://gh-proxy.com/{raw_delta}",
+            f"https://edgeone.gh-proxy.com/{raw_delta}",
+            f"https://gh-proxy.org/{raw_delta}",
+            f"{PAGES_BASE}/ota/{delta_name}",
+            f"https://hk.gh-proxy.com/{raw_delta}",
+        ],
+        "deltaBaseVersionCode": delta_base_code,
         "androidDownloadUrl": f"https://gh-proxy.com/{raw_apk}",
         "androidDownloadUrls": [
             f"https://gh-proxy.com/{raw_apk}",
-            f"https://hk.gh-proxy.com/{raw_apk}",
             f"https://edgeone.gh-proxy.com/{raw_apk}",
             f"https://gh-proxy.org/{raw_apk}",
-            f"https://ghfast.top/{raw_apk}",
             f"{PAGES_BASE}/releases/{apk_name}",
+            f"https://hk.gh-proxy.com/{raw_apk}",
             f"https://gh-proxy.com/{rel_apk}",
         ],
         "appUrl": f"{PAGES_BASE}/app/",
@@ -127,34 +155,62 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
             shutil.rmtree(DOCS_APP_DIR)
         shutil.copytree(dist_dir, DOCS_APP_DIR)
         ota_name = f"bundle-v{version}.zip"
+        delta_name = f"delta-v{version}.zip"
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全屏任意位置双击统一为暂停/播放（免重装秒更）"
+        title = "极速更新引擎上线：3 节点直连并发竞速 + 增量差量包 + 慢速自动切换"
         notes = [
-            "取消双击屏幕左/右侧快退快进逻辑：现在双击画面任意位置（左、中、右）统一切换暂停与播放，减少误触",
-            "快进与快退统一通过屏幕左右滑动调节进度条完成",
+            "升级手机端原生下载器：热更新改用 3 节点直连并发竞速（零预探测等待）+ 低速自动熔断切节点，秒级拉取新版",
+            "新增本地静态资源复用与增量热更新支持，后续更新体积更小更快（本次需覆盖安装一次 v1.7.3 新包启用新引擎）",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
+        delta_name = f"delta-tv-v{version}.zip"
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "同步升级至 v1.7.2（免重装秒更）"
+        title = "同步升级至 v1.7.3（热更新包瘦身提速）"
         notes = [
-            "同步升级至 v1.7.2，全屏任意位置双击统一切换暂停/播放",
+            "同步升级至 v1.7.3，剔除热更新包无用大图并优化下载节点排序",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
-    ota_mb = _zip_dir(dist_dir, ota_path)
+    ota_mb, cur_hashes = _zip_dir(dist_dir, ota_path)
     print(f"[OK] ({variant}) OTA: {ota_path} ({ota_mb:.2f} MB)")
+
+    baseline_file = os.path.join(REPO_ROOT, "scripts", f".apk_baseline_{variant}.json")
+    apk_code = _ver_code(apk_ver)
+    if apk_ver == version:
+        baseline = {"apkVersion": apk_ver, "apkVersionCode": apk_code, "files": cur_hashes}
+        with open(baseline_file, "w", encoding="utf-8") as bf:
+            json.dump(baseline, bf, ensure_ascii=False, indent=2)
+    elif os.path.isfile(baseline_file):
+        with open(baseline_file, "r", encoding="utf-8") as bf:
+            baseline = json.load(bf)
+    else:
+        baseline = {"apkVersion": apk_ver, "apkVersionCode": apk_code, "files": {}}
+
+    base_files: dict[str, str] = baseline.get("files", {})
+    delta_base_code = int(baseline.get("apkVersionCode", apk_code))
+    delta_path = os.path.join(DOCS_OTA_DIR, delta_name)
+    with zipfile.ZipFile(delta_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as dzf:
+        for root, _, files in os.walk(dist_dir):
+            for fn in files:
+                if fn in OTA_EXCLUDE_NAMES:
+                    continue
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, dist_dir).replace("\\", "/")
+                if _is_always_in_delta(rel) or base_files.get(rel) != cur_hashes.get(rel):
+                    dzf.write(full, rel)
+    print(f"[OK] ({variant}) Delta OTA: {delta_path} ({os.path.getsize(delta_path)/1024:.1f} KB, baseCode={delta_base_code})")
 
     apk_dst = os.path.join(DOCS_RELEASES_DIR, apk_name)
     if apk_ver == version and os.path.isfile(apk_src):
         shutil.copy2(apk_src, apk_dst)
         print(f"[OK] ({variant}) APK: {apk_dst} ({os.path.getsize(apk_dst)/1048576:.2f} MB)")
 
-    _write_manifest(manifest_path, version, apk_ver, ota_name, apk_name, title, notes)
+    _write_manifest(manifest_path, version, apk_ver, ota_name, delta_name, delta_base_code, apk_name, title, notes)
     write_landing_page(version)
 
 
