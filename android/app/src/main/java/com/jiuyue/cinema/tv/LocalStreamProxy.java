@@ -98,6 +98,8 @@ public final class LocalStreamProxy {
     private final ConcurrentHashMap<String, StreamEntry> streams = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedChunk> cache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, FutureTask<byte[]>> inFlight = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, byte[]> subtitles = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> streamSubtitleUrls = new ConcurrentHashMap<>();
 
     public LocalStreamProxy() throws IOException {
         System.setProperty("http.keepAlive", "true");
@@ -124,7 +126,33 @@ public final class LocalStreamProxy {
         } catch (Exception e) {
             encodedKey = key;
         }
-        return "http://" + lanIp + ":" + port + "/stream?key=" + encodedKey + "&token=" + lanToken + "&t=" + entry.updatedAtMs;
+        return "http://" + lanIp + ":" + port + "/stream.mp4?key=" + encodedKey + "&token=" + lanToken + "&t=" + entry.updatedAtMs;
+    }
+
+    /**
+     * 注册标准化 UTF-8 SRT 外挂字幕供局域网电视 DLNA 拉取，同时绑定到对应视频流的 CaptionInfo.sec 响应头。
+     * 传空内容表示清除该剧集的投屏外挂字幕。
+     */
+    public String registerSubtitle(String key, String srtContent, String lanIp) {
+        if (key == null || key.isEmpty()) return "";
+        if (srtContent == null || srtContent.trim().isEmpty()) {
+            subtitles.remove(key);
+            streamSubtitleUrls.remove(key);
+            return "";
+        }
+        byte[] bytes = srtContent.getBytes(StandardCharsets.UTF_8);
+        subtitles.put(key, bytes);
+        if (lanIp == null || lanIp.isEmpty()) return "";
+        String encodedKey;
+        try {
+            encodedKey = URLEncoder.encode(key, "UTF-8");
+        } catch (Exception e) {
+            encodedKey = key;
+        }
+        String subUrl = "http://" + lanIp + ":" + port + "/subtitle.srt?key=" + encodedKey
+            + "&token=" + lanToken + "&t=" + System.currentTimeMillis();
+        streamSubtitleUrls.put(key, subUrl);
+        return subUrl;
     }
 
     public PreparedResult prepareStream(String key, String upstreamUrl, long knownTotalSize, boolean warmup) {
@@ -257,6 +285,28 @@ public final class LocalStreamProxy {
             }
 
             String key = parseQueryParam(target, "key");
+
+            // 局域网 DLNA 外挂字幕端点（/subtitle.srt?key=...&token=...）
+            if (target.startsWith("/subtitle")) {
+                byte[] subBytes = key != null ? subtitles.get(key) : null;
+                if (subBytes == null || subBytes.length == 0) {
+                    writeSimpleResponse(out, "404 Not Found", "text/plain", 0);
+                    return;
+                }
+                String h = "HTTP/1.1 200 OK\r\n"
+                    + "Content-Type: text/srt; charset=utf-8\r\n"
+                    + "Content-Length: " + subBytes.length + "\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "Cache-Control: no-store\r\n"
+                    + "Connection: close\r\n\r\n";
+                out.write(h.getBytes(StandardCharsets.US_ASCII));
+                if (!"HEAD".equals(method)) {
+                    out.write(subBytes);
+                }
+                out.flush();
+                return;
+            }
+
             StreamEntry entry = key != null ? streams.get(key) : null;
             if (entry == null || entry.totalSize <= 0) {
                 writeSimpleResponse(out, "404 Not Found", "text/plain", 0);
@@ -315,6 +365,10 @@ public final class LocalStreamProxy {
                 sb.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(total).append("\r\n");
             }
             sb.append("Content-Length: ").append(contentLength).append("\r\n");
+            String subUrl = key != null ? streamSubtitleUrls.get(key) : null;
+            if (subUrl != null && !subUrl.isEmpty()) {
+                sb.append("CaptionInfo.sec: ").append(subUrl).append("\r\n");
+            }
             sb.append("Access-Control-Allow-Origin: *\r\n");
             sb.append("Cache-Control: no-store\r\n");
             sb.append("Connection: close\r\n\r\n");

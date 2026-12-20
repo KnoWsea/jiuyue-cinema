@@ -30,6 +30,7 @@ import {
   Cloud189,
   getDirectPlayableUrl,
   getFileText,
+  getFileUrl,
   getPlayableUrl,
   isDesktopCloud,
   isNativeCloud,
@@ -40,7 +41,7 @@ import {
 import { saveEpisodeDuration } from '../engine/durationCache';
 import { findEpisode, shouldAutoEnableSubtitle } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
-import { findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
+import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
 import type { SubtitleSize } from '../types';
 
@@ -155,6 +156,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [castDur, setCastDur] = useState(0);
   const [castVol, setCastVol] = useState(-1);
   const [castBusy, setCastBusy] = useState(false);
+  const [castSubEnabled, setCastSubEnabled] = useState(true);
+  const [castSubSent, setCastSubSent] = useState(false);
   const [castScrubTime, setCastScrubTime] = useState<number | null>(null);
   const castScrubRef = useRef<number | null>(null);
   const castDeviceRef = useRef<DlnaDevice | null>(null);
@@ -441,7 +444,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       targetFileId: string,
       targetTitle: string,
       startPos: number,
-      overrideMode?: 'proxy' | 'direct'
+      overrideMode?: 'proxy' | 'direct',
+      opts?: { subtitleFileId?: string; fileName?: string; includeSubtitle?: boolean }
     ) => {
       const mode = overrideMode ?? castModeRef.current;
       setCastBusy(true);
@@ -463,6 +467,47 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           castUrl = await getDirectPlayableUrl(targetFileId, false);
         }
 
+        // 准备外挂字幕：统一标准化为 UTF-8 .srt，安卓端走本机局域网 HTTP 托管并附加 CaptionInfo.sec 响应头，
+        // Windows 端退回直链 CDN，并通过 DIDL-Lite 4 种主流协议标签一并下发给电视/投影仪
+        const subId = opts?.subtitleFileId ?? episode?.subtitleFileId ?? '';
+        const epFileName = opts?.fileName ?? episode?.fileName ?? '';
+        const wantSub =
+          typeof opts?.includeSubtitle === 'boolean'
+            ? opts.includeSubtitle && Boolean(subId)
+            : Boolean(subId) && (subEnabled || shouldAutoEnableSubtitle(epFileName, subId));
+
+        let subtitleUrl = '';
+        if (wantSub && subId) {
+          try {
+            let cuesToPush = subLoadedFileId === subId && subCues.length > 0 ? subCues : [];
+            if (cuesToPush.length === 0) {
+              const rawTxt = await getFileText(subId);
+              const parsed = parseSubtitleCues(rawTxt);
+              if (parsed.length > 0) {
+                cuesToPush = parsed;
+                setSubCues(parsed);
+                setSubLoadedFileId(subId);
+              }
+            }
+            if (cuesToPush.length > 0) {
+              const srtText = cuesToSrt(cuesToPush);
+              const reg = await Cloud189.registerCastSubtitle?.({ key: targetFileId, content: srtText });
+              if (reg?.url) {
+                subtitleUrl = reg.url;
+                if (reg.lanIp) setCastLanIp(reg.lanIp);
+              }
+            }
+            if (!subtitleUrl) {
+              subtitleUrl = await getFileUrl(subId).catch(() => '');
+            }
+          } catch {
+            // 字幕准备失败不阻断视频投屏
+            subtitleUrl = '';
+          }
+        } else {
+          void Cloud189.registerCastSubtitle?.({ key: targetFileId, content: '' }).catch(() => {});
+        }
+
         if (videoRef.current && !videoRef.current.paused) {
           videoRef.current.pause();
         }
@@ -477,6 +522,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           url: castUrl,
           title: targetTitle,
           startPosition: safeStart,
+          subtitleUrl,
         });
         if (!res?.ok) {
           throw new Error('电视未接受投屏指令，请确认电视支持 DLNA 或切到另一投屏模式重试');
@@ -487,9 +533,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         setCastState('PLAYING');
         setCastPos(safeStart);
         setCastDur(duration > 0 ? Math.floor(duration) : 0);
+        setCastSubEnabled(wantSub);
+        setCastSubSent(Boolean(subtitleUrl));
         setCastScrubTime(null);
         castScrubRef.current = null;
-        flashHint(`已投屏至 ${device.name}`);
+        flashHint(subtitleUrl ? `已投屏至 ${device.name}（含外挂字幕）` : `已投屏至 ${device.name}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : '投屏推送失败';
         setCastError(msg);
@@ -498,7 +546,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         setCastBusy(false);
       }
     },
-    [duration, flashHint, inPipMode, isDesktop, showToast]
+    [duration, episode?.fileName, episode?.subtitleFileId, flashHint, inPipMode, isDesktop, showToast, subCues, subEnabled, subLoadedFileId]
   );
 
   const sendCastControl = useCallback(
@@ -631,7 +679,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
     if (castDeviceRef.current && castEpisodeIdRef.current !== episode.fileId && show) {
       const title = `${show.root.name} · ${episode.title}`;
-      void startCastToDevice(castDeviceRef.current, episode.fileId, title, startAt);
+      void startCastToDevice(castDeviceRef.current, episode.fileId, title, startAt, undefined, {
+        subtitleFileId: episode.subtitleFileId,
+        fileName: episode.fileName,
+        includeSubtitle: Boolean(episode.subtitleFileId) && shouldAutoEnableSubtitle(episode.fileName, episode.subtitleFileId),
+      });
     }
 
     bumpHud();
@@ -737,6 +789,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     if (!subEnabled || subCues.length === 0) return '';
     return findActiveSubtitleText(subCues, scrubTime !== null ? scrubTime : currentTime);
   }, [currentTime, scrubTime, subCues, subEnabled]);
+
+  const castActiveSubtitleText = useMemo(() => {
+    if (!castingDevice || !castSubEnabled || subCues.length === 0) return '';
+    return findActiveSubtitleText(subCues, castScrubTime !== null ? castScrubTime : castPos);
+  }, [castPos, castScrubTime, castSubEnabled, castingDevice, subCues]);
 
   const subtitleFontSize = useMemo(() => {
     if (inPipMode) {
@@ -2059,6 +2116,34 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {episode.subtitleFileId && (
+                <button
+                  type="button"
+                  disabled={castBusy}
+                  onClick={() => {
+                    const nextSub = !castSubEnabled;
+                    setCastSubEnabled(nextSub);
+                    void startCastToDevice(
+                      castingDevice,
+                      episode.fileId,
+                      `${show.root.name} · ${episode.title}`,
+                      castPosRef.current,
+                      undefined,
+                      {
+                        subtitleFileId: episode.subtitleFileId,
+                        fileName: episode.fileName,
+                        includeSubtitle: nextSub,
+                      }
+                    );
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                    castSubEnabled ? 'bg-white text-[#18222F]' : 'bg-white/15 hover:bg-white/25 text-white'
+                  }`}
+                >
+                  <Subtitles className="h-3.5 w-3.5" />
+                  <span>{castSubEnabled ? '字幕已推送' : '推送字幕'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openCastModal}
@@ -2107,11 +2192,24 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               <span className="truncate max-w-[75vw]">{castingDevice.name}</span>
             </div>
 
-            <div className="text-[11px] font-bold text-white/65">
+            <div className="text-[11px] font-bold text-white/65 max-w-lg leading-relaxed">
               {!isDesktop && castMode === 'proxy'
                 ? '手机 6 线程加速中转中 · 请勿关闭四宝影院'
                 : '电视直连天翼原画 CDN · 手机息屏也可继续播放'}
+              {castSubSent && (
+                <div className="mt-0.5 text-[10px] text-sky-300/90">
+                  已按 DLNA 标准推送外挂 SRT 字幕（部分电视自带投屏不支持外挂字幕，可看下方同步提词或安装「四宝影院 TV 版」）
+                </div>
+              )}
             </div>
+
+            {castActiveSubtitleText && (
+              <div className="max-w-xl rounded-2xl border border-white/15 bg-black/50 px-4 py-2 text-sm md:text-base font-extrabold text-white leading-snug shadow-lg backdrop-blur-md">
+                {castActiveSubtitleText.split('\n').map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
+            )}
 
             {/* 遥控主按钮组 */}
             <div className="flex items-center justify-center gap-3 pt-1">
@@ -2229,7 +2327,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       episode.fileId,
                       `${show.root.name} · ${episode.title}`,
                       castPosRef.current,
-                      nextMode
+                      nextMode,
+                      {
+                        subtitleFileId: episode.subtitleFileId,
+                        fileName: episode.fileName,
+                        includeSubtitle: castSubEnabled,
+                      }
                     );
                   }}
                   className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-white cursor-pointer"

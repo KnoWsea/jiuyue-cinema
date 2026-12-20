@@ -170,6 +170,33 @@ export function findActiveSubtitleText(cues: SubtitleCue[], timeSec: number): st
 }
 
 /**
+ * 将已解析的 SubtitleCue[] 标准化导出为 UTF-8 标准 .srt 文本（供 DLNA 投屏推送外挂字幕使用，
+ * 自动将 .ass / .vtt / 含样式标签的字幕统一转为电视兼容性最高的纯 SRT 格式）
+ */
+export function cuesToSrt(cues: SubtitleCue[]): string {
+  const fmt = (sec: number): string => {
+    const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+    const totalMs = Math.round(safe * 1000);
+    const ms = totalMs % 1000;
+    const totalS = Math.floor(totalMs / 1000);
+    const s = totalS % 60;
+    const totalM = Math.floor(totalS / 60);
+    const m = totalM % 60;
+    const h = Math.floor(totalM / 60);
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const pad3 = (n: number) => String(n).padStart(3, '0');
+    return `${pad2(h)}:${pad2(m)}:${pad2(s)},${pad3(ms)}`;
+  };
+  const blocks: string[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    const c = cues[i];
+    if (!c.text) continue;
+    blocks.push(`${blocks.length + 1}\r\n${fmt(c.start)} --> ${fmt(c.end)}\r\n${c.text.replace(/\n/g, '\r\n')}`);
+  }
+  return blocks.join('\r\n\r\n') + (blocks.length ? '\r\n' : '');
+}
+
+/**
  * 兼容保留：将 .srt 转为 WebVTT Blob URL
  */
 export function srtToVttBlobUrl(srtText: string): string {

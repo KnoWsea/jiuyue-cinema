@@ -78,8 +78,15 @@ interface Cloud189Native {
   startWindowDrag?(): Promise<void>;
   startWindowResize?(options: { edge: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' }): Promise<void>;
   getLanStreamUrl?(options: { key: string }): Promise<{ url: string; lanIp?: string }>;
+  registerCastSubtitle?(options: { key: string; content: string }): Promise<{ url: string; lanIp?: string }>;
   dlnaDiscover?(options?: { timeoutMs?: number }): Promise<{ devices: DlnaDevice[]; lanIp?: string }>;
-  dlnaCast?(options: { deviceId: string; url: string; title?: string; startPosition?: number }): Promise<{ ok: boolean }>;
+  dlnaCast?(options: {
+    deviceId: string;
+    url: string;
+    title?: string;
+    startPosition?: number;
+    subtitleUrl?: string;
+  }): Promise<{ ok: boolean }>;
   dlnaControl?(options: { deviceId: string; action: DlnaControlAction; value?: number }): Promise<{ ok: boolean }>;
   dlnaStatus?(options: { deviceId: string }): Promise<DlnaStatus>;
 }
@@ -174,6 +181,11 @@ export const Cloud189: Cloud189Native = {
     const impl = getDesktopBridge() || CapacitorCloud189;
     if (typeof impl.getLanStreamUrl !== 'function') return { url: '', lanIp: '' };
     return impl.getLanStreamUrl(opts);
+  },
+  registerCastSubtitle: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.registerCastSubtitle !== 'function') return { url: '', lanIp: '' };
+    return impl.registerCastSubtitle(opts);
   },
   dlnaDiscover: async (opts) => {
     const impl = getDesktopBridge() || CapacitorCloud189;

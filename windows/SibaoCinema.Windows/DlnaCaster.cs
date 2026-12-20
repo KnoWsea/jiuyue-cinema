@@ -197,7 +197,7 @@ public sealed class DlnaCaster
         }
     }
 
-    public async Task<bool> CastMediaAsync(string deviceId, string mediaUrl, string title, int startSeconds)
+    public async Task<bool> CastMediaAsync(string deviceId, string mediaUrl, string title, int startSeconds, string? subtitleUrl = null)
     {
         var dev = RequireDevice(deviceId);
         try
@@ -213,21 +213,38 @@ public sealed class DlnaCaster
 
         var safeTitle = XmlEscape(string.IsNullOrWhiteSpace(title) ? "四宝影院" : title);
         var safeUrl = XmlEscape(mediaUrl);
-        var didl =
-            "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
-            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
-            "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
-            "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
-            $"<dc:title>{safeTitle}</dc:title>" +
-            "<upnp:class>object.item.videoItem</upnp:class>" +
-            $"<res protocolInfo=\"http-get:*:video/mp4:*\">{safeUrl}</res>" +
-            "</item></DIDL-Lite>";
+        bool hasSub = !string.IsNullOrWhiteSpace(subtitleUrl);
+        var safeSub = hasSub ? XmlEscape(subtitleUrl!.Trim()) : "";
+
+        var didl = new StringBuilder();
+        didl.Append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ")
+            .Append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
+            .Append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"");
+        if (hasSub)
+        {
+            didl.Append(" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"");
+        }
+        didl.Append("><item id=\"0\" parentID=\"-1\" restricted=\"1\">")
+            .Append($"<dc:title>{safeTitle}</dc:title>")
+            .Append("<upnp:class>object.item.videoItem</upnp:class>");
+        if (hasSub)
+        {
+            didl.Append($"<res protocolInfo=\"http-get:*:video/mp4:*\" pv:subtitleFileUri=\"{safeSub}\" pv:subtitleFileType=\"SRT\">{safeUrl}</res>")
+                .Append($"<res protocolInfo=\"http-get:*:text/srt:*\">{safeSub}</res>")
+                .Append($"<sec:CaptionInfoEx sec:type=\"srt\">{safeSub}</sec:CaptionInfoEx>")
+                .Append($"<sec:CaptionInfo sec:type=\"srt\">{safeSub}</sec:CaptionInfo>");
+        }
+        else
+        {
+            didl.Append($"<res protocolInfo=\"http-get:*:video/mp4:*\">{safeUrl}</res>");
+        }
+        didl.Append("</item></DIDL-Lite>");
 
         var setUriBody =
             $"<u:SetAVTransportURI xmlns:u=\"{AvTransportNs}\">" +
             "<InstanceID>0</InstanceID>" +
             $"<CurrentURI>{safeUrl}</CurrentURI>" +
-            $"<CurrentURIMetaData>{XmlEscape(didl)}</CurrentURIMetaData>" +
+            $"<CurrentURIMetaData>{XmlEscape(didl.ToString())}</CurrentURIMetaData>" +
             "</u:SetAVTransportURI>";
         await SendSoapAsync(dev.AvTransportUrl, AvTransportNs, "SetAVTransportURI", setUriBody);
 

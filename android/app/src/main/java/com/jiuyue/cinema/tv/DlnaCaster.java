@@ -247,7 +247,7 @@ public final class DlnaCaster {
         }
     }
 
-    public boolean castMedia(String deviceId, String mediaUrl, String title, int startSeconds) throws Exception {
+    public boolean castMedia(String deviceId, String mediaUrl, String title, int startSeconds, String subtitleUrl) throws Exception {
         DlnaDevice dev = deviceCache.get(deviceId);
         if (dev == null) throw new Exception("未找到目标投屏设备，请重新搜索");
 
@@ -261,22 +261,38 @@ public final class DlnaCaster {
             );
         } catch (Exception ignored) {}
 
-        // 2. 下发播放地址与 DIDL-Lite 标题元数据
+        // 2. 下发播放地址与 DIDL-Lite 元数据（若存在外挂字幕，同时附带 Samsung sec / PacketVideo pv / UPnP res 四种标准字幕标签）
         String safeTitle = xmlEscape(title != null && !title.isEmpty() ? title : "四宝影院");
         String safeUrl = xmlEscape(mediaUrl);
-        String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
-            + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" "
-            + "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
-            + "<item id=\"0\" parentID=\"-1\" restricted=\"1\">"
-            + "<dc:title>" + safeTitle + "</dc:title>"
-            + "<upnp:class>object.item.videoItem</upnp:class>"
-            + "<res protocolInfo=\"http-get:*:video/mp4:*\">" + safeUrl + "</res>"
-            + "</item></DIDL-Lite>";
+        boolean hasSub = subtitleUrl != null && !subtitleUrl.trim().isEmpty();
+        String safeSub = hasSub ? xmlEscape(subtitleUrl.trim()) : "";
+
+        StringBuilder didl = new StringBuilder();
+        didl.append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" ")
+            .append("xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
+            .append("xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"");
+        if (hasSub) {
+            didl.append(" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"");
+        }
+        didl.append("><item id=\"0\" parentID=\"-1\" restricted=\"1\">")
+            .append("<dc:title>").append(safeTitle).append("</dc:title>")
+            .append("<upnp:class>object.item.videoItem</upnp:class>");
+        if (hasSub) {
+            didl.append("<res protocolInfo=\"http-get:*:video/mp4:*\" pv:subtitleFileUri=\"")
+                .append(safeSub).append("\" pv:subtitleFileType=\"SRT\">")
+                .append(safeUrl).append("</res>")
+                .append("<res protocolInfo=\"http-get:*:text/srt:*\">").append(safeSub).append("</res>")
+                .append("<sec:CaptionInfoEx sec:type=\"srt\">").append(safeSub).append("</sec:CaptionInfoEx>")
+                .append("<sec:CaptionInfo sec:type=\"srt\">").append(safeSub).append("</sec:CaptionInfo>");
+        } else {
+            didl.append("<res protocolInfo=\"http-get:*:video/mp4:*\">").append(safeUrl).append("</res>");
+        }
+        didl.append("</item></DIDL-Lite>");
 
         String setUriBody = "<u:SetAVTransportURI xmlns:u=\"" + AV_TRANSPORT_NS + "\">"
             + "<InstanceID>0</InstanceID>"
             + "<CurrentURI>" + safeUrl + "</CurrentURI>"
-            + "<CurrentURIMetaData>" + xmlEscape(didl) + "</CurrentURIMetaData>"
+            + "<CurrentURIMetaData>" + xmlEscape(didl.toString()) + "</CurrentURIMetaData>"
             + "</u:SetAVTransportURI>";
         sendSoap(dev.avTransportUrl, AV_TRANSPORT_NS, "SetAVTransportURI", setUriBody);
 

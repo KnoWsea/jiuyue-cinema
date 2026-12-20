@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "新增 DLNA 局域网投屏 + 修复启动自动同步家庭云盘登录态"
+        title = "DLNA 投屏支持外挂字幕推送 + 本机同步提词字幕"
         notes = [
-            "新增局域网 DLNA 投屏：播放页顶栏点击「投屏」即可扫描并投屏到同一 Wi-Fi 下的电视/投影仪（支持手机 6 线程加速中转与电视直连切换，内置完整遥控与续播进度同步）",
-            "修复打开 App 无法自动拉取云端家庭云盘登录态、必须手动点击「同步家庭云盘登录态」的问题",
-            "本次含原生投屏与局域网中转能力，需升级安装 v1.7.4 新包",
+            "投屏自动将外挂 .srt/.ass/.vtt 字幕标准化转为 UTF-8 SRT，经局域网本地 HTTP 托管并附带 CaptionInfo.sec 响应头与 DIDL-Lite 四重标准字幕标签下发给电视/投影仪",
+            "投屏遥控页新增「字幕已推送 / 推送字幕」一键开关与实时同步提词字幕条，切集自动携带新剧集外挂字幕",
+            "本次含原生投屏字幕托管与协议增强，需升级安装 v1.7.5 新包",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +171,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复启动自动同步家庭云盘登录态（v1.7.4）"
+        title = "同步升级至 v1.7.5（外挂字幕导出与体验优化）"
         notes = [
-            "修复打开 TV 端无法自动拉取云端共享天翼云盘登录态、需手动点同步的问题",
-            "重启后自动无感恢复云端有效登录态，免重复手动操作",
+            "同步升级至 v1.7.5，保持与手机/电脑端片库和字幕引擎版本一致",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

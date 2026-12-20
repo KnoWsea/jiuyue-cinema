@@ -119,6 +119,7 @@ public sealed class Cloud189Bridge
             startWindowDrag: function() { return call('startWindowDrag', {}); },
             startWindowResize: function(opts) { return call('startWindowResize', opts); },
             getLanStreamUrl: function(opts) { return call('getLanStreamUrl', opts); },
+            registerCastSubtitle: function(opts) { return call('registerCastSubtitle', opts); },
             dlnaDiscover: function(opts) { return call('dlnaDiscover', opts); },
             dlnaCast: function(opts) { return call('dlnaCast', opts); },
             dlnaControl: function(opts) { return call('dlnaControl', opts); },
@@ -177,6 +178,7 @@ public sealed class Cloud189Bridge
                     "startWindowDrag" => await HandleStartWindowDragAsync(),
                     "startWindowResize" => await HandleStartWindowResizeAsync(payload),
                     "getLanStreamUrl" => new { url = "", lanIp = _dlna.GetPrimaryLanIp() },
+                    "registerCastSubtitle" => new { url = "", lanIp = _dlna.GetPrimaryLanIp() },
                     "dlnaDiscover" => await HandleDlnaDiscoverAsync(payload),
                     "dlnaCast" => await HandleDlnaCastAsync(payload),
                     "dlnaControl" => await HandleDlnaControlAsync(payload),
@@ -725,7 +727,8 @@ public sealed class Cloud189Bridge
         string url = GetString(payload, "url") ?? "";
         string title = GetString(payload, "title") ?? "四宝影院";
         int startPosition = GetInt(payload, "startPosition", 0);
-        bool ok = await _dlna.CastMediaAsync(deviceId, url, title, startPosition);
+        string subtitleUrl = GetString(payload, "subtitleUrl") ?? "";
+        bool ok = await _dlna.CastMediaAsync(deviceId, url, title, startPosition, subtitleUrl);
         return new { ok };
     }
 

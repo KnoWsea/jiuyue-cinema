@@ -978,6 +978,24 @@ public class Cloud189Plugin extends Plugin {
     }
 
     @PluginMethod
+    public void registerCastSubtitle(PluginCall call) {
+        String key = call.getString("key", "");
+        String content = call.getString("content", "");
+        String lanIp = DLNA_CASTER.getLanIpAddress();
+        String url = "";
+        try {
+            LocalStreamProxy proxy = ensureStreamProxy();
+            if (proxy != null && key != null && !key.isEmpty()) {
+                url = proxy.registerSubtitle(key, content != null ? content : "", lanIp);
+            }
+        } catch (Exception ignored) {}
+        JSObject res = new JSObject();
+        res.put("url", url);
+        res.put("lanIp", lanIp);
+        call.resolve(res);
+    }
+
+    @PluginMethod
     public void dlnaDiscover(PluginCall call) {
         final int timeoutMs = call.getInt("timeoutMs", 2400);
         IO.execute(() -> {
@@ -1008,13 +1026,14 @@ public class Cloud189Plugin extends Plugin {
         final String url = call.getString("url", "");
         final String title = call.getString("title", "四宝影院");
         final int startPosition = call.getInt("startPosition", 0);
+        final String subtitleUrl = call.getString("subtitleUrl", "");
         if (deviceId == null || deviceId.isEmpty() || url == null || url.isEmpty()) {
             call.reject("缺少投屏设备或视频地址");
             return;
         }
         IO.execute(() -> {
             try {
-                boolean ok = DLNA_CASTER.castMedia(deviceId, url, title, startPosition);
+                boolean ok = DLNA_CASTER.castMedia(deviceId, url, title, startPosition, subtitleUrl);
                 JSObject res = new JSObject();
                 res.put("ok", ok);
                 call.resolve(res);
