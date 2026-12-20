@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "DLNA 投屏支持外挂字幕推送 + 本机同步提词字幕"
+        title = "升级 /我的备份 全自动递归片库扫描（免重装热更新）"
         notes = [
-            "投屏自动将外挂 .srt/.ass/.vtt 字幕标准化转为 UTF-8 SRT，经局域网本地 HTTP 托管并附带 CaptionInfo.sec 响应头与 DIDL-Lite 四重标准字幕标签下发给电视/投影仪",
-            "投屏遥控页新增「字幕已推送 / 推送字幕」一键开关与实时同步提词字幕条，切集自动携带新剧集外挂字幕",
-            "本次含原生投屏字幕托管与协议增强，需升级安装 v1.7.5 新包",
+            "支持穿透多层分类目录（如 /我的备份/电影/片名/、/我的备份/日剧/剧名/第1季/1080P/），自动拆出全部独立影视",
+            "新增支持直接散放在 /我的备份/ 根目录下的视频文件，以及任意命名子目录（正片/花絮/第X部等）不再漏集",
+            "扩充支持 .mpg / .mpeg / .m2ts / .mts / .vob / .3gp / .f4v / .rm / .ogv 视频格式",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,9 +171,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "同步升级至 v1.7.5（外挂字幕导出与体验优化）"
+        title = "升级 /我的备份 全自动递归片库扫描（v1.7.6 热更新）"
         notes = [
-            "同步升级至 v1.7.5，保持与手机/电脑端片库和字幕引擎版本一致",
+            "支持穿透多层分类目录、根目录散放视频与非标准子目录，/我的备份 下所有影视资源均可自动展示",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

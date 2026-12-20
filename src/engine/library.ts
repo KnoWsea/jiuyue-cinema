@@ -1,7 +1,8 @@
 import type { Actor, CloudFile, CloudFolder, Episode, LibraryRoot, Season, ShowData, ShowMeta } from '../types';
 
-export const VIDEO_EXT = /\.(mp4|m4v|mkv|mov|ts|webm|avi|flv|rmvb|wmv)$/i;
+export const VIDEO_EXT = /\.(mp4|m4v|mkv|mov|ts|m2ts|mts|webm|avi|flv|f4v|rmvb|rm|wmv|mpg|mpeg|vob|3gp|ogv)$/i;
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
+const IGNORED_SUBFOLDER_RE = /^(\.|\.?actors$|演员$|字幕$|subtitles?$)/i;
 
 // ---------------- 季文件夹识别 ----------------
 
@@ -26,13 +27,18 @@ export function chineseToNumber(s: string): number | null {
   return total + current;
 }
 
-/** 识别“第X季 / S1 / S01 / Season 1 / 2022 年份”，返回 { label, sortKey }；不是季文件夹返回 null */
+/** 识别“第X季 / S1 / S01 / Season 1 / 2022 年份 / 特别篇 / 正片 / 花絮等”，返回 { label, sortKey }；不是季文件夹返回 null */
 export function detectSeason(folderName: string): { label: string; sortKey: number } | null {
   const name = folderName.trim();
   let m = name.match(/第\s*([0-9零〇一二两三四五六七八九十百]+)\s*季/);
   if (m) {
     const n = chineseToNumber(m[1]);
     if (n !== null) return { label: `第 ${n} 季`, sortKey: n };
+  }
+  m = name.match(/第\s*([0-9零〇一二两三四五六七八九十百]+)\s*部/);
+  if (m) {
+    const n = chineseToNumber(m[1]);
+    if (n !== null) return { label: `第 ${n} 部`, sortKey: n };
   }
   m = name.match(/(?:^|[^a-z])s(?:eason)?\s*[._-]?\s*(\d{1,3})(?!\d)/i);
   if (m) {
@@ -45,6 +51,9 @@ export function detectSeason(folderName: string): { label: string; sortKey: numb
     return { label: `${y}`, sortKey: y };
   }
   if (/^(specials?|特别篇|番外|SP)$/i.test(name)) return { label: '特别篇', sortKey: 0 };
+  if (/^(正片|全集|合集|未删减|剧场版|OVA|OAD|特典|花絮|预告|国语|日语|粤语|原声|CD\s*\d+|Disc\s*\d+)$/i.test(name)) {
+    return { label: name, sortKey: name === '正片' ? 1 : 9000 };
+  }
   return null;
 }
 
@@ -348,9 +357,52 @@ function parseDurationsJson(raw: string): { byId: Record<string, number>; byName
   return { byId, byName };
 }
 
+export const LOOSE_ROOT_SUFFIX = '::loose';
+
+/** 收集一个季/分组目录下的视频文件（若该目录内直接无视频但包含下一层子目录如 1080P/正片，自动再下探 1 层） */
+async function collectSeasonEpisodes(
+  folderId: string,
+  list: ListFn,
+  isAuthErr: (e: unknown) => boolean
+): Promise<Episode[]> {
+  const r = await list(folderId);
+  const direct = buildEpisodes(r.files);
+  if (direct.length > 0) return sortEpisodes(direct);
+
+  const subFolders = r.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
+  if (subFolders.length === 0) return [];
+  const collected: Episode[] = [];
+  for (const sf of subFolders) {
+    try {
+      const sr = await list(sf.id);
+      collected.push(...buildEpisodes(sr.files));
+    } catch (e) {
+      if (isAuthErr(e)) throw e;
+    }
+  }
+  return sortEpisodes(collected);
+}
+
 export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn): Promise<ShowData> {
-  const top = await list(root.id);
+  const isLooseRoot = root.id.endsWith(LOOSE_ROOT_SUFFIX);
+  const actualFolderId = isLooseRoot ? root.id.slice(0, -LOOSE_ROOT_SUFFIX.length) : root.id;
+  const top = await list(actualFolderId);
   const meta: ShowMeta = { genres: [], actors: [] };
+
+  if (isLooseRoot) {
+    const looseEps = sortEpisodes(buildEpisodes(top.files));
+    const seasons: Season[] = looseEps.length
+      ? [{ key: 'loose', folderId: actualFolderId, label: '全部', sortKey: 1, episodes: looseEps }]
+      : [];
+    return {
+      root,
+      meta,
+      fallbackImage: looseEps.find((e) => e.thumbUrl)?.thumbUrl,
+      seasons,
+      episodeCount: looseEps.length,
+      scannedAt: Date.now(),
+    };
+  }
 
   const nfoFile = top.files.find((f) => META_NAMES.nfo.test(f.name));
   const durationsFile = top.files.find((f) => META_NAMES.durations.test(f.name));
@@ -388,35 +440,60 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
         })
     : Promise.resolve([] as CloudFile[]);
 
-  const seasonFolders = top.folders
-    .map((f) => ({ f, s: detectSeason(f.name) }))
-    .filter((x): x is { f: CloudFolder; s: { label: string; sortKey: number } } => Boolean(x.s));
+  // 扫描全部非隐藏子目录：优先识别标准季名，其余含视频的普通子目录也自动保留为分组（不再静音丢弃）
+  const childFolders = top.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
+  const seasonTargets = childFolders.map((f, idx) => {
+    const det = detectSeason(f.name);
+    return {
+      f,
+      isDetectedSeason: Boolean(det),
+      label: det ? det.label : f.name,
+      sortKey: det ? det.sortKey : 5000 + idx,
+    };
+  });
 
   const seasons: Season[] = [];
   let firstFatalErr: unknown = null;
   let seasonFailCount = 0;
   // 季文件夹并发扫描（限 3 个并发，避免触发风控）
-  const queue = [...seasonFolders];
+  const queue = [...seasonTargets];
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (queue.length) {
       if (firstFatalErr) return;
       const item = queue.shift()!;
       try {
-        const r = await list(item.f.id);
-        seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: sortEpisodes(buildEpisodes(r.files)) });
+        const eps = await collectSeasonEpisodes(item.f.id, list, isAuthErr);
+        // 标准季目录即使暂空也保留；普通子目录仅在确实包含视频时加入，避免杂项资料目录混入
+        if (eps.length > 0 || item.isDetectedSeason) {
+          seasons.push({
+            key: item.f.id,
+            folderId: item.f.id,
+            label: item.label,
+            sortKey: item.sortKey,
+            episodes: eps,
+          });
+        }
       } catch (e) {
         if (isAuthErr(e)) {
           firstFatalErr = e;
           return;
         }
         seasonFailCount++;
-        seasons.push({ key: item.f.id, folderId: item.f.id, label: item.s.label, sortKey: item.s.sortKey, episodes: [] });
+        if (item.isDetectedSeason) {
+          seasons.push({
+            key: item.f.id,
+            folderId: item.f.id,
+            label: item.label,
+            sortKey: item.sortKey,
+            episodes: [],
+          });
+        }
       }
     }
   });
   await Promise.all(workers);
   if (firstFatalErr) throw firstFatalErr;
-  if (seasonFolders.length > 0 && seasonFailCount === seasonFolders.length) {
+  if (seasonTargets.length > 0 && seasonFailCount === seasonTargets.length) {
     throw new Error('分季目录拉取失败，请检查网络或重新登录天翼云盘');
   }
 
@@ -425,8 +502,8 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
     seasons.push({
       key: 'root',
       folderId: root.id,
-      label: seasonFolders.length ? '未分季' : '全部',
-      sortKey: seasonFolders.length ? 9999 : 1,
+      label: seasons.length ? '未分季' : '全部',
+      sortKey: seasons.length ? 9999 : 1,
       episodes: rootEpisodes,
     });
   }
@@ -503,9 +580,11 @@ export function isEpisodeWatched(prog?: { finished?: boolean; position: number; 
 export const DEFAULT_BACKUP_FOLDER_NAME = '我的备份';
 
 /**
- * 自动发现天翼云盘「/我的备份」下所有包含视频的文件夹（免用户手选）：
- * - 直接含视频文件的子文件夹，或下一层季文件夹含视频文件的子文件夹均自动纳为一部节目
- * - 跳过隐藏目录（.开头）与不含任何视频的普通备份目录
+ * 自动发现天翼云盘「/我的备份」下所有影视资源（免手选，最多向下递归 4 层）：
+ * 1. 直接放视频的文件夹（/我的备份/片名/xxx.mp4）→ 独立影视
+ * 2. 含季目录或刮削元数据（tvshow.nfo / poster.jpg）的文件夹 → 独立多季影视
+ * 3. 多层分类目录（如 /我的备份/电影/片名/xxx.mp4 或 /我的备份/日剧/剧名/第1季/xxx.mp4）→ 自动穿透拆出里面的每部影视
+ * 4. 直接散放在 /我的备份/ 根目录下的视频文件 → 自动归入「我的备份 · 单集影片」展示
  */
 export async function discoverBackupVideoRoots(
   list: ListFn,
@@ -517,32 +596,84 @@ export async function discoverBackupVideoRoots(
   if (!backup) return [];
 
   const children = await list(backup.id);
-  const candidates = children.folders.filter((f) => !f.name.startsWith('.'));
   const found: LibraryRoot[] = [];
+  const seenIds = new Set<string>();
 
-  for (const folder of candidates) {
+  const listCache = new Map<string, { folders: CloudFolder[]; files: CloudFile[] }>();
+  const cachedList = async (id: string) => {
+    const hit = listCache.get(id);
+    if (hit) return hit;
+    const res = await list(id);
+    listCache.set(id, res);
+    return res;
+  };
+
+  // 递归判断目录树内（最多再探 maxDepth 层）是否包含至少一个视频文件
+  const subtreeHasVideo = async (folderId: string, maxDepth: number): Promise<boolean> => {
     try {
-      const content = await list(folder.id);
-      let hasVideo = content.files.some((f) => VIDEO_EXT.test(f.name));
-      if (!hasVideo && content.folders.length > 0) {
-        for (const sub of content.folders) {
-          if (sub.name.startsWith('.') || /^\.?actors$/i.test(sub.name) || sub.name === '演员') continue;
-          const subContent = await list(sub.id).catch(() => ({ folders: [], files: [] }));
-          if (subContent.files.some((f) => VIDEO_EXT.test(f.name))) {
-            hasVideo = true;
-            break;
-          }
-        }
-      }
-      if (hasVideo) {
-        found.push({
-          id: folder.id,
-          name: folder.name,
-          path: `/${backupFolderName}/${folder.name}`,
-        });
+      const c = await cachedList(folderId);
+      if (c.files.some((f) => VIDEO_EXT.test(f.name))) return true;
+      if (maxDepth <= 0) return false;
+      for (const sf of c.folders) {
+        if (IGNORED_SUBFOLDER_RE.test(sf.name)) continue;
+        if (await subtreeHasVideo(sf.id, maxDepth - 1)) return true;
       }
     } catch {
       // ignore unreadable folder
+    }
+    return false;
+  };
+
+  const inspectFolder = async (folder: CloudFolder, parentPath: string, depth: number): Promise<void> => {
+    if (seenIds.has(folder.id)) return;
+    try {
+      const content = await cachedList(folder.id);
+      const curPath = `${parentPath}/${folder.name}`;
+      const hasDirectVideo = content.files.some((f) => VIDEO_EXT.test(f.name));
+      const hasShowMeta = content.files.some(
+        (f) => META_NAMES.nfo.test(f.name) || META_NAMES.poster.test(f.name) || META_NAMES.fanart.test(f.name)
+      );
+      const subFolders = content.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
+      const hasSeasonSub = subFolders.some((f) => detectSeason(f.name) !== null);
+
+      // 当前目录本身就是一部影视（直接有视频 / 有剧集元数据 / 下层是季目录）
+      if (hasDirectVideo || hasShowMeta || hasSeasonSub) {
+        if (hasDirectVideo || (await subtreeHasVideo(folder.id, 3))) {
+          seenIds.add(folder.id);
+          found.push({ id: folder.id, name: folder.name, path: curPath });
+        }
+        return;
+      }
+
+      // 否则视为分类父目录（例如「电影」「日剧」「综艺」等），向下穿透发现内部各部影视
+      if (subFolders.length > 0 && depth < 3) {
+        for (const sub of subFolders) {
+          await inspectFolder(sub, curPath, depth + 1);
+        }
+      } else if (subFolders.length > 0 && (await subtreeHasVideo(folder.id, 2))) {
+        seenIds.add(folder.id);
+        found.push({ id: folder.id, name: folder.name, path: curPath });
+      }
+    } catch {
+      // ignore unreadable folder
+    }
+  };
+
+  const candidates = children.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
+  for (const folder of candidates) {
+    await inspectFolder(folder, `/${backupFolderName}`, 0);
+  }
+
+  // 若 /我的备份 根目录直接散放了视频文件（未建子文件夹），单独归集展示，避免遗漏
+  if (children.files.some((f) => VIDEO_EXT.test(f.name))) {
+    const looseId = `${backup.id}${LOOSE_ROOT_SUFFIX}`;
+    if (!seenIds.has(looseId)) {
+      seenIds.add(looseId);
+      found.push({
+        id: looseId,
+        name: `${backupFolderName} · 单集影片`,
+        path: `/${backupFolderName}`,
+      });
     }
   }
 
