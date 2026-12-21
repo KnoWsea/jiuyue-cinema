@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放页按钮统一收归下侧栏，上侧栏清爽无按钮（v1.7.8 热更新）"
+        title = "修复投影仪/旧版安卓字幕字号切换不生效（v1.7.9 热更新）"
         notes = [
-            "手机 App、投影仪 TV 版、Windows EXE 播放页统一布局：上侧栏仅保留剧集标题不放按钮，返回/播停/快进退/倍速/比例/投屏/小窗/全屏/字幕与字号/选集全部集中到下侧栏",
-            "投影仪遥控器按 ↓ 或 ↑ 直接聚焦下侧栏按钮，←/→ 顺滑切遍全部功能，OK 确认、返回一键收起",
+            "将外挂字幕字号与描边从 CSS clamp()/min() 改为纯 JS 精确像素计算，彻底兼容老旧投影仪 WebView（Chrome < 79），小/中/大三档字号切换即刻生效且区分更明显",
+            "补全投影仪遥控器 DPAD_CENTER(keyCode 23) 确认键兼容，并确保 TV 端始终展示「小 | 中 | 大」三档直选按钮",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "播放页全部按钮统一收归下侧栏，遥控器选字幕更顺手（v1.7.8 热更新）"
+        title = "修复投影仪字幕「小/中/大」切换无效问题（v1.7.9 热更新）"
         notes = [
-            "上侧栏不再放置任何按钮，仅展示剧集标题；返回/播放暂停/快进退/下一集/倍速/画面比例/字幕与小中大字号/选集全部整齐排布在下侧栏",
-            "按 OK 暂停后控制栏常亮，按 ↓ 落到播放按钮、按 ↑ 直达字幕按钮，←/→ 即可一排选遍所有功能",
+            "外挂字幕字号与深蓝描边改为纯 JS 绝对像素计算，解决旧版投影仪 WebView 不支持 CSS clamp()/min() 导致调节字号无变化的问题",
+            "放大三档字号梯度（小/中/大区分清晰），同时补全遥控器 OK/Select/DPAD_CENTER 确认键兼容",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

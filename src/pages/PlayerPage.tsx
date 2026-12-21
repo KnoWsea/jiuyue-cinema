@@ -189,6 +189,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [subLoadedFileId, setSubLoadedFileId] = useState('');
   const [subEnabled, setSubEnabled] = useState(false);
   const subtitleSize: SubtitleSize = prefs.subtitleSize || 'medium';
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight || 720 : 720,
+  }));
+
+  useEffect(() => {
+    const syncViewport = () => {
+      setViewport({
+        w: window.innerWidth || 1280,
+        h: window.innerHeight || 720,
+      });
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
 
   const resumePosRef = useRef<number>(0);
   const retriedRef = useRef<boolean>(false);
@@ -901,9 +921,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     (next: SubtitleSize) => {
       updatePrefs({ subtitleSize: next });
       flashHint(`字幕字号：${SUBTITLE_SIZE_LABELS[next]}`);
-      bumpHud();
+      bumpHud(isTv);
     },
-    [bumpHud, flashHint, updatePrefs]
+    [bumpHud, flashHint, isTv, updatePrefs]
   );
 
   const cycleSubtitleSize = useCallback(() => {
@@ -922,16 +942,22 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return findActiveSubtitleText(subCues, castScrubTime !== null ? castScrubTime : castPos);
   }, [castPos, castScrubTime, castSubEnabled, castingDevice, subCues]);
 
-  const subtitleFontSize = useMemo(() => {
+  // 纯 JS 计算绝对像素字号（彻底告别 CSS clamp()/min()，100% 兼容老旧投影仪 WebView < Chrome 79）
+  const subtitleFontPx = useMemo(() => {
+    const vw = Math.max(200, viewport.w || 1280);
+    const vh = Math.max(120, viewport.h || 720);
     if (inPipMode) {
-      if (subtitleSize === 'small') return 'clamp(9px, min(5.4vh, 4.4vw), 22px)';
-      if (subtitleSize === 'large') return 'clamp(12px, min(7.8vh, 6.2vw), 30px)';
-      return 'clamp(10px, min(6.5vh, 5.2vw), 26px)';
+      if (subtitleSize === 'small') return Math.round(Math.max(10, Math.min(22, Math.min(vh * 0.054, vw * 0.044))));
+      if (subtitleSize === 'large') return Math.round(Math.max(15, Math.min(32, Math.min(vh * 0.08, vw * 0.064))));
+      return Math.round(Math.max(12, Math.min(26, Math.min(vh * 0.065, vw * 0.052))));
     }
-    if (subtitleSize === 'small') return 'clamp(14px, min(3.9vh, 4.4vw), 30px)';
-    if (subtitleSize === 'large') return 'clamp(21px, min(6.1vh, 6.6vw), 48px)';
-    return 'clamp(17px, min(4.9vh, 5.4vw), 38px)';
-  }, [subtitleSize, inPipMode]);
+    if (subtitleSize === 'small') return Math.round(Math.max(14, Math.min(34, Math.min(vh * 0.036, vw * 0.04))));
+    if (subtitleSize === 'large') return Math.round(Math.max(24, Math.min(68, Math.min(vh * 0.068, vw * 0.074))));
+    return Math.round(Math.max(18, Math.min(48, Math.min(vh * 0.05, vw * 0.054))));
+  }, [subtitleSize, inPipMode, viewport.h, viewport.w]);
+
+  const subtitleFontSize = `${subtitleFontPx}px`;
+  const subtitleStrokeWidth = `${Math.max(2.5, Math.round(subtitleFontPx * 0.24 * 10) / 10)}px`;
 
   // 同步 Android 返回桌面自动进入画中画（PiP）状态：播放中自动开启，暂停/投屏/异常时关闭自动切小窗
   useEffect(() => {
@@ -1442,7 +1468,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           moveHudFocus('up');
           return;
         }
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaPlayPause') {
+        const isOkKey =
+          e.key === 'Enter' ||
+          e.key === ' ' ||
+          e.key === 'Select' ||
+          e.key === 'MediaPlayPause' ||
+          e.keyCode === 13 ||
+          e.keyCode === 23 ||
+          e.keyCode === 66;
+        if (isOkKey) {
           e.preventDefault();
           const active = document.activeElement as HTMLButtonElement | null;
           if (active && active.dataset.tvHudBtn === 'true') {
@@ -1468,7 +1502,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         seekBy(-15);
-      } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaPlayPause') {
+      } else if (
+        e.key === 'Enter' ||
+        e.key === ' ' ||
+        e.key === 'Select' ||
+        e.key === 'MediaPlayPause' ||
+        e.keyCode === 13 ||
+        e.keyCode === 23 ||
+        e.keyCode === 66
+      ) {
         e.preventDefault();
         togglePlay();
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -1674,7 +1716,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 className="select-none"
                 style={{
                   color: '#16468C',
-                  WebkitTextStroke: '0.26em #16468C',
+                  WebkitTextStroke: `${subtitleStrokeWidth} #16468C`,
                   paintOrder: 'stroke fill',
                   textShadow: '0 2px 5px rgba(6, 18, 42, 0.78)',
                 }}
@@ -2216,18 +2258,23 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     </button>
                     {subEnabled && (
                       <>
-                        {/* 手机竖屏超窄底栏：单按钮循环切 小/中/大 */}
-                        <button
-                          type="button"
-                          onClick={cycleSubtitleSize}
-                          className="sm:hidden flex h-7 items-center rounded-lg bg-white/18 hover:bg-white/28 px-2 text-[11px] font-extrabold text-white cursor-pointer"
-                          aria-label="切换字幕字号"
-                        >
-                          字·{SUBTITLE_SIZE_LABELS[subtitleSize]}
-                        </button>
+                        {/* 手机竖屏超窄底栏：单按钮循环切 小/中/大（TV 端始终展示下方三档直选） */}
+                        {!isTv && (
+                          <button
+                            type="button"
+                            data-tv-focusable="true"
+                            data-tv-hud-btn="true"
+                            data-tv-hud-role="sub-size-cycle"
+                            onClick={cycleSubtitleSize}
+                            className="sm:hidden flex h-7 items-center rounded-lg bg-white/18 hover:bg-white/28 px-2 text-[11px] font-extrabold text-white cursor-pointer"
+                            aria-label="切换字幕字号"
+                          >
+                            字·{SUBTITLE_SIZE_LABELS[subtitleSize]}
+                          </button>
+                        )}
                         {/* 横屏手机 / Windows / 投影仪 TV：三档直选胶囊（小 | 中 | 大） */}
                         <div
-                          className="hidden sm:inline-flex h-7 items-center rounded-lg bg-white/15 p-0.5 gap-0.5"
+                          className={`${isTv ? 'inline-flex' : 'hidden sm:inline-flex'} h-7 items-center rounded-lg bg-white/15 p-0.5 gap-0.5`}
                           role="group"
                           aria-label="字幕字号"
                         >
