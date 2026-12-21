@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪 TV 遥控器支持上下键直选字幕与全部顶底功能按钮（v1.7.7 热更新）"
+        title = "播放页按钮统一收归下侧栏，上侧栏清爽无按钮（v1.7.8 热更新）"
         notes = [
-            "投影仪/电视播放页按暂停后控制栏常亮不自动消失，按 ↑/↓ 可直接把遥控器光标切到顶部功能行（返回/倍速/画面比例/字幕/小中大字号/选集）或底部功能行（播放暂停/快退快进/下一集/选集）",
-            "焦点进入按钮行后，←/→ 切换同排按钮、↑/↓ 跨行切换、OK 确认触发、返回键一键收起控制栏恢复纯净全屏",
+            "手机 App、投影仪 TV 版、Windows EXE 播放页统一布局：上侧栏仅保留剧集标题不放按钮，返回/播停/快进退/倍速/比例/投屏/小窗/全屏/字幕与字号/选集全部集中到下侧栏",
+            "投影仪遥控器按 ↓ 或 ↑ 直接聚焦下侧栏按钮，←/→ 顺滑切遍全部功能，OK 确认、返回一键收起",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪遥控器支持 ↑/↓ 直选字幕与顶底全部功能按钮（v1.7.7 热更新）"
+        title = "播放页全部按钮统一收归下侧栏，遥控器选字幕更顺手（v1.7.8 热更新）"
         notes = [
-            "按 OK 暂停后控制栏保持常亮，按 ↑ 光标直接落到「字幕」按钮（往右可直选 小/中/大 字号，往左选倍速/比例/返回），按 ↓ 光标切到底部功能行（播放/快进退/下一集/选集）",
-            "遥控器焦点高亮（纯白光环）与已选中状态（蓝色高亮）清晰区分，客厅远距离一眼看清当前光标位置",
+            "上侧栏不再放置任何按钮，仅展示剧集标题；返回/播放暂停/快进退/下一集/倍速/画面比例/字幕与小中大字号/选集全部整齐排布在下侧栏",
+            "按 OK 暂停后控制栏常亮，按 ↓ 落到播放按钮、按 ↑ 直达字幕按钮，←/→ 即可一排选遍所有功能",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
