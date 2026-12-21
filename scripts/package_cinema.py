@@ -159,11 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "升级 /我的备份 全自动递归片库扫描（免重装热更新）"
+        title = "投影仪 TV 遥控器支持上下键直选字幕与全部顶底功能按钮（v1.7.7 热更新）"
         notes = [
-            "支持穿透多层分类目录（如 /我的备份/电影/片名/、/我的备份/日剧/剧名/第1季/1080P/），自动拆出全部独立影视",
-            "新增支持直接散放在 /我的备份/ 根目录下的视频文件，以及任意命名子目录（正片/花絮/第X部等）不再漏集",
-            "扩充支持 .mpg / .mpeg / .m2ts / .mts / .vob / .3gp / .f4v / .rm / .ogv 视频格式",
+            "投影仪/电视播放页按暂停后控制栏常亮不自动消失，按 ↑/↓ 可直接把遥控器光标切到顶部功能行（返回/倍速/画面比例/字幕/小中大字号/选集）或底部功能行（播放暂停/快退快进/下一集/选集）",
+            "焦点进入按钮行后，←/→ 切换同排按钮、↑/↓ 跨行切换、OK 确认触发、返回键一键收起控制栏恢复纯净全屏",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,9 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "升级 /我的备份 全自动递归片库扫描（v1.7.6 热更新）"
+        title = "投影仪遥控器支持 ↑/↓ 直选字幕与顶底全部功能按钮（v1.7.7 热更新）"
         notes = [
-            "支持穿透多层分类目录、根目录散放视频与非标准子目录，/我的备份 下所有影视资源均可自动展示",
+            "按 OK 暂停后控制栏保持常亮，按 ↑ 光标直接落到「字幕」按钮（往右可直选 小/中/大 字号，往左选倍速/比例/返回），按 ↓ 光标切到底部功能行（播放/快进退/下一集/选集）",
+            "遥控器焦点高亮（纯白光环）与已选中状态（蓝色高亮）清晰区分，客厅远距离一眼看清当前光标位置",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

@@ -121,6 +121,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const activeEpBtnRef = useRef<HTMLButtonElement | null>(null);
   const activeSeasonTabRef = useRef<HTMLButtonElement | null>(null);
   const confirmExitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const hudTopBarRef = useRef<HTMLDivElement | null>(null);
+  const hudBottomBarRef = useRef<HTMLDivElement | null>(null);
+  const [hudFocusZone, setHudFocusZone] = useState<'none' | 'top' | 'bottom'>('none');
+  const hudFocusZoneRef = useRef<'none' | 'top' | 'bottom'>('none');
+  hudFocusZoneRef.current = hudFocusZone;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [streamUrl, setStreamUrl] = useState('');
@@ -289,13 +294,113 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     };
   }, [isTv, isDesktop]);
 
-  const bumpHud = useCallback(() => {
-    setHudVisible(true);
-    if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
-    hudTimerRef.current = window.setTimeout(() => {
-      if (!drawerOpen) setHudVisible(false);
-    }, 4200);
-  }, [drawerOpen]);
+  const getVisibleHudButtons = useCallback((zone: 'top' | 'bottom'): HTMLButtonElement[] => {
+    const root = zone === 'top' ? hudTopBarRef.current : hudBottomBarRef.current;
+    if (!root) return [];
+    return Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tv-hud-btn="true"]')).filter((btn) => {
+      if (btn.disabled) return false;
+      const r = btn.getBoundingClientRect();
+      return r.width > 4 && r.height > 4;
+    });
+  }, []);
+
+  const clearHudFocus = useCallback(() => {
+    hudFocusZoneRef.current = 'none';
+    setHudFocusZone('none');
+    const active = document.activeElement as HTMLElement | null;
+    if (
+      active &&
+      ((hudTopBarRef.current && hudTopBarRef.current.contains(active)) ||
+        (hudBottomBarRef.current && hudBottomBarRef.current.contains(active)))
+    ) {
+      active.blur();
+    }
+    for (const container of [hudTopBarRef.current, hudBottomBarRef.current]) {
+      container?.querySelectorAll('.tv-focused').forEach((el) => el.classList.remove('tv-focused'));
+    }
+  }, []);
+
+  const bumpHud = useCallback(
+    (keepOpen = false) => {
+      setHudVisible(true);
+      if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+      if (keepOpen || (isTv && (hudFocusZoneRef.current !== 'none' || videoRef.current?.paused))) {
+        hudTimerRef.current = null;
+        return;
+      }
+      hudTimerRef.current = window.setTimeout(() => {
+        if (!drawerOpen && hudFocusZoneRef.current === 'none' && !(isTv && videoRef.current?.paused)) {
+          setHudVisible(false);
+        }
+      }, 4200);
+    },
+    [drawerOpen, isTv]
+  );
+
+  const focusHudZone = useCallback(
+    (zone: 'top' | 'bottom', preferred: 'subtitle' | 'nearest' = 'nearest') => {
+      const prevEl = document.activeElement as HTMLElement | null;
+      const prevRect = prevEl && prevEl.getBoundingClientRect().width > 0 ? prevEl.getBoundingClientRect() : null;
+      const refX = prevRect ? prevRect.left + prevRect.width / 2 : null;
+
+      hudFocusZoneRef.current = zone;
+      setHudFocusZone(zone);
+      setHudVisible(true);
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+
+      const pickAndFocus = () => {
+        const btns = getVisibleHudButtons(zone);
+        if (!btns.length) return;
+        let target: HTMLButtonElement | undefined;
+        if (preferred === 'subtitle' && zone === 'top') {
+          target =
+            btns.find((b) => b.dataset.tvHudRole === 'subtitle') ||
+            btns.find((b) => b.dataset.tvHudRole === 'speed') ||
+            btns[0];
+        } else if (preferred === 'nearest' && refX !== null) {
+          let bestDist = Infinity;
+          for (const b of btns) {
+            const r = b.getBoundingClientRect();
+            const dist = Math.abs(r.left + r.width / 2 - refX);
+            if (dist < bestDist) {
+              bestDist = dist;
+              target = b;
+            }
+          }
+        }
+        const chosen = target || btns[0];
+        document.documentElement.classList.add('tv-nav-active');
+        chosen.focus({ preventScroll: true });
+      };
+
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(pickAndFocus);
+      });
+    },
+    [getVisibleHudButtons]
+  );
+
+  const moveHudFocus = useCallback(
+    (dir: 'left' | 'right') => {
+      const zone = hudFocusZoneRef.current;
+      if (zone === 'none') return;
+      const btns = getVisibleHudButtons(zone);
+      if (!btns.length) return;
+      const active = document.activeElement as HTMLButtonElement | null;
+      let idx = active ? btns.indexOf(active) : -1;
+      if (idx < 0) {
+        idx = dir === 'right' ? 0 : btns.length - 1;
+      } else {
+        idx = dir === 'right' ? Math.min(btns.length - 1, idx + 1) : Math.max(0, idx - 1);
+      }
+      document.documentElement.classList.add('tv-nav-active');
+      btns[idx].focus({ preventScroll: true });
+    },
+    [getVisibleHudButtons]
+  );
 
   const flashHint = useCallback((text: string) => {
     setSeekHint(text);
@@ -717,13 +822,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     if (v.paused) {
       void v.play().catch(() => {});
       flashHint('继续播放');
+      if (isTv && hudFocusZoneRef.current === 'bottom') {
+        clearHudFocus();
+      }
+      bumpHud(false);
     } else {
       v.pause();
       persistProgress(true);
       flashHint('已暂停');
+      bumpHud(isTv);
     }
-    bumpHud();
-  }, [bumpHud, flashHint, persistProgress]);
+  }, [bumpHud, clearHudFocus, flashHint, isTv, persistProgress]);
 
   const seekBy = useCallback(
     (delta: number) => {
@@ -1242,10 +1351,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       }
       if (drawerOpen) {
         setDrawerOpen(false);
+        clearHudFocus();
         setHudVisible(false);
         return true;
       }
-      if (isTv && hudVisible) {
+      if (isTv && (hudFocusZoneRef.current !== 'none' || hudVisible)) {
+        clearHudFocus();
         setHudVisible(false);
         return true;
       }
@@ -1264,9 +1375,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return () => {
       delete win.__jycPlayerBack;
     };
-  }, [castModalOpen, desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
+  }, [castModalOpen, clearHudFocus, desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
 
-  // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、确认键暂停、下键选集） ----------------
+  // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、OK 暂停、↑/↓ 切换顶部与底部功能按钮行） ----------------
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // 选集抽屉、投屏选择弹窗或退出确认框打开时，方向键与确认键交给对应弹窗处理
@@ -1290,6 +1401,45 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }
         return;
       }
+
+      // TV 模式下光标已落在顶部或底部功能行：←/→ 选同排按钮，↑/↓ 在顶部与底部功能行之间互跳，OK 触发当前高亮按钮
+      if (isTv && hudFocusZoneRef.current !== 'none') {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          moveHudFocus('left');
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          moveHudFocus('right');
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (hudFocusZoneRef.current === 'top') {
+            focusHudZone('bottom', 'nearest');
+          }
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (hudFocusZoneRef.current === 'bottom') {
+            focusHudZone('top', 'nearest');
+          }
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaPlayPause') {
+          e.preventDefault();
+          const active = document.activeElement as HTMLButtonElement | null;
+          if (active && active.dataset.tvHudBtn === 'true') {
+            active.click();
+          } else {
+            togglePlay();
+          }
+          return;
+        }
+      }
+
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (e.repeat) {
@@ -1309,14 +1459,23 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         togglePlay();
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        bumpHud();
         if (isDesktop && videoRef.current) {
+          bumpHud();
           const delta = e.key === 'ArrowUp' ? 0.1 : -0.1;
           const nextVol = Math.max(0, Math.min(1, videoRef.current.volume + delta));
           videoRef.current.volume = nextVol;
           flashHint(`音量 ${Math.round(nextVol * 100)}%`);
-        } else if (e.key === 'ArrowDown') {
-          setDrawerOpen(true);
+        } else if (isTv) {
+          if (e.key === 'ArrowUp') {
+            focusHudZone('top', 'subtitle');
+          } else {
+            focusHudZone('bottom', 'nearest');
+          }
+        } else {
+          bumpHud();
+          if (e.key === 'ArrowDown') {
+            setDrawerOpen(true);
+          }
         }
       } else if (isDesktop && (e.key === 'f' || e.key === 'F' || e.key === 'F11')) {
         e.preventDefault();
@@ -1349,7 +1508,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, exitConfirmOpen, flashHint, forceExitPlayer, inPipMode, isDesktop, seekBy, sendCastControl, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
+  }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, exitConfirmOpen, flashHint, focusHudZone, forceExitPlayer, inPipMode, isDesktop, isTv, moveHudFocus, seekBy, sendCastControl, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -1787,13 +1946,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/65 via-transparent to-black/75 pointer-events-none">
           {/* 顶栏 */}
           <div
+            ref={hudTopBarRef}
             className="pointer-events-auto flex items-center justify-between gap-2.5 px-3 md:px-6 pt-2.5 pb-1 safe-top text-white"
             onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
+                data-tv-focusable="true"
+                data-tv-hud-btn="true"
+                data-tv-hud-role="back"
                 onClick={() => {
+                  clearHudFocus();
                   if (isTv) {
                     setExitConfirmOpen(true);
                   } else {
@@ -1819,6 +1983,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                data-tv-focusable="true"
+                data-tv-hud-btn="true"
+                data-tv-hud-role="speed"
                 onClick={cycleSpeed}
                 className="rounded-lg bg-white/15 hover:bg-white/25 px-2 py-1.5 text-[11px] font-extrabold tabular-nums cursor-pointer"
               >
@@ -1826,6 +1993,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               </button>
               <button
                 type="button"
+                data-tv-focusable="true"
+                data-tv-hud-btn="true"
+                data-tv-hud-role="fill"
                 onClick={() => {
                   setFillMode((m) => (m === 'contain' ? 'cover' : 'contain'));
                   flashHint(fillMode === 'contain' ? '画面：铺满裁剪' : '画面：完整适应');
@@ -1881,9 +2051,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   <button
                     type="button"
                     data-tv-focusable="true"
+                    data-tv-hud-btn="true"
+                    data-tv-hud-role="subtitle"
                     onClick={() => void toggleSubtitle()}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
-                      subEnabled ? 'bg-white text-[#18222F]' : 'bg-white/15 hover:bg-white/25 text-white'
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer border ${
+                      subEnabled
+                        ? isTv
+                          ? 'bg-sky-400/35 border-sky-300/80 text-white'
+                          : 'bg-white border-white text-[#18222F]'
+                        : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
                     }`}
                   >
                     <Subtitles className="h-3.5 w-3.5" />
@@ -1913,9 +2089,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                               key={opt.key}
                               type="button"
                               data-tv-focusable="true"
+                              data-tv-hud-btn="true"
+                              data-tv-hud-role={`sub-size-${opt.key}`}
                               onClick={() => setSubtitleSize(opt.key)}
-                              className={`rounded-md px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
-                                active ? 'bg-white text-[#18222F]' : 'text-white/85 hover:bg-white/15'
+                              className={`rounded-md px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer border ${
+                                active
+                                  ? isTv
+                                    ? 'bg-sky-400/40 border-sky-300/85 text-white'
+                                    : 'bg-white border-white text-[#18222F]'
+                                  : 'border-transparent text-white/85 hover:bg-white/15'
                               }`}
                             >
                               {opt.label}
@@ -1929,7 +2111,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               )}
               <button
                 type="button"
-                onClick={() => setDrawerOpen((v) => !v)}
+                data-tv-focusable="true"
+                data-tv-hud-btn="true"
+                data-tv-hud-role="drawer"
+                onClick={() => {
+                  clearHudFocus();
+                  setDrawerOpen((v) => !v);
+                }}
                 className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
               >
                 <ListVideo className="h-3.5 w-3.5" />
@@ -2012,18 +2200,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               })()}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div ref={hudBottomBarRef} className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="play-toggle"
                   onClick={togglePlay}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#18222F] cursor-pointer shadow"
+                  className={`flex h-8 w-8 items-center justify-center rounded-full cursor-pointer shadow ${
+                    isTv ? 'bg-white/25 text-white border border-white/40' : 'bg-white text-[#18222F]'
+                  }`}
                   aria-label={playing ? '暂停' : '播放'}
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
                 </button>
                 <button
                   type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="rewind"
                   onClick={() => seekBy(-15)}
                   className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
@@ -2032,6 +2228,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 </button>
                 <button
                   type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="forward"
                   onClick={() => seekBy(15)}
                   className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
@@ -2041,7 +2240,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 {nextTarget && (
                   <button
                     type="button"
+                    data-tv-focusable="true"
+                    data-tv-hud-btn="true"
+                    data-tv-hud-role="next"
                     onClick={() => {
+                      clearHudFocus();
                       persistProgress(true);
                       setCurSeasonKey(nextTarget.seasonKey);
                       setCurFileId(nextTarget.episode.fileId);
@@ -2057,12 +2260,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               <div className="flex items-center gap-2">
                 <span className="hidden lg:inline text-[10px] font-bold text-white/60">
                   {isTv
-                    ? '←/→ 快进 · 长按→ 2倍速 · OK 暂停 · ↓ 选集'
+                    ? hudFocusZone !== 'none'
+                      ? '←/→ 切换按钮 · ↑/↓ 切上下功能行 · OK 确认 · 返回退出菜单'
+                      : '←/→ 快进 · 长按→ 2倍速 · OK 暂停 · ↑/↓ 选字幕与功能按钮'
                     : '长按任意处 2倍速 · 左右滑进度 · 左亮度右音量'}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen((v) => !v)}
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="drawer-bottom"
+                  onClick={() => {
+                    clearHudFocus();
+                    setDrawerOpen((v) => !v);
+                  }}
                   className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
                 >
                   <ListVideo className="h-3.5 w-3.5 text-white/90" />
