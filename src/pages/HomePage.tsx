@@ -341,13 +341,13 @@ export const HomePage: React.FC = () => {
                         isTv ? 'w-64' : 'w-60 sm:w-64'
                       }`}
                     >
-                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                      <div className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                         <CloudImage
                           fileId={episode.coverFileId}
                           directUrl={episode.thumbUrl}
                           fallbackUrl={show.fallbackImage}
                           alt={episode.title}
-                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
                         <div className="absolute inset-0 flex items-center justify-center">
@@ -416,7 +416,7 @@ export const HomePage: React.FC = () => {
               <div
                 className={
                   isTv
-                    ? 'flex flex-wrap gap-4 pt-1'
+                    ? 'tv-library-grid pt-1'
                     : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 md:gap-4'
                 }
               >
@@ -430,12 +430,10 @@ export const HomePage: React.FC = () => {
                       type="button"
                       data-tv-focusable="true"
                       onClick={() => navigate({ name: 'show', rootId: root.id })}
-                      className={`tv-card group bistro-card overflow-hidden text-left cursor-pointer flex flex-col ${
-                        isTv ? 'w-64 shrink-0' : 'w-full'
-                      }`}
+                      className="tv-card group bistro-card overflow-hidden text-left cursor-pointer flex flex-col w-full h-full"
                     >
                       <div
-                        className={`relative w-full overflow-hidden bg-[#141F2C] ${
+                        className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${
                           isTv ? 'h-36' : 'h-48 sm:h-52'
                         }`}
                       >
@@ -443,7 +441,7 @@ export const HomePage: React.FC = () => {
                           fileId={show?.posterFileId || show?.fanartFileId}
                           directUrl={show?.fallbackImage}
                           alt={displayTitle}
-                          className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                          className="absolute inset-0 h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                           placeholder={
                             <div className="flex flex-col items-center gap-2 p-4 text-center">
                               <Film className="h-8 w-8 text-white/50" />
@@ -474,11 +472,11 @@ export const HomePage: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="tv-card-body p-3 space-y-0.5">
+                      <div className="tv-card-body flex-1 w-full p-3 space-y-0.5">
                         <div className="text-sm font-extrabold text-white truncate">{displayTitle}</div>
-                        {subTitle && (
-                          <div className="text-[11px] font-medium text-white/65 truncate">{subTitle}</div>
-                        )}
+                        <div className="text-[11px] font-medium text-white/65 truncate min-h-[1rem]">
+                          {subTitle || '\u00A0'}
+                        </div>
                       </div>
                     </button>
                   );

@@ -701,13 +701,13 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     }`}
                     style={{ backgroundColor: 'rgba(18, 28, 40, 0.62)' }}
                   >
-                    <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                    <div className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                       <CloudImage
                         fileId={ep.coverFileId}
                         directUrl={ep.thumbUrl}
                         fallbackUrl={show?.fallbackImage}
                         alt={ep.title}
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                         placeholder={<Film className="h-6 w-6 text-white/50" />}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />

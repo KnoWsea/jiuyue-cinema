@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "封面永久缓存防清理 + 500MB 超大容积 + 刮削零重复重扫（v1.8.1）"
+        title = "修复投影仪片库卡片高低不齐与错位（v1.8.2 热更新）"
         notes = [
-            "Android 封面缓存从易被系统清理的 cacheDir 迁至永久私有目录 filesDir（旧缓存自动无缝迁移），三端容量上限由 90MB/600张 扩至 500MB/5000张 并启用真 LRU 续期，常看海报永不被误删",
-            "刮削元数据升级 IndexedDB 大容量持久化（突破 5MB 限制），冷启动新增 6 小时自动重扫冷却，打开即秒出片库不转圈（新传影片点右上角刷新即可）",
+            "投影仪 TV 片库升级为等宽等高对齐网格（兼容 Chrome 57+ 旧版安卓 WebView），彻底解决折行右移、行距缺失及方形海报撑高卡片的问题",
+            "统一锁定所有卡片封面与标题区高度，多行多列像素级整齐对齐",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "封面永久防系统清理 + 500MB 容量 + 打开秒进不重扫（v1.8.1）"
+        title = "修复投影仪片库卡片高低不齐与换行错位（v1.8.2 热更新）"
         notes = [
-            "投影仪封面缓存迁入永久私有目录并扩容至 500MB/5000张，系统清理缓存与内存回收绝不再清空剧集封面",
-            "刮削信息升级 IndexedDB 持久化并加入 6 小时冷启动防重复全量扫描，开机直进片库零等待",
+            "片库升级为等宽等高 CSS Grid 网格（兼容老旧投影仪 WebView），消除第二行左缩进与行距粘连",
+            "所有封面图改为绝对定位锁定固定高宽比，彻底解决方形海报把卡片撑高一截的问题",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
