@@ -34,6 +34,7 @@ import {
   probeMissingDurationsBatch,
   saveEpisodeDurationsBatch,
 } from '../engine/durationCache';
+import { idbGet, idbSet } from '../engine/durableStore';
 import { discoverBackupVideoRoots, scanShow } from '../engine/library';
 import {
   CINEMA_APP_VERSION,
@@ -60,10 +61,13 @@ import type {
 
 const ROOTS_KEY = 'jyc_roots_v1';
 const SHOWS_CACHE_KEY = 'jyc_shows_cache_v1';
+const LAST_AUTO_SCAN_KEY = 'jyc_last_auto_scan_v1';
 const PREFS_KEY = 'jyc_prefs_v1';
 const CLOUD_SESSION_KEY = 'jyc_cloud_session_v1';
 const SHARED_CLOUD_SYNC_STATE_KEY = 'jyc_shared_cloud_sync_v1';
 const CLOUD_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 天翼云盘勾选 30 天免登录周期
+const AUTO_SCAN_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 冷启动自动全量扫描 6 小时冷却（手动点「刷新」随时立即扫描）
+const DURABLE_IDB_KEYS = new Set([ROOTS_KEY, SHOWS_CACHE_KEY]);
 
 interface SharedCloudSyncState {
   lastAppliedAt?: number;
@@ -89,11 +93,14 @@ function loadJson<T>(key: string, fallback: T): T {
 }
 
 function saveJson(key: string, value: unknown): void {
+  if (DURABLE_IDB_KEYS.has(key)) {
+    void idbSet(key, value);
+  }
   try {
     if (value === null || value === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // ignore storage quota errors
+    // localStorage 超过 5 MB 上限时静默降级，由 IndexedDB 永久兜底
   }
 }
 
@@ -217,6 +224,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [roots, setRoots] = useState<LibraryRoot[]>(() => loadJson<LibraryRoot[]>(ROOTS_KEY, []));
   const [shows, setShows] = useState<Record<string, ShowData>>(() => loadJson<Record<string, ShowData>>(SHOWS_CACHE_KEY, {}));
+  const showsRef = useRef(shows);
+  showsRef.current = shows;
   const [scanningIds, setScanningIds] = useState<Record<string, boolean>>({});
   const [durationProbeProgress, setDurationProbeProgress] = useState<
     Record<string, { done: number; total: number } | undefined>
@@ -710,6 +719,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           for (const r of discovered) {
             await scanRootInternal(r, silent);
           }
+          saveJson(LAST_AUTO_SCAN_KEY, Date.now());
           if (!silent) {
             showToast(`已从 /我的备份 扫描到 ${discovered.length} 个影视目录`);
           }
@@ -717,6 +727,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           for (const r of rootsRef.current) {
             await scanRootInternal(r, silent);
           }
+          saveJson(LAST_AUTO_SCAN_KEY, Date.now());
         } else if (!silent) {
           showToast('未在 /我的备份 下发现包含视频的文件夹');
         }
@@ -1136,13 +1147,50 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
 
-  // 启动时检查天翼云盘登录态，已登录则自动发现 /我的备份 下的视频文件夹并刷新缓存
+  // 启动时优先从 IndexedDB 恢复大容量刮削缓存，检查登录态后按 6 小时冷却按需自动扫描（不再每次冷启动重复全量重扫）
   useEffect(() => {
     let alive = true;
-    refreshAuth(false).then((ok) => {
+    const hydrateAndBoot = async () => {
+      const [idbRoots, idbShows] = await Promise.all([
+        idbGet<LibraryRoot[]>(ROOTS_KEY),
+        idbGet<Record<string, ShowData>>(SHOWS_CACHE_KEY),
+      ]);
+      if (!alive) return;
+
+      let curRoots = rootsRef.current;
+      let curShows = showsRef.current;
+
+      if (Array.isArray(idbRoots) && idbRoots.length > 0 && curRoots.length === 0) {
+        curRoots = idbRoots;
+        rootsRef.current = idbRoots;
+        setRoots(idbRoots);
+      }
+      if (idbShows && typeof idbShows === 'object' && Object.keys(idbShows).length > 0) {
+        const mergedShows: Record<string, ShowData> = { ...idbShows, ...curShows };
+        // 若 IndexedDB 某部剧缓存更完整（集数更多或 localStorage 已溢出丢失），优先保留 IndexedDB 版本
+        for (const [k, v] of Object.entries(idbShows)) {
+          const existing = curShows[k];
+          if (!existing || (v.episodeCount || 0) > (existing.episodeCount || 0)) {
+            mergedShows[k] = v;
+          }
+        }
+        curShows = mergedShows;
+        showsRef.current = mergedShows;
+        setShows(mergedShows);
+      }
+
+      const ok = await refreshAuth(false);
       if (!alive || !ok) return;
-      void discoverAndScanBackupRoots(true);
-    });
+
+      const lastScanAt = loadJson<number>(LAST_AUTO_SCAN_KEY, 0);
+      const hasAllShows =
+        curRoots.length > 0 && curRoots.every((r) => (curShows[r.id]?.episodeCount || 0) > 0);
+      const withinCooldown = lastScanAt > 0 && Date.now() - lastScanAt < AUTO_SCAN_COOLDOWN_MS;
+      if (!hasAllShows || !withinCooldown) {
+        void discoverAndScanBackupRoots(true);
+      }
+    };
+    void hydrateAndBoot();
     if (accountSessionRef.current && syncCfgRef.current) {
       void syncAccountNow(true);
     }

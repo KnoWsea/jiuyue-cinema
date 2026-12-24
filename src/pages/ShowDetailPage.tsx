@@ -94,15 +94,11 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     if (known.length) saveEpisodeDurationsBatch(known);
 
     if (autoRefreshedRef.current === rootId) return;
-    const allEps = show.seasons.flatMap((s) => s.episodes);
-    const missingManyDurations =
-      allEps.length > 0 &&
-      allEps.filter((e) => !e.duration && !(progressMap[e.fileId]?.duration > 0) && !getCachedEpisodeDuration(e.fileId)).length >= 4;
+    // 仅在完全无剧集或有演员但完全缺少头像时才后台补扫（避免无 tvshow.nfo 简介的片子每次进入都重复重扫）
     const missingMeta =
-      !show.meta.plot ||
-      missingManyDurations ||
+      show.episodeCount === 0 ||
       (show.meta.actors.length > 0 &&
-        (show.meta.actors.every((a) => !a.bio) || show.meta.actors.some((a) => !a.thumbFileId && !a.thumb)));
+        show.meta.actors.every((a) => !a.thumbFileId && !a.thumb));
     if (missingMeta) {
       autoRefreshedRef.current = rootId;
       void scanRoot(rootId, true);

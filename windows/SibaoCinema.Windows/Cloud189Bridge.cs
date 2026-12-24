@@ -18,8 +18,9 @@ public sealed class Cloud189Bridge
     public const string DesktopUserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-    private const long MaxImgCacheBytes = 90L * 1024L * 1024L;
-    private const int MaxImgCacheFiles = 600;
+    private const long MaxImgCacheBytes = 500L * 1024L * 1024L;
+    private const int MaxImgCacheFiles = 5000;
+    private static readonly TimeSpan LruTouchInterval = TimeSpan.FromMinutes(10);
     private static readonly Regex SafeKeyRegex = new(@"[^a-zA-Z0-9._-]", RegexOptions.Compiled);
 
     private readonly MainForm _mainForm;
@@ -486,7 +487,12 @@ public sealed class Cloud189Bridge
         var file = FindCachedImageFile(key!);
         if (file != null && file.Exists && file.Length > 128)
         {
-            try { file.LastWriteTimeUtc = DateTime.UtcNow; } catch { }
+            try
+            {
+                if (DateTime.UtcNow - file.LastWriteTimeUtc > LruTouchInterval)
+                    file.LastWriteTimeUtc = DateTime.UtcNow;
+            }
+            catch { }
             return new
             {
                 hit = true,
@@ -872,7 +878,7 @@ public sealed class Cloud189Bridge
             int remain = files.Count;
             foreach (var f in files)
             {
-                if (remain <= MaxImgCacheFiles - 50 && total <= MaxImgCacheBytes * 8 / 10) break;
+                if (remain <= MaxImgCacheFiles - 200 && total <= MaxImgCacheBytes * 85 / 100) break;
                 long len = f.Length;
                 try
                 {

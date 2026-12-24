@@ -76,8 +76,9 @@ public class Cloud189Plugin extends Plugin {
             return STREAM_PROXY;
         }
     }
-    private static final long MAX_IMG_CACHE_BYTES = 90L * 1024L * 1024L;
-    private static final int MAX_IMG_CACHE_FILES = 600;
+    private static final long MAX_IMG_CACHE_BYTES = 500L * 1024L * 1024L;
+    private static final int MAX_IMG_CACHE_FILES = 5000;
+    private static final long LRU_TOUCH_INTERVAL_MS = 10L * 60L * 1000L;
     static final String COOKIE_PREFS = "jyc_cloud_cookie_vault";
     private static final String KEY_CLOUD_COOKIE = "cloud_189_cookie";
     private static final String KEY_API_COOKIE = "api_189_cookie";
@@ -88,6 +89,7 @@ public class Cloud189Plugin extends Plugin {
     public void load() {
         super.load();
         restorePersistedCookies(getContext());
+        IO.execute(this::migrateLegacyCoverCache);
     }
 
     /**
@@ -327,7 +329,10 @@ public class Cloud189Plugin extends Plugin {
             File f = findCachedImageFile(key);
             JSObject res = new JSObject();
             if (f != null && f.isFile() && f.length() > 128) {
-                f.setLastModified(System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                if (now - f.lastModified() > LRU_TOUCH_INTERVAL_MS) {
+                    f.setLastModified(now);
+                }
                 res.put("hit", true);
                 res.put("path", f.getAbsolutePath());
                 res.put("size", f.length());
@@ -441,12 +446,14 @@ public class Cloud189Plugin extends Plugin {
     @PluginMethod
     public void clearImageCache(PluginCall call) {
         IO.execute(() -> {
-            File dir = getImageCacheDir();
-            File[] files = dir.listFiles();
             int removed = 0;
-            if (files != null) {
-                for (File f : files) {
-                    if (f.isFile() && f.delete()) removed++;
+            for (File dir : new File[]{getImageCacheDir(), getLegacyImageCacheDir()}) {
+                if (dir == null || !dir.isDirectory()) continue;
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        if (f.isFile() && f.delete()) removed++;
+                    }
                 }
             }
             JSObject res = new JSObject();
@@ -455,10 +462,49 @@ public class Cloud189Plugin extends Plugin {
         });
     }
 
+    /**
+     * 永久私有封面目录（getFilesDir/cinema_covers）：
+     * 彻底脱离系统随时可回收的 getCacheDir()，手机/投影仪空间紧张或点击“清理缓存”绝不会误删已缓存封面。
+     */
     private File getImageCacheDir() {
-        File dir = new File(getContext().getCacheDir(), "cinema_covers");
+        File dir = new File(getContext().getFilesDir(), "cinema_covers");
         if (!dir.exists()) dir.mkdirs();
         return dir;
+    }
+
+    private File getLegacyImageCacheDir() {
+        return new File(getContext().getCacheDir(), "cinema_covers");
+    }
+
+    private void migrateLegacyCoverCache() {
+        try {
+            File legacy = getLegacyImageCacheDir();
+            if (!legacy.isDirectory()) return;
+            File[] files = legacy.listFiles((d, name) -> !name.contains(".tmp_"));
+            if (files == null || files.length == 0) return;
+            File targetDir = getImageCacheDir();
+            for (File src : files) {
+                if (!src.isFile() || src.length() <= 128) continue;
+                File dst = new File(targetDir, src.getName());
+                if (dst.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    src.delete();
+                } else if (!src.renameTo(dst)) {
+                    // 跨分区兜底复制后删旧文件
+                    try (InputStream in = new java.io.FileInputStream(src);
+                         FileOutputStream out = new FileOutputStream(dst)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                        dst.setLastModified(src.lastModified());
+                        //noinspection ResultOfMethodCallIgnored
+                        src.delete();
+                    } catch (Exception ignored) {
+                        if (dst.exists()) dst.delete();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     private static String sanitizeKey(String key) {
@@ -473,6 +519,18 @@ public class Cloud189Plugin extends Plugin {
             File f = new File(dir, safe + ext);
             if (f.isFile() && f.length() > 128) return f;
         }
+        // 兼容尚未迁移完的旧版 cacheDir 封面，命中即瞬迁到永久目录
+        File legacyDir = getLegacyImageCacheDir();
+        if (legacyDir.isDirectory()) {
+            for (String ext : new String[]{".jpg", ".png", ".webp", ".gif"}) {
+                File oldFile = new File(legacyDir, safe + ext);
+                if (oldFile.isFile() && oldFile.length() > 128) {
+                    File moved = new File(dir, safe + ext);
+                    if (oldFile.renameTo(moved)) return moved;
+                    return oldFile;
+                }
+            }
+        }
         return null;
     }
 
@@ -486,7 +544,7 @@ public class Cloud189Plugin extends Plugin {
             Arrays.sort(files, Comparator.comparingLong(File::lastModified));
             int remain = files.length;
             for (File f : files) {
-                if (remain <= MAX_IMG_CACHE_FILES - 50 && total <= MAX_IMG_CACHE_BYTES * 8 / 10) break;
+                if (remain <= MAX_IMG_CACHE_FILES - 200 && total <= MAX_IMG_CACHE_BYTES * 85 / 100) break;
                 long len = f.length();
                 if (f.delete()) {
                     total -= len;

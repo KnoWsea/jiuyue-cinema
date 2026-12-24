@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "片库卡片标题优化：中文名在上加粗、英文原名在下（v1.8.0 热更新）"
+        title = "封面永久缓存防清理 + 500MB 超大容积 + 刮削零重复重扫（v1.8.1）"
         notes = [
-            "首页片库卡片、节目详情页、目录列表与继续观看统一调整为「中文名在上加粗，英文/目录原名在下」，一眼识别更清晰",
-            "三端（手机 App / 投影仪 TV 版 / Windows EXE）同步生效",
+            "Android 封面缓存从易被系统清理的 cacheDir 迁至永久私有目录 filesDir（旧缓存自动无缝迁移），三端容量上限由 90MB/600张 扩至 500MB/5000张 并启用真 LRU 续期，常看海报永不被误删",
+            "刮削元数据升级 IndexedDB 大容量持久化（突破 5MB 限制），冷启动新增 6 小时自动重扫冷却，打开即秒出片库不转圈（新传影片点右上角刷新即可）",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "片库标题改为中文在上加粗、英文在下（v1.8.0 热更新）"
+        title = "封面永久防系统清理 + 500MB 容量 + 打开秒进不重扫（v1.8.1）"
         notes = [
-            "片库卡片、节目详情页、继续观看与目录页统一改为中文名在上加粗显示，英文/目录名在下方弱化展示，客厅远距离辨识更直观",
+            "投影仪封面缓存迁入永久私有目录并扩容至 500MB/5000张，系统清理缓存与内存回收绝不再清空剧集封面",
+            "刮削信息升级 IndexedDB 持久化并加入 6 小时冷启动防重复全量扫描，开机直进片库零等待",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
