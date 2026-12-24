@@ -20,7 +20,7 @@ import {
   saveEpisodeDurationsBatch,
   subscribeDurationCache,
 } from '../engine/durationCache';
-import { isEpisodeWatched } from '../engine/library';
+import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
@@ -348,6 +348,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const meta = show?.meta;
   const heroFileId = show?.fanartFileId || show?.posterFileId;
+  const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, meta);
   const ratingBadge = meta?.rating
     ? {
         tag:
@@ -460,11 +461,11 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight"
                 style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)' }}
               >
-                {root.name}
+                {displayTitle}
                 {activeSeason && seasons.length > 1 ? ` · ${activeSeason.label}` : ''}
               </h1>
-              {meta?.title && meta.title !== root.name && (
-                <div className="text-xs font-bold text-white/80">{meta.title}</div>
+              {subTitle && (
+                <div className="text-xs font-medium text-white/75">{subTitle}</div>
               )}
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/85 tabular-nums">

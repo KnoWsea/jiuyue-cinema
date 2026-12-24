@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, Folder, Info, RefreshCw } from 'lucide-react';
+import { getShowDisplayTitles } from '../engine/library';
 import { useCinema } from '../store/useCinemaStore';
 
 export const LibraryPage: React.FC = () => {
@@ -77,6 +78,7 @@ export const LibraryPage: React.FC = () => {
           roots.map((r) => {
             const show = shows[r.id];
             const scanning = Boolean(scanningIds[r.id]);
+            const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(r.name, show?.meta);
             return (
               <div key={r.id} className="bistro-card p-3.5 flex items-center justify-between gap-3">
                 <button
@@ -89,8 +91,9 @@ export const LibraryPage: React.FC = () => {
                     <Folder className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-white truncate">{r.name}</div>
-                    <div className="text-[11px] font-bold text-white/70 truncate tabular-nums">
+                    <div className="text-sm font-extrabold text-white truncate">{displayTitle}</div>
+                    <div className="text-[11px] font-medium text-white/70 truncate tabular-nums">
+                      {subTitle && subTitle !== r.path ? `${subTitle} · ` : ''}
                       {r.path} {show ? `· ${show.seasons.length} 季 / ${show.episodeCount} 集` : ''}
                     </div>
                   </div>

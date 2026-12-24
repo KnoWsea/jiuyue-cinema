@@ -18,7 +18,7 @@ import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
 import { prefetchEpisodeStream } from '../engine/cloud189';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
-import { isEpisodeWatched } from '../engine/library';
+import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
@@ -370,7 +370,7 @@ export const HomePage: React.FC = () => {
 
                       <div className="tv-card-body p-3 space-y-0.5">
                         <div className="text-[11px] font-extrabold text-white/75 truncate">
-                          {show.root.name} · {season.label}
+                          {getShowDisplayTitles(show.root.name, show.meta).primary} · {season.label}
                         </div>
                         <div className="text-xs font-extrabold text-white truncate">
                           {index + 1}、{episode.title}
@@ -423,6 +423,7 @@ export const HomePage: React.FC = () => {
                 {roots.map((root) => {
                   const show = shows[root.id];
                   const scanning = Boolean(scanningIds[root.id]);
+                  const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
                   return (
                     <button
                       key={root.id}
@@ -441,12 +442,12 @@ export const HomePage: React.FC = () => {
                         <CloudImage
                           fileId={show?.posterFileId || show?.fanartFileId}
                           directUrl={show?.fallbackImage}
-                          alt={root.name}
+                          alt={displayTitle}
                           className="h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                           placeholder={
                             <div className="flex flex-col items-center gap-2 p-4 text-center">
                               <Film className="h-8 w-8 text-white/50" />
-                              <span className="text-xs font-extrabold text-white/75">{root.name}</span>
+                              <span className="text-xs font-extrabold text-white/75">{displayTitle}</span>
                             </div>
                           }
                         />
@@ -474,13 +475,9 @@ export const HomePage: React.FC = () => {
                       </div>
 
                       <div className="tv-card-body p-3 space-y-0.5">
-                        <div className="text-sm font-extrabold text-white truncate">{root.name}</div>
-                        {((show?.meta.title && show.meta.title !== root.name) || show?.meta.year) && (
-                          <div className="text-[11px] font-bold text-white/70 truncate">
-                            {show?.meta.title && show.meta.title !== root.name
-                              ? show.meta.title
-                              : show?.meta.year}
-                          </div>
+                        <div className="text-sm font-extrabold text-white truncate">{displayTitle}</div>
+                        {subTitle && (
+                          <div className="text-[11px] font-medium text-white/65 truncate">{subTitle}</div>
                         )}
                       </div>
                     </button>

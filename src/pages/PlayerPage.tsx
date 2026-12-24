@@ -39,7 +39,7 @@ import {
   type DlnaDevice,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
-import { findEpisode, shouldAutoEnableSubtitle } from '../engine/library';
+import { findEpisode, getShowDisplayTitles, shouldAutoEnableSubtitle } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
@@ -85,6 +85,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const { isTv, shows, progressMap, recordProgress, prefs, updatePrefs, goBack, showToast } = useCinema();
 
   const show = shows[rootId];
+  const showDisplayTitle = show ? getShowDisplayTitles(show.root.name, show.meta).primary : '';
   const [curSeasonKey, setCurSeasonKey] = useState(seasonKey);
   const [curFileId, setCurFileId] = useState(fileId);
   const loc = useMemo(
@@ -821,7 +822,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     void fetchStream(episode.fileId, startAt);
 
     if (castDeviceRef.current && castEpisodeIdRef.current !== episode.fileId && show) {
-      const title = `${show.root.name} · ${episode.title}`;
+      const title = `${showDisplayTitle || show.root.name} · ${episode.title}`;
       void startCastToDevice(castDeviceRef.current, episode.fileId, title, startAt, undefined, {
         subtitleFileId: episode.subtitleFileId,
         fileName: episode.fileName,
@@ -2000,7 +2001,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 {loc.index + 1}、{episode.title}
               </div>
               <div className="text-[10px] font-bold text-white/75 truncate drop-shadow">
-                {show.root.name} · {loc.season.label}
+                {showDisplayTitle || show.root.name} · {loc.season.label}
                 {episode.date ? ` · ${episode.date}` : ''}
               </div>
             </div>
@@ -2362,7 +2363,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   {loc.index + 1}、{episode.title}
                 </div>
                 <div className="text-[10px] font-bold text-white/70 truncate">
-                  {show.root.name} · {loc.season.label}
+                  {showDisplayTitle || show.root.name} · {loc.season.label}
                 </div>
               </div>
             </div>
@@ -2767,7 +2768,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-extrabold truncate">
-                  {show.root.name} · 选集
+                  {showDisplayTitle || show.root.name} · 选集
                 </div>
                 <div className="text-[10px] font-bold text-white/85">
                   当前：{loc.season.label} 第 {loc.index + 1} 集（共 {show.episodeCount} 集）

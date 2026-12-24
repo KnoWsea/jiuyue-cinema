@@ -102,6 +102,42 @@ function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, '');
 }
 
+const CJK_RE = /[\u4e00-\u9fff]/;
+const LATIN_RE = /[a-zA-Z]/;
+
+/**
+ * 统一计算片库/详情页的主副标题：
+ * - primary（上面加粗）：优先显示中文名（tvshow.nfo title -> 目录名）
+ * - secondary（下面）：优先显示英文/目录原名（如 monitoring / damasareta / originalTitle），无则回退年份
+ */
+export function getShowDisplayTitles(
+  rootName: string,
+  meta?: ShowMeta
+): { primary: string; secondary?: string } {
+  const folder = (rootName || '').trim();
+  const metaTitle = (meta?.title || '').trim();
+  const origTitle = (meta?.originalTitle || '').trim();
+
+  let primary = folder;
+  if (metaTitle && CJK_RE.test(metaTitle)) {
+    primary = metaTitle;
+  } else if (folder && CJK_RE.test(folder)) {
+    primary = folder;
+  } else if (metaTitle) {
+    primary = metaTitle;
+  }
+
+  const sameAsPrimary = (v: string) => !v || v.toLowerCase() === primary.toLowerCase();
+  const candidates = [folder, origTitle, metaTitle].filter((v) => !sameAsPrimary(v));
+  const secondary =
+    candidates.find((v) => LATIN_RE.test(v)) ||
+    candidates[0] ||
+    (meta?.year ? meta.year.trim() : undefined) ||
+    undefined;
+
+  return { primary: primary || folder, secondary };
+}
+
 // ---------------- NFO 解析（Kodi / Emby 标准） ----------------
 
 function textOf(el: Element | null | undefined): string | undefined {
