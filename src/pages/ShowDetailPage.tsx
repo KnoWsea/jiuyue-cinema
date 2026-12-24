@@ -61,7 +61,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const closeActorBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastActorBtnRef = useRef<HTMLButtonElement | null>(null);
   const epRowRef = useRef<HTMLDivElement | null>(null);
-  const epCardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const epCardRefs = useRef<Record<string, HTMLElement | null>>({});
   const seasonRowRef = useRef<HTMLDivElement | null>(null);
   const seasonBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const hoverPrefetchTimerRef = useRef<number | null>(null);
@@ -677,31 +677,38 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       ? 8
                       : 0;
                 const durationLabel = formatProgressDurationPair(playedSec, totalDur);
+                const openEp = () =>
+                  navigate({
+                    name: 'player',
+                    rootId: root.id,
+                    seasonKey: activeSeason!.key,
+                    fileId: ep.fileId,
+                  });
                 return (
-                  <button
+                  <div
                     key={ep.fileId}
                     ref={(el) => {
                       epCardRefs.current[ep.fileId] = el;
                     }}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     data-tv-focusable="true"
                     data-tv-preferred={isPreferred ? 'true' : undefined}
                     onMouseEnter={() => scheduleHoverPrefetch(ep.fileId)}
                     onFocus={() => scheduleHoverPrefetch(ep.fileId)}
-                    onClick={() =>
-                      navigate({
-                        name: 'player',
-                        rootId: root.id,
-                        seasonKey: activeSeason!.key,
-                        fileId: ep.fileId,
-                      })
-                    }
-                    className={`tv-card group shrink-0 rounded-2xl border border-white/15 overflow-hidden text-left cursor-pointer flex flex-col shadow-md ${
+                    onClick={openEp}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                        e.preventDefault();
+                        openEp();
+                      }
+                    }}
+                    className={`tv-card group shrink-0 rounded-2xl border border-white/15 overflow-hidden text-left cursor-pointer block shadow-md ${
                       isTv ? 'w-64' : 'w-52 sm:w-60 md:w-64'
                     }`}
                     style={{ backgroundColor: 'rgba(18, 28, 40, 0.62)' }}
                   >
-                    <div className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                    <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                       <CloudImage
                         fileId={ep.coverFileId}
                         directUrl={ep.thumbUrl}
@@ -750,7 +757,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       </div>
                     )}
 
-                    <div className="tv-card-body p-2.5 space-y-0.5 flex-1">
+                    <div className="tv-card-body p-2.5 space-y-0.5">
                       <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>
@@ -758,7 +765,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         <div className="text-[10px] font-bold text-white/65 tabular-nums">{ep.date}</div>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </HorizontalScrollRow>

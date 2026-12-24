@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复投影仪片库卡片高低不齐与错位（v1.8.2 热更新）"
+        title = "修复投影仪卡片封面宽度缩窄问题，三端铺满对齐（v1.8.3 热更新）"
         notes = [
-            "投影仪 TV 片库升级为等宽等高对齐网格（兼容 Chrome 57+ 旧版安卓 WebView），彻底解决折行右移、行距缺失及方形海报撑高卡片的问题",
-            "统一锁定所有卡片封面与标题区高度，多行多列像素级整齐对齐",
+            "将片库、继续观看与选集卡片由 <button> 改为标准 <div role=button> 块级容器，彻底绕过老旧安卓 WebView <button> 压窄绝对定位封面图宽度的内核怪癖",
+            "三端封面铺满卡片全宽且网格等宽等高整齐对齐",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪片库卡片高低不齐与换行错位（v1.8.2 热更新）"
+        title = "修复投影仪卡片封面只占左半宽问题（v1.8.3 热更新）"
         notes = [
-            "片库升级为等宽等高 CSS Grid 网格（兼容老旧投影仪 WebView），消除第二行左缩进与行距粘连",
-            "所有封面图改为绝对定位锁定固定高宽比，彻底解决方形海报把卡片撑高一截的问题",
+            "卡片容器从 <button> 切换为 <div role=button> 块级布局，彻底解决旧版投影仪 WebView 压窄封面图宽度的问题，封面完整铺满且所有卡片等宽等高整齐排列",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

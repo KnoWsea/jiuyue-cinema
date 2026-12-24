@@ -324,24 +324,31 @@ export const HomePage: React.FC = () => {
                       ? Math.min(100, Math.max(4, Math.round((progress.position / totalDur) * 100)))
                       : 8;
                   const durationLabel = formatProgressDurationPair(progress.position, totalDur);
+                  const openEpisode = () =>
+                    navigate({
+                      name: 'player',
+                      rootId: show.root.id,
+                      seasonKey: season.key,
+                      fileId: episode.fileId,
+                    });
                   return (
-                    <button
+                    <div
                       key={show.root.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       data-tv-focusable="true"
-                      onClick={() =>
-                        navigate({
-                          name: 'player',
-                          rootId: show.root.id,
-                          seasonKey: season.key,
-                          fileId: episode.fileId,
-                        })
-                      }
-                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer flex flex-col ${
+                      onClick={openEpisode}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                          e.preventDefault();
+                          openEpisode();
+                        }
+                      }}
+                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block ${
                         isTv ? 'w-64' : 'w-60 sm:w-64'
                       }`}
                     >
-                      <div className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                         <CloudImage
                           fileId={episode.coverFileId}
                           directUrl={episode.thumbUrl}
@@ -376,7 +383,7 @@ export const HomePage: React.FC = () => {
                           {index + 1}、{episode.title}
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </HorizontalScrollRow>
@@ -424,16 +431,24 @@ export const HomePage: React.FC = () => {
                   const show = shows[root.id];
                   const scanning = Boolean(scanningIds[root.id]);
                   const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
+                  const openShow = () => navigate({ name: 'show', rootId: root.id });
                   return (
-                    <button
+                    <div
                       key={root.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       data-tv-focusable="true"
-                      onClick={() => navigate({ name: 'show', rootId: root.id })}
-                      className="tv-card group bistro-card overflow-hidden text-left cursor-pointer flex flex-col w-full h-full"
+                      onClick={openShow}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                          e.preventDefault();
+                          openShow();
+                        }
+                      }}
+                      className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
                     >
                       <div
-                        className={`relative w-full shrink-0 overflow-hidden bg-[#141F2C] ${
+                        className={`relative w-full overflow-hidden bg-[#141F2C] ${
                           isTv ? 'h-36' : 'h-48 sm:h-52'
                         }`}
                       >
@@ -472,13 +487,13 @@ export const HomePage: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="tv-card-body flex-1 w-full p-3 space-y-0.5">
+                      <div className="tv-card-body w-full p-3 space-y-0.5">
                         <div className="text-sm font-extrabold text-white truncate">{displayTitle}</div>
                         <div className="text-[11px] font-medium text-white/65 truncate min-h-[1rem]">
                           {subTitle || '\u00A0'}
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
