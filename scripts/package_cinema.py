@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "清晰版片源封面羽化底图 + 封面缓存失败明细定位（v1.9.3）"
+        title = "修复投影仪横向卡片聚焦顶部裁切 + 清晰片源底图与缓存明细（v1.9.4）"
         notes = [
-            "优化「继续观看」底部片库封面：右侧按近 16:9 原比例清晰完整展示片源主海报并平滑左缘羽化，一眼辨认是哪部片",
-            "封面批量缓存新增自动重试 + 精确列出失败项对应的影片/季/剧集与具体报错原因，过滤无效非 HTTP 相对路径",
+            "修复投影仪「继续观看 / 演员 / 选集」横向滚动行顶部与左侧内边距不足，导致遥控器选中放大时卡片上边缘与白框被裁切的问题，并优化卡片圆角保留综艺角标",
+            "「继续观看」卡片底部右侧清晰完整展示片源海报并平滑羽化，封面缓存新增自动重试与失败明细定位",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "清晰版片源封面底图 + 缓存失败明细（v1.9.3）"
+        title = "修复投影仪继续观看卡片顶部裁切（v1.9.4）"
         notes = [
-            "「继续观看」卡片底部右侧清晰完整展示对应片库主海报并羽化融入，辨识度更高",
-            "封面批量缓存新增自动重试与失败明细条，直接展示失败的是哪部剧哪一集及原因",
+            "为投影仪横向卡片行增加四周安全留白，彻底解决遥控器选中放大时顶部封面与白框被裁切的问题，同时减小卡片圆角避免切到综艺左上/右上角标",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

@@ -647,12 +647,19 @@ export const HomePage: React.FC = () => {
             <>
           {/* 继续观看（每部片只保留 1 条最新记录；TV 版与片库保持完全一致的 w-64 16:9 尺寸） */}
           {continueList.length > 0 && (
-            <section className="space-y-3">
+            <section className={isTv ? 'space-y-1.5' : 'space-y-3'}>
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-white">继续观看</h2>
                 <span className="text-[11px] font-bold text-white/65">每部影片显示最新进度</span>
               </div>
-              <HorizontalScrollRow isTv={isTv} className="flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar">
+              <HorizontalScrollRow
+                isTv={isTv}
+                className={
+                  isTv
+                    ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
+                    : 'flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar'
+                }
+              >
                 {continueList.map(({ show, season, episode, index, progress }) => {
                   const totalDur = episode.duration || progress.duration || getCachedEpisodeDuration(episode.fileId) || 0;
                   const pct =
@@ -681,8 +688,9 @@ export const HomePage: React.FC = () => {
                         }
                       }}
                       className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block ${
-                        isTv ? 'w-64' : 'w-60 sm:w-64'
+                        isTv ? 'w-64 rounded-2xl' : 'w-60 sm:w-64'
                       }`}
+                      style={isTv ? { borderRadius: '14px' } : undefined}
                     >
                       <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                         <CloudImage
