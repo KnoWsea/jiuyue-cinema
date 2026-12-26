@@ -23,7 +23,7 @@ import {
 } from '../engine/durationCache';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
-import { searchShowEpisodes, type SearchMode } from '../engine/search';
+import { searchShowEpisodes } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Actor } from '../types';
@@ -54,7 +54,6 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
   const [epSearchQuery, setEpSearchQuery] = useState('');
-  const [epSearchMode, setEpSearchMode] = useState<SearchMode>('fuzzy');
   const [, setDurationTick] = useState(0);
 
   useEffect(() => subscribeDurationCache(() => setDurationTick((t) => t + 1)), []);
@@ -162,8 +161,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const trimmedEpQuery = epSearchQuery.trim();
   const epSearchHits = useMemo(
-    () => (trimmedEpQuery ? searchShowEpisodes(show, trimmedEpQuery, epSearchMode) : null),
-    [epSearchMode, show, trimmedEpQuery]
+    () => (trimmedEpQuery ? searchShowEpisodes(show, trimmedEpQuery, 'fuzzy') : null),
+    [show, trimmedEpQuery]
   );
 
   // 跨全部分类（季）找出本节目最近一次观看记录所在的季与集
@@ -623,8 +622,6 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               compact
               value={epSearchQuery}
               onChange={setEpSearchQuery}
-              mode={epSearchMode}
-              onModeChange={setEpSearchMode}
               isTv={isTv}
               placeholder={`在「${displayTitle}」全 ${show?.episodeCount || 0} 集中搜索标题、日期或集数…`}
             />
@@ -632,9 +629,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
             {epSearchHits ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-white/85">
-                  <span>
-                    片内搜索「{trimmedEpQuery}」· {epSearchMode === 'exact' ? '精确' : '模糊'}
-                  </span>
+                  <span>片内搜索「{trimmedEpQuery}」</span>
                   <span className="tabular-nums text-white/70">共找到 {epSearchHits.length} 集（跨全部分季）</span>
                 </div>
 
@@ -643,16 +638,6 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                     <div className="text-xs md:text-sm font-extrabold text-white">
                       「{displayTitle}」中未找到包含「{trimmedEpQuery}」的剧集
                     </div>
-                    {epSearchMode === 'exact' && (
-                      <button
-                        type="button"
-                        data-tv-focusable="true"
-                        onClick={() => setEpSearchMode('fuzzy')}
-                        className="bistro-btn-primary px-4 py-1.5 text-xs font-extrabold"
-                      >
-                        切换为模糊搜索重试
-                      </button>
-                    )}
                   </div>
                 ) : (
                   <div

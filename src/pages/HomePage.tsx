@@ -22,7 +22,7 @@ import { prefetchEpisodeStream } from '../engine/cloud189';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
-import { searchLibrary, type SearchMode } from '../engine/search';
+import { searchLibrary } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
@@ -66,12 +66,11 @@ export const HomePage: React.FC = () => {
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
   const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchMode, setSearchMode] = useState<SearchMode>('fuzzy');
 
   const trimmedQuery = searchQuery.trim();
   const searchResult = useMemo(
-    () => (cloudLoggedIn && trimmedQuery ? searchLibrary(roots, shows, trimmedQuery, searchMode, 80) : null),
-    [cloudLoggedIn, roots, searchMode, shows, trimmedQuery]
+    () => (cloudLoggedIn && trimmedQuery ? searchLibrary(roots, shows, trimmedQuery, 'fuzzy', 80) : null),
+    [cloudLoggedIn, roots, shows, trimmedQuery]
   );
 
   // 投影仪主页返回键逻辑：
@@ -324,13 +323,11 @@ export const HomePage: React.FC = () => {
         )
       ) : (
         <>
-          {/* 全片库搜索栏：支持模糊搜索（多词/去标点/跳字）与精确搜索（严格连续字面匹配），同时检索片源与剧集 */}
+          {/* 全片库智能搜索栏：精确命中置顶 + 模糊/多词自动补充，同时检索片源与剧集 */}
           {roots.length > 0 && (
             <SearchBar
               value={searchQuery}
               onChange={setSearchQuery}
-              mode={searchMode}
-              onModeChange={setSearchMode}
               isTv={isTv}
               placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
             />
@@ -341,9 +338,6 @@ export const HomePage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs md:text-sm font-extrabold text-white">
                   搜索「{trimmedQuery}」
-                  <span className="ml-2 rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-bold text-white/85">
-                    {searchMode === 'exact' ? '精确匹配' : '模糊匹配'}
-                  </span>
                 </div>
                 <div className="text-[11px] font-bold text-white/70 tabular-nums">
                   {searchResult.shows.length} 部影片 · {searchResult.totalEpisodes} 集
@@ -357,20 +351,8 @@ export const HomePage: React.FC = () => {
                 <div className="bistro-card p-8 flex flex-col items-center text-center gap-2.5">
                   <div className="text-sm font-extrabold text-white">未找到与「{trimmedQuery}」相关的影片或剧集</div>
                   <div className="text-xs font-bold text-white/70">
-                    {searchMode === 'exact'
-                      ? '当前为精确模式（需连续完全包含），可尝试切换到「模糊」搜索。'
-                      : '可尝试减少关键词、改用年份日期（如 202612）或点顶部刷新同步最新片库。'}
+                    可尝试减少关键词、改用年份日期（如 202612）或点顶部刷新同步最新片库。
                   </div>
-                  {searchMode === 'exact' && (
-                    <button
-                      type="button"
-                      data-tv-focusable="true"
-                      onClick={() => setSearchMode('fuzzy')}
-                      className="bistro-btn-primary mt-1 px-4 py-2 text-xs font-extrabold"
-                    >
-                      改用模糊搜索
-                    </button>
-                  )}
                 </div>
               ) : (
                 <>

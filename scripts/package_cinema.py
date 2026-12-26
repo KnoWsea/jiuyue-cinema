@@ -159,10 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "优化投影仪搜索框：按确认键才弹输入法，方向键经过不误弹（v1.8.5 热更新）"
+        title = "精简搜索栏为单一智能搜索框，精确置顶+模糊自动补充（v1.8.6 热更新）"
         notes = [
-            "投影仪 TV 版搜索栏改为两段式焦点：上下方向键经过搜索栏只高亮光标、不再自动弹出输入法遮挡选片",
-            "只有将光标停在搜索栏并按 OK/确认 后才呼出输入法，输完按确认或返回自动收起键盘",
+            "移除多余的「模糊/精确」切换按钮，单一搜索框默认同时兼顾精确匹配（优先置顶）与多词/跳字模糊匹配，界面更清爽、投影仪遥控器更省步数",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪经过搜索栏自动弹输入法问题（v1.8.5 热更新）"
+        title = "精简搜索栏为极简智能搜索框（v1.8.6 热更新）"
         notes = [
-            "遥控器上下经过搜索栏不再误弹输入法，仅当光标停留在搜索框并按确认键（OK）后才弹出输入法输入关键词",
+            "去掉「模糊/精确」切换按钮，单一搜索框默认精确命中置顶、模糊结果自动补充，投影仪操作更利落",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

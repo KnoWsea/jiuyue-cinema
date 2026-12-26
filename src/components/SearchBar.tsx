@@ -1,28 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { SearchMode } from '../engine/search';
 
 interface SearchBarProps {
   value: string;
   onChange: (next: string) => void;
-  mode: SearchMode;
-  onModeChange: (next: SearchMode) => void;
   placeholder: string;
   isTv?: boolean;
   compact?: boolean;
 }
 
 /**
- * 统一搜索条（手机 APP / 投影仪 TV / Windows EXE 通用）：
- * - 支持「模糊搜索」（多词/去标点/跳字子序列）与「精确搜索」（严格连续子串）一键切换
+ * 统一智能搜索条（手机 APP / 投影仪 TV / Windows EXE 通用）：
+ * - 单一搜索框默认同时支持精确匹配（优先置顶）与模糊匹配（多词/去标点/跳字），双引号包裹可强制精确
  * - 投影仪 TV 模式下默认渲染为普通按钮：方向键上下经过时仅高亮光标、绝不自动弹出输入法；
  *   只有光标停在搜索框上并按 OK/确认 后才切换为真实 <input> 呼出输入法，输入完成或失焦自动退出输入态。
  */
 export const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChange,
-  mode,
-  onModeChange,
   placeholder,
   isTv = false,
   compact = false,
@@ -142,37 +137,6 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           <X className="h-3.5 w-3.5" />
         </button>
       )}
-      <div
-        className="inline-flex items-center rounded-xl bg-white/10 border border-white/15 p-0.5 gap-0.5 shrink-0"
-        role="group"
-        aria-label="搜索模式"
-      >
-        {(
-          [
-            { key: 'fuzzy', label: '模糊' },
-            { key: 'exact', label: '精确' },
-          ] as const
-        ).map((item) => {
-          const active = mode === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => onModeChange(item.key)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap border ${
-                active
-                  ? isTv
-                    ? 'bg-sky-400/40 border-sky-300/85 text-white'
-                    : 'bg-white border-white text-[#18222F]'
-                  : 'border-transparent text-white/75 hover:bg-white/12'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 };
