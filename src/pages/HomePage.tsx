@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
+  Check,
   Cloud,
   Film,
   FolderHeart,
@@ -16,10 +17,12 @@ import {
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
+import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
+import { searchLibrary, type SearchMode } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
@@ -62,6 +65,14 @@ export const HomePage: React.FC = () => {
   const topTabBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
   const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<SearchMode>('fuzzy');
+
+  const trimmedQuery = searchQuery.trim();
+  const searchResult = useMemo(
+    () => (cloudLoggedIn && trimmedQuery ? searchLibrary(roots, shows, trimmedQuery, searchMode, 80) : null),
+    [cloudLoggedIn, roots, searchMode, shows, trimmedQuery]
+  );
 
   // 投影仪主页返回键逻辑：
   // 1. 退出确认框已打开 -> 关闭确认框
@@ -74,6 +85,10 @@ export const HomePage: React.FC = () => {
       if (exitAppModalOpen) {
         setExitAppModalOpen(false);
         window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+        return true;
+      }
+      if (searchQuery.trim()) {
+        setSearchQuery('');
         return true;
       }
       const active = document.activeElement as HTMLElement | null;
@@ -89,7 +104,7 @@ export const HomePage: React.FC = () => {
     return () => {
       delete win.__jycHomeBack;
     };
-  }, [exitAppModalOpen, isTv]);
+  }, [exitAppModalOpen, isTv, searchQuery]);
 
   useEffect(() => {
     if (!exitAppModalOpen) return;
@@ -309,6 +324,213 @@ export const HomePage: React.FC = () => {
         )
       ) : (
         <>
+          {/* 全片库搜索栏：支持模糊搜索（多词/去标点/跳字）与精确搜索（严格连续字面匹配），同时检索片源与剧集 */}
+          {roots.length > 0 && (
+            <SearchBar
+              value={searchQuery}
+              onChange={setSearchQuery}
+              mode={searchMode}
+              onModeChange={setSearchMode}
+              isTv={isTv}
+              placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
+            />
+          )}
+
+          {searchResult ? (
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs md:text-sm font-extrabold text-white">
+                  搜索「{trimmedQuery}」
+                  <span className="ml-2 rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-bold text-white/85">
+                    {searchMode === 'exact' ? '精确匹配' : '模糊匹配'}
+                  </span>
+                </div>
+                <div className="text-[11px] font-bold text-white/70 tabular-nums">
+                  {searchResult.shows.length} 部影片 · {searchResult.totalEpisodes} 集
+                  {searchResult.totalEpisodes > searchResult.episodes.length
+                    ? `（展示前 ${searchResult.episodes.length} 集）`
+                    : ''}
+                </div>
+              </div>
+
+              {searchResult.shows.length === 0 && searchResult.episodes.length === 0 ? (
+                <div className="bistro-card p-8 flex flex-col items-center text-center gap-2.5">
+                  <div className="text-sm font-extrabold text-white">未找到与「{trimmedQuery}」相关的影片或剧集</div>
+                  <div className="text-xs font-bold text-white/70">
+                    {searchMode === 'exact'
+                      ? '当前为精确模式（需连续完全包含），可尝试切换到「模糊」搜索。'
+                      : '可尝试减少关键词、改用年份日期（如 202612）或点顶部刷新同步最新片库。'}
+                  </div>
+                  {searchMode === 'exact' && (
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => setSearchMode('fuzzy')}
+                      className="bistro-btn-primary mt-1 px-4 py-2 text-xs font-extrabold"
+                    >
+                      改用模糊搜索
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {searchResult.shows.length > 0 && (
+                    <div className="space-y-3">
+                      <h2 className="text-sm md:text-base font-extrabold text-white">
+                        匹配片源（{searchResult.shows.length}）
+                      </h2>
+                      <div
+                        className={
+                          isTv
+                            ? 'tv-library-grid pt-1'
+                            : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 md:gap-4'
+                        }
+                      >
+                        {searchResult.shows.map(({ root, show, matchHint }) => {
+                          const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
+                          const openShow = () => navigate({ name: 'show', rootId: root.id });
+                          return (
+                            <div
+                              key={root.id}
+                              role="button"
+                              tabIndex={0}
+                              data-tv-focusable="true"
+                              onClick={openShow}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                                  e.preventDefault();
+                                  openShow();
+                                }
+                              }}
+                              className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
+                            >
+                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'h-48 sm:h-52'}`}>
+                                <CloudImage
+                                  fileId={show?.posterFileId || show?.fanartFileId}
+                                  directUrl={show?.fallbackImage}
+                                  alt={displayTitle}
+                                  className="absolute inset-0 h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                                  placeholder={
+                                    <div className="flex flex-col items-center gap-2 p-4 text-center">
+                                      <Film className="h-8 w-8 text-white/50" />
+                                      <span className="text-xs font-extrabold text-white/75">{displayTitle}</span>
+                                    </div>
+                                  }
+                                />
+                                <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent" />
+                                {matchHint && (
+                                  <span className="absolute left-2 top-2 rounded-lg bg-sky-500/85 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">
+                                    {matchHint}
+                                  </span>
+                                )}
+                                {show && (
+                                  <span className="absolute right-2 bottom-2 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                                    {show.seasons.length > 0 ? `${show.seasons.length} 季 · ` : ''}
+                                    {show.episodeCount} 集
+                                  </span>
+                                )}
+                              </div>
+                              <div className="tv-card-body w-full p-3 space-y-0.5">
+                                <div className="text-sm font-extrabold text-white truncate">{displayTitle}</div>
+                                <div className="text-[11px] font-medium text-white/65 truncate min-h-[1rem]">
+                                  {subTitle || '\u00A0'}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResult.episodes.length > 0 && (
+                    <div className="space-y-3">
+                      <h2 className="text-sm md:text-base font-extrabold text-white">
+                        匹配剧集（{searchResult.totalEpisodes}）
+                      </h2>
+                      <div
+                        className={
+                          isTv
+                            ? 'tv-library-grid pt-1'
+                            : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 md:gap-4'
+                        }
+                      >
+                        {searchResult.episodes.map(({ show, season, episode, index }) => {
+                          const prog = progressMap[episode.fileId];
+                          const watched = isEpisodeWatched(prog);
+                          const totalDur = episode.duration || prog?.duration || getCachedEpisodeDuration(episode.fileId) || 0;
+                          const playedSec = watched ? totalDur : prog?.position || 0;
+                          const durationLabel = formatProgressDurationPair(playedSec, totalDur);
+                          const showName = getShowDisplayTitles(show.root.name, show.meta).primary;
+                          const openEp = () =>
+                            navigate({
+                              name: 'player',
+                              rootId: show.root.id,
+                              seasonKey: season.key,
+                              fileId: episode.fileId,
+                            });
+                          return (
+                            <div
+                              key={`${show.root.id}_${episode.fileId}`}
+                              role="button"
+                              tabIndex={0}
+                              data-tv-focusable="true"
+                              onClick={openEp}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                                  e.preventDefault();
+                                  openEp();
+                                }
+                              }}
+                              className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
+                            >
+                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                                <CloudImage
+                                  fileId={episode.coverFileId}
+                                  directUrl={episode.thumbUrl}
+                                  fallbackUrl={show.fallbackImage}
+                                  alt={episode.title}
+                                  className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  placeholder={<Film className="h-6 w-6 text-white/50" />}
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                                <span className="absolute left-2 top-2 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                                  {showName} · {season.label}
+                                </span>
+                                {watched && (
+                                  <span
+                                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#2E9E6B] text-white shadow"
+                                    title="已看完"
+                                  >
+                                    <Check className="h-3 w-3" strokeWidth={3} />
+                                  </span>
+                                )}
+                                <span
+                                  className="absolute right-0 bottom-0 rounded-tl-md px-1.5 py-0.5 text-[10px] leading-tight font-extrabold text-white tabular-nums tracking-tight"
+                                  style={{ backgroundColor: 'rgba(0, 0, 0, 0.74)' }}
+                                >
+                                  {durationLabel}
+                                </span>
+                              </div>
+                              <div className="tv-card-body w-full p-3 space-y-0.5">
+                                <div className="text-xs font-extrabold text-white truncate">
+                                  {index + 1}、{episode.title}
+                                </div>
+                                <div className="text-[10px] font-medium text-white/65 truncate min-h-[1rem] tabular-nums">
+                                  {episode.date || '\u00A0'}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          ) : (
+            <>
           {/* 继续观看（每部片只保留 1 条最新记录；TV 版与片库保持完全一致的 w-64 16:9 尺寸） */}
           {continueList.length > 0 && (
             <section className="space-y-3">
@@ -499,6 +721,8 @@ export const HomePage: React.FC = () => {
               </div>
             )}
           </section>
+            </>
+          )}
         </>
       )}
 

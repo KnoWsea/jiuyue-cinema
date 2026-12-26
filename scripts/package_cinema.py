@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复投影仪卡片封面宽度缩窄问题，三端铺满对齐（v1.8.3 热更新）"
+        title = "新增全片库 & 单片源搜索，支持模糊/精确一键切换（v1.8.4 热更新）"
         notes = [
-            "将片库、继续观看与选集卡片由 <button> 改为标准 <div role=button> 块级容器，彻底绕过老旧安卓 WebView <button> 压窄绝对定位封面图宽度的内核怪癖",
-            "三端封面铺满卡片全宽且网格等宽等高整齐对齐",
+            "首页新增全片库搜索栏：同时检索所有影片/综艺（中英文名、演员、类型、简介）及全部剧集（标题、集数、日期、文件名），命中剧集一键直播",
+            "片库内单个片源详情页新增跨全部分季搜索栏：输入关键词即可跨所有年份/季秒找对应剧集，并支持「模糊 / 精确」两种匹配模式一键切换",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪卡片封面只占左半宽问题（v1.8.3 热更新）"
+        title = "新增片库全局搜索与单片源跨季搜索，支持模糊/精确切换（v1.8.4 热更新）"
         notes = [
-            "卡片容器从 <button> 切换为 <div role=button> 块级布局，彻底解决旧版投影仪 WebView 压窄封面图宽度的问题，封面完整铺满且所有卡片等宽等高整齐排列",
+            "首页支持搜索全部影片、演员与所有剧集，单个片源详情页支持跨全部年份/分季快速搜剧集，均支持「模糊 / 精确」模式切换与遥控器方向键操控",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

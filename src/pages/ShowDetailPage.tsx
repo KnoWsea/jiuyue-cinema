@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
+import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
 import {
   getCachedEpisodeDuration,
@@ -22,6 +23,7 @@ import {
 } from '../engine/durationCache';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
+import { searchShowEpisodes, type SearchMode } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 import type { Actor } from '../types';
@@ -51,6 +53,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
+  const [epSearchQuery, setEpSearchQuery] = useState('');
+  const [epSearchMode, setEpSearchMode] = useState<SearchMode>('fuzzy');
   const [, setDurationTick] = useState(0);
 
   useEffect(() => subscribeDurationCache(() => setDurationTick((t) => t + 1)), []);
@@ -119,6 +123,10 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         }, 30);
         return true;
       }
+      if (epSearchQuery.trim()) {
+        setEpSearchQuery('');
+        return true;
+      }
       if (isTv && backBtnRef.current) {
         const active = document.activeElement as HTMLElement | null;
         const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));
@@ -133,7 +141,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return () => {
       delete win.__jycModalBack;
     };
-  }, [isTv, selectedActor]);
+  }, [epSearchQuery, isTv, selectedActor]);
 
   // 演员资料弹窗打开时自动聚焦关闭按钮
   useEffect(() => {
@@ -146,10 +154,17 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const seasons = show?.seasons || [];
 
-  // 切换不同节目时清空手动季选择，重新自动定位到该节目的上次观看季与集
+  // 切换不同节目时清空手动季选择与单片源搜索词，重新自动定位到该节目的上次观看季与集
   useEffect(() => {
     setSelectedSeasonKey('');
+    setEpSearchQuery('');
   }, [rootId]);
+
+  const trimmedEpQuery = epSearchQuery.trim();
+  const epSearchHits = useMemo(
+    () => (trimmedEpQuery ? searchShowEpisodes(show, trimmedEpQuery, epSearchMode) : null),
+    [epSearchMode, show, trimmedEpQuery]
+  );
 
   // 跨全部分类（季）找出本节目最近一次观看记录所在的季与集
   const lastWatchedOverall = useMemo(() => {
@@ -601,9 +616,152 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </section>
         )}
 
-        {/* 季标签 + 单排横向剧集列表（分类与剧集统一支持拖拽/滚轮/左右箭头/触屏与遥控 60fps 居中滑动） */}
+        {/* 片源内跨季搜索 + 季标签 + 剧集列表 */}
         {seasons.length > 0 && (
           <section className="space-y-3">
+            <SearchBar
+              compact
+              value={epSearchQuery}
+              onChange={setEpSearchQuery}
+              mode={epSearchMode}
+              onModeChange={setEpSearchMode}
+              isTv={isTv}
+              placeholder={`在「${displayTitle}」全 ${show?.episodeCount || 0} 集中搜索标题、日期或集数…`}
+            />
+
+            {epSearchHits ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-white/85">
+                  <span>
+                    片内搜索「{trimmedEpQuery}」· {epSearchMode === 'exact' ? '精确' : '模糊'}
+                  </span>
+                  <span className="tabular-nums text-white/70">共找到 {epSearchHits.length} 集（跨全部分季）</span>
+                </div>
+
+                {epSearchHits.length === 0 ? (
+                  <div className="bistro-card p-6 text-center space-y-2">
+                    <div className="text-xs md:text-sm font-extrabold text-white">
+                      「{displayTitle}」中未找到包含「{trimmedEpQuery}」的剧集
+                    </div>
+                    {epSearchMode === 'exact' && (
+                      <button
+                        type="button"
+                        data-tv-focusable="true"
+                        onClick={() => setEpSearchMode('fuzzy')}
+                        className="bistro-btn-primary px-4 py-1.5 text-xs font-extrabold"
+                      >
+                        切换为模糊搜索重试
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div
+                    className={
+                      isTv
+                        ? 'tv-library-grid pt-1'
+                        : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5'
+                    }
+                  >
+                    {epSearchHits.map(({ season, episode: ep, index: idx }) => {
+                      const prog = progressMap[ep.fileId];
+                      const watched = isEpisodeWatched(prog);
+                      const hasProgress = Boolean(prog && (watched || prog.position >= 5));
+                      const totalDur = ep.duration || prog?.duration || getCachedEpisodeDuration(ep.fileId) || 0;
+                      const playedSec = watched
+                        ? totalDur || prog?.duration || prog?.position || 0
+                        : prog && prog.position > 0
+                          ? totalDur > 0
+                            ? Math.min(prog.position, totalDur)
+                            : prog.position
+                          : 0;
+                      const pct = watched
+                        ? 100
+                        : prog && totalDur > 0
+                          ? Math.min(100, Math.max(4, Math.round((prog.position / totalDur) * 100)))
+                          : prog && prog.position >= 5
+                            ? 8
+                            : 0;
+                      const durationLabel = formatProgressDurationPair(playedSec, totalDur);
+                      const openEp = () =>
+                        navigate({
+                          name: 'player',
+                          rootId: root.id,
+                          seasonKey: season.key,
+                          fileId: ep.fileId,
+                        });
+                      return (
+                        <div
+                          key={`${season.key}_${ep.fileId}`}
+                          role="button"
+                          tabIndex={0}
+                          data-tv-focusable="true"
+                          onMouseEnter={() => scheduleHoverPrefetch(ep.fileId)}
+                          onFocus={() => scheduleHoverPrefetch(ep.fileId)}
+                          onClick={openEp}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                              e.preventDefault();
+                              openEp();
+                            }
+                          }}
+                          className="tv-card group rounded-2xl border border-white/15 overflow-hidden text-left cursor-pointer block w-full h-full shadow-md"
+                          style={{ backgroundColor: 'rgba(18, 28, 40, 0.62)' }}
+                        >
+                          <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                            <CloudImage
+                              fileId={ep.coverFileId}
+                              directUrl={ep.thumbUrl}
+                              fallbackUrl={show?.fallbackImage}
+                              alt={ep.title}
+                              className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              placeholder={<Film className="h-6 w-6 text-white/50" />}
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                            <span className="absolute left-2 top-2 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                              {season.label} · 第{idx + 1}集
+                            </span>
+                            {watched && (
+                              <span
+                                className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#2E9E6B] text-white shadow-md ring-2 ring-white/80"
+                                title="已看完"
+                              >
+                                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                              </span>
+                            )}
+                            <span
+                              className="absolute right-0 bottom-0 rounded-tl-md px-1.5 py-0.5 text-[10px] leading-tight font-extrabold text-white tabular-nums tracking-tight"
+                              style={{ backgroundColor: 'rgba(0, 0, 0, 0.74)' }}
+                            >
+                              {durationLabel}
+                            </span>
+                          </div>
+                          {hasProgress && (
+                            <div className="h-1.5 w-full overflow-hidden" style={{ backgroundColor: 'rgba(255, 255, 255, 0.22)' }}>
+                              <div
+                                className="h-full transition-all"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: watched ? '#2E9E6B' : 'rgba(226, 229, 234, 0.92)',
+                                }}
+                              />
+                            </div>
+                          )}
+                          <div className="tv-card-body p-2.5 space-y-0.5">
+                            <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
+                              {idx + 1}、{ep.title}
+                            </div>
+                            <div className="text-[10px] font-bold text-white/65 tabular-nums min-h-[1rem]">
+                              {ep.date || '\u00A0'}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
             <HorizontalScrollRow
               innerRef={seasonRowRef}
               isTv={isTv}
@@ -769,6 +927,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 );
               })}
             </HorizontalScrollRow>
+              </>
+            )}
           </section>
         )}
 
