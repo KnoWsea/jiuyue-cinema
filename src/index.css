@@ -235,6 +235,20 @@ body {
   color: #141E2B !important;
 }
 
+.tv-mode .tv-card:focus .continue-poster-layer,
+.tv-nav-active .tv-card:focus .continue-poster-layer,
+.tv-mode .tv-card.tv-focused .continue-poster-layer,
+.tv-nav-active .tv-card.tv-focused .continue-poster-layer {
+  opacity: 0 !important;
+}
+
+.tv-mode .tv-card:focus .continue-text-shadow,
+.tv-nav-active .tv-card:focus .continue-text-shadow,
+.tv-mode .tv-card.tv-focused .continue-text-shadow,
+.tv-nav-active .tv-card.tv-focused .continue-text-shadow {
+  text-shadow: none !important;
+}
+
 .tv-card {
   transition: transform 110ms ease-out;
   will-change: transform;

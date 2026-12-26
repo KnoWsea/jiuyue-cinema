@@ -663,11 +663,40 @@ export const HomePage: React.FC = () => {
                         <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'rgba(226, 229, 234, 0.92)' }} />
                       </div>
 
-                      <div className="tv-card-body p-3 space-y-0.5">
-                        <div className="text-[11px] font-extrabold text-white/75 truncate">
+                      <div className="tv-card-body relative overflow-hidden p-3 space-y-0.5">
+                        {/* 底部片库封面氛围底图：轻度虚化 + 左侧文字可读暗罩 + 右侧柔和透出片源海报特征 */}
+                        {(show.posterFileId || show.fanartFileId || show.fallbackImage) && (
+                          <div className="continue-poster-layer pointer-events-none absolute inset-0 overflow-hidden select-none">
+                            <CloudImage
+                              fileId={show.posterFileId || show.fanartFileId}
+                              directUrl={show.fallbackImage}
+                              alt=""
+                              className="h-full w-full object-cover object-center"
+                              style={{
+                                transform: 'scale(1.12)',
+                                filter: 'blur(3.5px) saturate(1.22) brightness(0.88)',
+                                opacity: 0.78,
+                              }}
+                            />
+                            <div
+                              className="absolute inset-0"
+                              style={{
+                                background:
+                                  'linear-gradient(90deg, rgba(16, 24, 36, 0.86) 0%, rgba(16, 24, 36, 0.64) 55%, rgba(16, 24, 36, 0.34) 100%), linear-gradient(180deg, rgba(16, 24, 36, 0.22) 0%, rgba(16, 24, 36, 0.45) 100%)',
+                              }}
+                            />
+                          </div>
+                        )}
+                        <div
+                          className="continue-text-shadow relative z-10 text-[11px] font-extrabold text-white/90 truncate"
+                          style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.8)' }}
+                        >
                           {getShowDisplayTitles(show.root.name, show.meta).primary} · {season.label}
                         </div>
-                        <div className="text-xs font-extrabold text-white truncate">
+                        <div
+                          className="continue-text-shadow relative z-10 text-xs font-extrabold text-white truncate"
+                          style={{ textShadow: '0 1px 5px rgba(0, 0, 0, 0.85)' }}
+                        >
                           {index + 1}、{episode.title}
                         </div>
                       </div>

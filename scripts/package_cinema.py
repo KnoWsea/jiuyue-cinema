@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "优化手机端顶栏「缓存封面」按钮排版（v1.9.1）"
+        title = "「继续观看」卡片底部新增片源封面氛围背景（v1.9.2）"
         notes = [
-            "修复窄屏手机端点击「缓存封面」出现进度条时轻微遮挡「四宝影院」标题的问题，统一顶栏图标与按钮高度，排版更舒展对齐",
+            "首页「继续观看」卡片下方文字区叠印对应片库封面的轻度虚化渐变底图，左侧暗罩保障标题清晰、右侧柔和透出节目主视觉，一眼辨识每部影片",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "顶栏图标与按钮对齐优化（v1.9.1）"
+        title = "「继续观看」片源封面氛围底图（v1.9.2）"
         notes = [
-            "统一顶栏标题、封面缓存按钮与刷新按钮的高度与间距，整体视觉更齐整",
+            "「继续观看」卡片底部文字区叠印对应片库封面轻虚化渐变背景，遥控器选中时自动切换纯净白底高亮",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
