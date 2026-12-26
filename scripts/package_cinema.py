@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "一键后台缓存所有封面 + 投影仪搜索遥控增强（v1.8.9）"
+        title = "搜索菜单键逐字删除 + 搜索框聚焦尺寸统一（v1.9.0）"
         notes = [
-            "顶栏新增「缓存所有封面」按钮与按钮下方实时进度条（后台低干扰缓存，不阻塞观影；全部缓存后悬停/聚焦提示「已经缓存所有封面」）",
-            "修复投影仪退出搜索输入框后按右键无法选中清空按钮的问题，并支持遥控器「菜单键」一键清空搜索内容",
+            "投影仪遥控器「菜单键」改为逐字删除（退格，长按可连续删字）；右侧「清空」按钮保留一键全部清空",
+            "统一搜索框聚焦态与点击输入态的尺寸与高亮样式，彻底消除切入/退出输入态时的缩放跳动",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "一键后台缓存封面 + 遥控菜单键清空搜索（v1.8.9）"
+        title = "菜单键逐字删除 + 搜索框聚焦尺寸统一（v1.9.0）"
         notes = [
-            "顶栏新增「缓存所有封面」按钮与下方实时进度条（边看片边缓存，全部缓存后聚焦/悬停提示「已经缓存所有封面」）",
-            "修复搜索框退出输入后按右键无法选中清空按钮的问题，绑定遥控器「菜单键」一键清空搜索文字",
+            "遥控器「菜单键」改为逐字删除（退格，长按连续删字），右侧「清空」按钮一键全部清空",
+            "悬停聚焦搜索框与点击确认后输入框尺寸完全一致，无放大跳动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

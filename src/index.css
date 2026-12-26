@@ -130,11 +130,15 @@ body {
   position: relative;
 }
 
-/* 输入框获得焦点时纯白高亮底色 + 深色文字 + 柔和白光环（排除视频进度条） */
+/* 输入框与 TV 搜索框触发按钮统一采用完全一致的点击确认后尺寸与高亮样式（无放大跳动） */
 .tv-mode input:not([type="range"]):focus,
 .tv-nav-active input:not([type="range"]):focus,
 .tv-mode input:not([type="range"]).tv-focused,
-.tv-nav-active input:not([type="range"]).tv-focused {
+.tv-nav-active input:not([type="range"]).tv-focused,
+.tv-mode .tv-search-field:focus,
+.tv-nav-active .tv-search-field:focus,
+.tv-mode .tv-search-field.tv-focused,
+.tv-nav-active .tv-search-field.tv-focused {
   background: rgba(255, 255, 255, 0.96) !important;
   background-color: rgba(255, 255, 255, 0.96) !important;
   color: #141E2B !important;
@@ -142,6 +146,18 @@ body {
   outline: none !important;
   box-shadow: 0 0 0 3.5px rgba(255, 255, 255, 0.65) !important;
   transform: none !important;
+}
+.tv-mode .tv-search-field:focus .tv-search-value,
+.tv-nav-active .tv-search-field:focus .tv-search-value,
+.tv-mode .tv-search-field.tv-focused .tv-search-value,
+.tv-nav-active .tv-search-field.tv-focused .tv-search-value {
+  color: #141E2B !important;
+}
+.tv-mode .tv-search-field:focus .tv-search-placeholder,
+.tv-nav-active .tv-search-field:focus .tv-search-placeholder,
+.tv-mode .tv-search-field.tv-focused .tv-search-placeholder,
+.tv-nav-active .tv-search-field.tv-focused .tv-search-placeholder {
+  color: rgba(20, 30, 43, 0.55) !important;
 }
 
 /* 视频播放器进度条：已播白灰色、进度点后透明白、白灰圆点 */
