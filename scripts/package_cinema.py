@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "新增全片库 & 单片源搜索，支持模糊/精确一键切换（v1.8.4 热更新）"
+        title = "优化投影仪搜索框：按确认键才弹输入法，方向键经过不误弹（v1.8.5 热更新）"
         notes = [
-            "首页新增全片库搜索栏：同时检索所有影片/综艺（中英文名、演员、类型、简介）及全部剧集（标题、集数、日期、文件名），命中剧集一键直播",
-            "片库内单个片源详情页新增跨全部分季搜索栏：输入关键词即可跨所有年份/季秒找对应剧集，并支持「模糊 / 精确」两种匹配模式一键切换",
+            "投影仪 TV 版搜索栏改为两段式焦点：上下方向键经过搜索栏只高亮光标、不再自动弹出输入法遮挡选片",
+            "只有将光标停在搜索栏并按 OK/确认 后才呼出输入法，输完按确认或返回自动收起键盘",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "新增片库全局搜索与单片源跨季搜索，支持模糊/精确切换（v1.8.4 热更新）"
+        title = "修复投影仪经过搜索栏自动弹输入法问题（v1.8.5 热更新）"
         notes = [
-            "首页支持搜索全部影片、演员与所有剧集，单个片源详情页支持跨全部年份/分季快速搜剧集，均支持「模糊 / 精确」模式切换与遥控器方向键操控",
+            "遥控器上下经过搜索栏不再误弹输入法，仅当光标停留在搜索框并按确认键（OK）后才弹出输入法输入关键词",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
