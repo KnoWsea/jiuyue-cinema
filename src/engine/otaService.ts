@@ -3,8 +3,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export const IS_TV_EDITION =
   ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
-export const CINEMA_APP_VERSION = '1.8.7';
-export const CINEMA_VERSION_CODE = 187;
+export const CINEMA_APP_VERSION = '1.8.8';
+export const CINEMA_VERSION_CODE = 188;
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {
@@ -53,7 +53,7 @@ interface ApkUpdaterPlugin {
     url?: string;
     urls?: string[];
     fileName?: string;
-  }): Promise<{ status: 'installing' | 'need_permission'; filePath?: string }>;
+  }): Promise<{ status: 'installing' | 'need_permission' | 'manual_install'; filePath?: string; message?: string }>;
   downloadAndApplyWebBundle(options: {
     url?: string;
     urls?: string[];
@@ -267,8 +267,14 @@ export async function applyCinemaUpdate(
       ? [manifest.androidDownloadUrl]
       : [];
 
+  const urls = buildFastBundleUrls(manifest);
+  const deltaUrls = buildFastDeltaUrls(manifest);
+  const hasWebUpdate = compareVersion(remoteVer, CINEMA_APP_VERSION) > 0;
+
   if (needApk && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && apkUrls.length > 0) {
     let listener: PluginListenerHandle | null = null;
+    let fallbackToWebOta = false;
+    let manualHint = '';
     try {
       if (onProgress) {
         listener = await ApkUpdater.addListener('downloadProgress', onProgress);
@@ -279,20 +285,55 @@ export async function applyCinemaUpdate(
           ? `jiuyue-cinema-tv-v${manifest.appVersion}.apk`
           : `jiuyue-cinema-v${manifest.appVersion}.apk`,
       });
-      return {
-        updated: false,
-        message:
-          res.status === 'need_permission'
-            ? '请允许安装未知来源应用后，再次点击「秒更」完成安装'
-            : `已下载 v${manifest.appVersion} 安装包，正在拉起系统安装…`,
-      };
+      if (res.status === 'manual_install') {
+        fallbackToWebOta = true;
+        manualHint =
+          res.message || '当前设备系统限制应用内安装 APK，请使用手机电视助手或 U 盘安装新版 APK';
+      } else {
+        return {
+          updated: false,
+          message:
+            res.status === 'need_permission'
+              ? '请允许安装未知来源应用后，再次点击「升级」完成安装'
+              : `已下载 v${manifest.appVersion} 安装包，正在拉起系统安装…`,
+        };
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (/no activity found|activitynotfound|调起安装失败|未知来源/i.test(msg)) {
+        fallbackToWebOta = true;
+        manualHint = '当前设备系统未开放应用内安装入口，请用手机电视助手或 U 盘安装新版 APK';
+      } else {
+        throw err;
+      }
     } finally {
       if (listener) await listener.remove();
     }
-  }
 
-  const urls = buildFastBundleUrls(manifest);
-  const deltaUrls = buildFastDeltaUrls(manifest);
+    if (fallbackToWebOta) {
+      if (hasWebUpdate && urls.length > 0) {
+        let otaListener: PluginListenerHandle | null = null;
+        try {
+          if (onProgress) {
+            otaListener = await ApkUpdater.addListener('downloadProgress', onProgress);
+          }
+          await ApkUpdater.downloadAndApplyWebBundle({
+            urls,
+            deltaUrls: deltaUrls.length > 0 ? deltaUrls : undefined,
+            baseVersionCode: manifest.deltaBaseVersionCode || 0,
+            bundleVersion: remoteVer,
+          });
+          return {
+            updated: true,
+            message: `设备系统限制直装 APK，已自动热更界面至 v${remoteVer}（更换桌面图标请用电视助手安装一次新版 APK）`,
+          };
+        } finally {
+          if (otaListener) await otaListener.remove();
+        }
+      }
+      return { updated: false, message: manualHint };
+    }
+  }
 
   if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('ApkUpdater') && urls.length > 0) {
     let listener: PluginListenerHandle | null = null;

@@ -1,15 +1,23 @@
 package com.jiuyue.cinema.tv;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.AssetManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
@@ -24,12 +32,14 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletionService;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -702,12 +712,14 @@ public class ApkUpdaterPlugin extends Plugin {
             call.reject("未找到已下载的安装包");
             return;
         }
-        try {
-            JSObject result = triggerSystemInstall(targetFile);
-            call.resolve(result);
-        } catch (Exception e) {
-            call.reject("调起安装失败：" + e.getMessage());
-        }
+        DOWNLOAD_EXECUTOR.execute(() -> {
+            try {
+                JSObject result = triggerSystemInstall(targetFile);
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("调起安装失败：" + e.getMessage());
+            }
+        });
     }
 
     private void unzipSafely(File zipFile, File destDir) throws Exception {
@@ -765,21 +777,169 @@ public class ApkUpdaterPlugin extends Plugin {
         notifyListeners("downloadProgress", data);
     }
 
+    private boolean tryStartInstallIntent(Context context, PackageManager pm, Uri apkUri, Intent candidate) {
+        try {
+            List<ResolveInfo> resolved = pm.queryIntentActivities(candidate, PackageManager.MATCH_DEFAULT_ONLY);
+            if (resolved != null) {
+                for (ResolveInfo ri : resolved) {
+                    if (ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                        context.grantUriPermission(
+                            ri.activityInfo.packageName,
+                            apkUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        );
+                    }
+                }
+            }
+            context.startActivity(candidate);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            return false;
+        }
+    }
+
+    private boolean tryInstallViaPackageInstaller(Context context, File apkFile) {
+        PackageInstaller.Session session = null;
+        BroadcastReceiver receiver = null;
+        try {
+            PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setSize(apkFile.length());
+            int sessionId = installer.createSession(params);
+            session = installer.openSession(sessionId);
+
+            try (InputStream in = new BufferedInputStream(new FileInputStream(apkFile), 32768);
+                 OutputStream out = session.openWrite("base.apk", 0, apkFile.length())) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                session.fsync(out);
+            }
+
+            final String action = context.getPackageName() + ".APK_INSTALL_STATUS_" + sessionId;
+            final CountDownLatch latch = new CountDownLatch(1);
+            final AtomicBoolean launched = new AtomicBoolean(false);
+
+            receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        Intent confirmIntent;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+                        } else {
+                            //noinspection deprecation
+                            confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                        }
+                        if (confirmIntent != null) {
+                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try {
+                                ctx.startActivity(confirmIntent);
+                                launched.set(true);
+                            } catch (ActivityNotFoundException | SecurityException ignored) {
+                                launched.set(false);
+                            }
+                        }
+                        latch.countDown();
+                    } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                        launched.set(true);
+                        latch.countDown();
+                    } else {
+                        launched.set(false);
+                        latch.countDown();
+                    }
+                }
+            };
+
+            IntentFilter filter = new IntentFilter(action);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                context.registerReceiver(receiver, filter);
+            }
+
+            Intent statusIntent = new Intent(action);
+            statusIntent.setPackage(context.getPackageName());
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                piFlags |= PendingIntent.FLAG_MUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(context, sessionId, statusIntent, piFlags);
+            session.commit(pendingIntent.getIntentSender());
+            session.close();
+            session = null;
+
+            latch.await(4, TimeUnit.SECONDS);
+            return launched.get();
+        } catch (Exception ignored) {
+            if (session != null) {
+                try {
+                    session.abandon();
+                } catch (Exception ignoreClose) {}
+            }
+            return false;
+        } finally {
+            if (receiver != null) {
+                try {
+                    context.unregisterReceiver(receiver);
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private String copyApkToAccessibleDownloads(Context context, File apkFile) {
+        try {
+            File extDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (extDir != null) {
+                if (!extDir.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    extDir.mkdirs();
+                }
+                File dst = new File(extDir, apkFile.getName());
+                try (InputStream in = new BufferedInputStream(new FileInputStream(apkFile), 32768);
+                     FileOutputStream fos = new FileOutputStream(dst)) {
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                    }
+                }
+                return dst.getAbsolutePath();
+            }
+        } catch (Exception ignored) {}
+        return apkFile.getAbsolutePath();
+    }
+
     private JSObject triggerSystemInstall(File apkFile) {
         Context context = getContext();
+        PackageManager pm = context.getPackageManager();
         JSObject res = new JSObject();
         res.put("filePath", apkFile.getAbsolutePath());
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-            && !context.getPackageManager().canRequestPackageInstalls()) {
-            Intent settingsIntent = new Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:" + context.getPackageName())
-            );
-            settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(settingsIntent);
-            res.put("status", "need_permission");
-            return res;
+        // 1) Android 8.0+ 未知来源权限检查：
+        //    投影仪 / 电视盒子 ROM 常阉割 MANAGE_UNKNOWN_APP_SOURCES 设置页，必须先 resolveActivity 再启动，
+        //    找不到时不要抛出 No Activity found to handle Intent，直接进入后续安装器降级链。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pm.canRequestPackageInstalls()) {
+            Intent[] permIntents = new Intent[] {
+                new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.getPackageName())),
+                new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            };
+            for (Intent permIntent : permIntents) {
+                permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    if (permIntent.resolveActivity(pm) != null) {
+                        context.startActivity(permIntent);
+                        res.put("status", "need_permission");
+                        return res;
+                    }
+                } catch (ActivityNotFoundException | SecurityException ignored) {
+                    // 某些 TV ROM 即使 resolve 返回非空也会拦截，继续尝试下一种
+                }
+            }
         }
 
         Uri apkUri = FileProvider.getUriForFile(
@@ -787,13 +947,48 @@ public class ApkUpdaterPlugin extends Plugin {
             context.getPackageName() + ".fileprovider",
             apkFile
         );
-        Intent installIntent = new Intent(Intent.ACTION_VIEW);
-        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(installIntent);
 
-        res.put("status", "installing");
+        // 2) 多策略依次尝试拉起系统安装界面（兼容手机与各品牌投影仪/电视 ROM）
+        List<Intent> candidates = new ArrayList<>();
+
+        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+        viewIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        viewIntent.addCategory(Intent.CATEGORY_DEFAULT);
+        viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        candidates.add(viewIntent);
+
+        @SuppressWarnings("deprecation")
+        Intent installPkgIntent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+        installPkgIntent.setData(apkUri);
+        installPkgIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        installPkgIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+        installPkgIntent.putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, context.getPackageName());
+        candidates.add(installPkgIntent);
+
+        @SuppressWarnings("deprecation")
+        Intent installPkgTyped = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+        installPkgTyped.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        installPkgTyped.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        candidates.add(installPkgTyped);
+
+        for (Intent candidate : candidates) {
+            if (tryStartInstallIntent(context, pm, apkUri, candidate)) {
+                res.put("status", "installing");
+                return res;
+            }
+        }
+
+        // 3) 兜底：使用 Android 原生 PackageInstaller Session API 提交安装会话（兼容隐藏了 ACTION_VIEW 的 TV 盒子）
+        if (tryInstallViaPackageInstaller(context, apkFile)) {
+            res.put("status", "installing");
+            return res;
+        }
+
+        // 4) 彻底被厂商 ROM 屏蔽应用内安装器时，导出 APK 到外部目录并返回友好提示，不再抛原生英文报错
+        String exported = copyApkToAccessibleDownloads(context, apkFile);
+        res.put("filePath", exported);
+        res.put("status", "manual_install");
+        res.put("message", "当前投影仪系统禁止应用内直接调起安装器，请使用手机电视助手或 U 盘安装新版 APK");
         return res;
     }
 }
