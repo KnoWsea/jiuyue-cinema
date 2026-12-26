@@ -3,8 +3,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export const IS_TV_EDITION =
   ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_APP_VARIANT || '') === 'tv';
-export const CINEMA_APP_VERSION = '1.8.6';
-export const CINEMA_VERSION_CODE = 186;
+export const CINEMA_APP_VERSION = '1.8.7';
+export const CINEMA_VERSION_CODE = 187;
 
 let cachedNativeBuild: number | null = null;
 export async function getInstalledNativeVersionCode(): Promise<number> {

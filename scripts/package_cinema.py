@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "精简搜索栏为单一智能搜索框，精确置顶+模糊自动补充（v1.8.6 热更新）"
+        title = "全新深炭黑暖金影院图标上线（v1.8.7）"
         notes = [
-            "移除多余的「模糊/精确」切换按钮，单一搜索框默认同时兼顾精确匹配（优先置顶）与多词/跳字模糊匹配，界面更清爽、投影仪遥控器更省步数",
+            "手机 App、投影仪 TV 版桌面图标与 TV 横幅、Windows 桌面图标与下载站全面焕新为「深炭黑 + 暖金影院光晕」风格，更具私人影院质感",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "精简搜索栏为极简智能搜索框（v1.8.6 热更新）"
+        title = "全新黑金私人影院图标与 TV 横幅（v1.8.7）"
         notes = [
-            "去掉「模糊/精确」切换按钮，单一搜索框默认精确命中置顶、模糊结果自动补充，投影仪操作更利落",
+            "投影仪 TV 版桌面图标与 320x180 横幅焕新为深炭黑暖金影院光晕风格，在投影仪桌面更显质感",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
