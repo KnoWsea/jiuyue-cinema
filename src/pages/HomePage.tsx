@@ -720,22 +720,22 @@ export const HomePage: React.FC = () => {
                       </div>
 
                       <div className="tv-card-body relative overflow-hidden p-3 space-y-0.5">
-                        {/* 底部片库封面底图：左侧柔和氛围色晕保证文字清晰，右侧按近 16:9 完整清晰展示对应片库主海报（不虚化、不过度裁切） */}
+                        {/* 底部片库封面底图：左侧柔和氛围色晕保证文字清晰，右侧按近 16:9 完整清晰展示对应片库主海报（聚焦高亮时同样保留展示） */}
                         {(show.posterFileId || show.fanartFileId || show.fallbackImage) && (
                           <div className="continue-poster-layer pointer-events-none absolute inset-0 overflow-hidden select-none">
-                            {/* 左侧铺底氛围色晕 */}
+                            {/* 未聚焦态：左侧铺底氛围色晕 */}
                             <CloudImage
                               fileId={show.posterFileId || show.fanartFileId}
                               directUrl={show.fallbackImage}
                               alt=""
-                              className="h-full w-full object-cover object-center"
+                              className="continue-dark-bg h-full w-full object-cover object-center"
                               style={{
                                 transform: 'scale(1.15)',
                                 filter: 'blur(14px) saturate(1.25) brightness(0.62)',
                                 opacity: 0.48,
                               }}
                             />
-                            {/* 右侧 48%（接近 16:9 原比例）清晰完整呈现片源封面，左缘平滑羽化融入 */}
+                            {/* 右侧 52%（接近 16:9 原比例）清晰完整呈现片源封面，左缘平滑羽化融入（未聚焦与聚焦态均保持清晰可见） */}
                             <div
                               className="absolute inset-y-0 right-0 w-[52%] overflow-hidden"
                               style={{
@@ -751,17 +751,25 @@ export const HomePage: React.FC = () => {
                                 alt=""
                                 className="h-full w-full object-cover object-center"
                                 style={{
-                                  filter: 'saturate(1.08) brightness(0.92)',
+                                  filter: 'saturate(1.08) brightness(0.95)',
                                   opacity: 0.92,
                                 }}
                               />
                             </div>
-                            {/* 左侧文字可读暗罩（右半区保持通透明亮） */}
+                            {/* 未聚焦态：左侧深色文字可读暗罩 */}
                             <div
-                              className="absolute inset-0"
+                              className="continue-dark-scrim absolute inset-0"
                               style={{
                                 background:
                                   'linear-gradient(90deg, rgba(16, 24, 36, 0.90) 0%, rgba(16, 24, 36, 0.74) 48%, rgba(16, 24, 36, 0.24) 76%, rgba(16, 24, 36, 0.08) 100%)',
+                              }}
+                            />
+                            {/* 投影仪聚焦高亮态：左侧纯白渐变平滑过渡到右侧清晰片库封面 */}
+                            <div
+                              className="continue-light-scrim absolute inset-0 opacity-0"
+                              style={{
+                                background:
+                                  'linear-gradient(90deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.92) 48%, rgba(255, 255, 255, 0.34) 76%, rgba(255, 255, 255, 0.04) 100%)',
                               }}
                             />
                           </div>

@@ -235,18 +235,29 @@ body {
   color: #141E2B !important;
 }
 
-.tv-mode .tv-card:focus .continue-poster-layer,
-.tv-nav-active .tv-card:focus .continue-poster-layer,
-.tv-mode .tv-card.tv-focused .continue-poster-layer,
-.tv-nav-active .tv-card.tv-focused .continue-poster-layer {
+.tv-mode .tv-card:focus .continue-dark-bg,
+.tv-nav-active .tv-card:focus .continue-dark-bg,
+.tv-mode .tv-card.tv-focused .continue-dark-bg,
+.tv-nav-active .tv-card.tv-focused .continue-dark-bg,
+.tv-mode .tv-card:focus .continue-dark-scrim,
+.tv-nav-active .tv-card:focus .continue-dark-scrim,
+.tv-mode .tv-card.tv-focused .continue-dark-scrim,
+.tv-nav-active .tv-card.tv-focused .continue-dark-scrim {
   opacity: 0 !important;
+}
+
+.tv-mode .tv-card:focus .continue-light-scrim,
+.tv-nav-active .tv-card:focus .continue-light-scrim,
+.tv-mode .tv-card.tv-focused .continue-light-scrim,
+.tv-nav-active .tv-card.tv-focused .continue-light-scrim {
+  opacity: 1 !important;
 }
 
 .tv-mode .tv-card:focus .continue-text-shadow,
 .tv-nav-active .tv-card:focus .continue-text-shadow,
 .tv-mode .tv-card.tv-focused .continue-text-shadow,
 .tv-nav-active .tv-card.tv-focused .continue-text-shadow {
-  text-shadow: none !important;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85) !important;
 }
 
 .tv-card {

@@ -159,10 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复投影仪横向卡片聚焦顶部裁切 + 清晰片源底图与缓存明细（v1.9.4）"
+        title = "「继续观看」卡片高亮聚焦时保留片库封面底图（v1.9.5）"
         notes = [
-            "修复投影仪「继续观看 / 演员 / 选集」横向滚动行顶部与左侧内边距不足，导致遥控器选中放大时卡片上边缘与白框被裁切的问题，并优化卡片圆角保留综艺角标",
-            "「继续观看」卡片底部右侧清晰完整展示片源海报并平滑羽化，封面缓存新增自动重试与失败明细定位",
+            "投影仪/键盘光标聚焦到「继续观看」卡片时，左侧保持高对比白底深字高亮、右侧同步保留对应片库清晰封面羽化展示，不再隐藏底图",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪继续观看卡片顶部裁切（v1.9.4）"
+        title = "继续观看聚焦高亮同步保留片源封面（v1.9.5）"
         notes = [
-            "为投影仪横向卡片行增加四周安全留白，彻底解决遥控器选中放大时顶部封面与白框被裁切的问题，同时减小卡片圆角避免切到综艺左上/右上角标",
+            "遥控器选中「继续观看」卡片高亮时，右侧同步保留对应片库清晰封面，左侧采用纯白渐隐衬托深色文字，兼顾辨识度与焦点醒目感",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
