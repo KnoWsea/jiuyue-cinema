@@ -39,6 +39,7 @@ import {
   collectAllLibraryCovers,
   inspectCoversCacheStatus,
   precacheMissingCovers,
+  type CoverCacheFailure,
 } from '../engine/imageCache';
 import { discoverBackupVideoRoots, scanShow } from '../engine/library';
 import {
@@ -116,6 +117,7 @@ export interface CoverCacheJobState {
   done: number;
   cached: number;
   failed: number;
+  failedItems: CoverCacheFailure[];
   allCached: boolean;
 }
 
@@ -168,6 +170,7 @@ interface CinemaContextValue {
   // 全片库封面后台缓存（跨页面常驻，不阻塞视频点选与播放）
   coverCacheState: CoverCacheJobState;
   startCacheAllCovers: () => Promise<void>;
+  dismissCoverCacheFailures: () => void;
 
   // 播放进度（按账号完全隔离）
   progressMap: Record<string, PlaybackProgress>;
@@ -260,6 +263,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     done: 0,
     cached: 0,
     failed: 0,
+    failedItems: [],
     allCached: false,
   });
   const coverCacheRunningRef = useRef(false);
@@ -1487,6 +1491,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         done: 0,
         cached: 0,
         failed: 0,
+        failedItems: [],
         allCached: false,
       });
       return;
@@ -1497,7 +1502,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setCoverCacheState((prev) =>
         prev.running
           ? prev
-          : { running: false, checking: false, total: 0, done: 0, cached: 0, failed: 0, allCached: false }
+          : {
+              running: false,
+              checking: false,
+              total: 0,
+              done: 0,
+              cached: 0,
+              failed: 0,
+              failedItems: [],
+              allCached: false,
+            }
       );
       return;
     }
@@ -1509,15 +1523,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const timer = window.setTimeout(() => {
       void inspectCoversCacheStatus(targets, signal).then((res) => {
         if (signal.cancelled || coverCacheRunningRef.current) return;
-        setCoverCacheState({
+        setCoverCacheState((prev) => ({
           running: false,
           checking: false,
           total: res.total,
           done: res.cached,
           cached: res.cached,
-          failed: 0,
+          failed: res.missing.length === 0 ? 0 : prev.failed,
+          failedItems: res.missing.length === 0 ? [] : prev.failedItems,
           allCached: res.total > 0 && res.missing.length === 0,
-        });
+        }));
       });
     }, 350);
     return () => {
@@ -1525,6 +1540,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       signal.cancelled = true;
     };
   }, [authStatus, shows]);
+
+  const dismissCoverCacheFailures = useCallback(() => {
+    setCoverCacheState((prev) => ({ ...prev, failed: 0, failedItems: [] }));
+  }, []);
 
   const startCacheAllCovers = useCallback(async () => {
     if (coverCacheRunningRef.current) {
@@ -1544,6 +1563,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...prev,
       checking: true,
       running: true,
+      failed: 0,
+      failedItems: [],
       total: targets.length,
     }));
 
@@ -1557,6 +1578,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           done: inspected.total,
           cached: inspected.total,
           failed: 0,
+          failedItems: [],
           allCached: true,
         });
         showToast('已经缓存所有封面');
@@ -1570,6 +1592,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         done: inspected.cached,
         cached: inspected.cached,
         failed: 0,
+        failedItems: [],
         allCached: false,
       });
 
@@ -1587,6 +1610,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               done: info.done,
               cached: info.cached,
               failed: info.failed,
+              failedItems: info.failedItems,
               allCached: false,
             });
           },
@@ -1601,13 +1625,19 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         done: finalRes.done,
         cached: finalRes.cached,
         failed: finalRes.failed,
+        failedItems: finalRes.failedItems,
         allCached: allOk,
       });
-      showToast(
-        allOk
-          ? `已缓存全部 ${finalRes.total} 张封面`
-          : `封面缓存完成：${finalRes.cached}/${finalRes.total}（${finalRes.failed} 张可稍后重试）`
-      );
+      if (allOk) {
+        showToast(`已缓存全部 ${finalRes.total} 张封面`);
+      } else {
+        const firstFail = finalRes.failedItems[0];
+        showToast(
+          firstFail
+            ? `缓存完成 ${finalRes.cached}/${finalRes.total}，失败：${firstFail.label}（${firstFail.reason}）`
+            : `封面缓存完成：${finalRes.cached}/${finalRes.total}（${finalRes.failed} 张失败）`
+        );
+      }
     } catch {
       setCoverCacheState((prev) => ({ ...prev, running: false, checking: false }));
       showToast('缓存封面中断，请稍后重试');
@@ -1656,6 +1686,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     discoverAndScanBackupRoots,
     coverCacheState,
     startCacheAllCovers,
+    dismissCoverCacheFailures,
     progressMap,
     recordProgress,
     prefs,

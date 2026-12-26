@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Cloud,
@@ -15,6 +16,7 @@ import {
   Settings,
   UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
@@ -56,6 +58,7 @@ export const HomePage: React.FC = () => {
     discoverAndScanBackupRoots,
     coverCacheState,
     startCacheAllCovers,
+    dismissCoverCacheFailures,
     progressMap,
     availableUpdate,
     navigate,
@@ -359,6 +362,51 @@ export const HomePage: React.FC = () => {
             </button>
           )}
         </div>
+
+        {/* 若封面缓存存在失败项，精确列出对应影片/季/集与原因，方便排查或刷新片库 */}
+        {!coverCacheState.running && coverCacheState.failedItems.length > 0 && (
+          <div className="rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-[11px] text-amber-100 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-extrabold text-amber-200 min-w-0">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  有 {coverCacheState.failedItems.length} 张封面缓存失败（可点「刷新」同步目录或重试）
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => void startCacheAllCovers()}
+                  className="rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 px-2 py-0.5 text-[10px] font-extrabold text-amber-100 cursor-pointer"
+                >
+                  重试
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={dismissCoverCacheFailures}
+                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white/15 text-amber-200/85 cursor-pointer"
+                  aria-label="关闭失败提示"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+            <ul className="space-y-0.5 text-[10.5px] font-medium text-amber-100/90 leading-snug">
+              {coverCacheState.failedItems.slice(0, 6).map((item) => (
+                <li key={item.key} className="truncate">
+                  · {item.label}（{item.reason}）
+                </li>
+              ))}
+              {coverCacheState.failedItems.length > 6 && (
+                <li className="text-amber-200/75">
+                  … 其余 {coverCacheState.failedItems.length - 6} 项省略
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
       </header>
 
       {/* 未登录天翼云盘时不显示任何片库与观看记录 */}
@@ -664,38 +712,61 @@ export const HomePage: React.FC = () => {
                       </div>
 
                       <div className="tv-card-body relative overflow-hidden p-3 space-y-0.5">
-                        {/* 底部片库封面氛围底图：轻度虚化 + 左侧文字可读暗罩 + 右侧柔和透出片源海报特征 */}
+                        {/* 底部片库封面底图：左侧柔和氛围色晕保证文字清晰，右侧按近 16:9 完整清晰展示对应片库主海报（不虚化、不过度裁切） */}
                         {(show.posterFileId || show.fanartFileId || show.fallbackImage) && (
                           <div className="continue-poster-layer pointer-events-none absolute inset-0 overflow-hidden select-none">
+                            {/* 左侧铺底氛围色晕 */}
                             <CloudImage
                               fileId={show.posterFileId || show.fanartFileId}
                               directUrl={show.fallbackImage}
                               alt=""
                               className="h-full w-full object-cover object-center"
                               style={{
-                                transform: 'scale(1.12)',
-                                filter: 'blur(3.5px) saturate(1.22) brightness(0.88)',
-                                opacity: 0.78,
+                                transform: 'scale(1.15)',
+                                filter: 'blur(14px) saturate(1.25) brightness(0.62)',
+                                opacity: 0.48,
                               }}
                             />
+                            {/* 右侧 48%（接近 16:9 原比例）清晰完整呈现片源封面，左缘平滑羽化融入 */}
+                            <div
+                              className="absolute inset-y-0 right-0 w-[52%] overflow-hidden"
+                              style={{
+                                WebkitMaskImage:
+                                  'linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 62%, rgba(0,0,0,1) 100%)',
+                                maskImage:
+                                  'linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 62%, rgba(0,0,0,1) 100%)',
+                              }}
+                            >
+                              <CloudImage
+                                fileId={show.posterFileId || show.fanartFileId}
+                                directUrl={show.fallbackImage}
+                                alt=""
+                                className="h-full w-full object-cover object-center"
+                                style={{
+                                  filter: 'saturate(1.08) brightness(0.92)',
+                                  opacity: 0.92,
+                                }}
+                              />
+                            </div>
+                            {/* 左侧文字可读暗罩（右半区保持通透明亮） */}
                             <div
                               className="absolute inset-0"
                               style={{
                                 background:
-                                  'linear-gradient(90deg, rgba(16, 24, 36, 0.86) 0%, rgba(16, 24, 36, 0.64) 55%, rgba(16, 24, 36, 0.34) 100%), linear-gradient(180deg, rgba(16, 24, 36, 0.22) 0%, rgba(16, 24, 36, 0.45) 100%)',
+                                  'linear-gradient(90deg, rgba(16, 24, 36, 0.90) 0%, rgba(16, 24, 36, 0.74) 48%, rgba(16, 24, 36, 0.24) 76%, rgba(16, 24, 36, 0.08) 100%)',
                               }}
                             />
                           </div>
                         )}
                         <div
-                          className="continue-text-shadow relative z-10 text-[11px] font-extrabold text-white/90 truncate"
-                          style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.8)' }}
+                          className="continue-text-shadow relative z-10 text-[11px] font-extrabold text-white/95 truncate"
+                          style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.9)' }}
                         >
                           {getShowDisplayTitles(show.root.name, show.meta).primary} · {season.label}
                         </div>
                         <div
                           className="continue-text-shadow relative z-10 text-xs font-extrabold text-white truncate"
-                          style={{ textShadow: '0 1px 5px rgba(0, 0, 0, 0.85)' }}
+                          style={{ textShadow: '0 1px 5px rgba(0, 0, 0, 0.95)' }}
                         >
                           {index + 1}、{episode.title}
                         </div>

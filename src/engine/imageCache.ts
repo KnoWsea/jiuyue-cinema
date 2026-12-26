@@ -143,48 +143,61 @@ export async function clearAllCoverCache(): Promise<void> {
 
 export interface CoverCacheTarget {
   key: string;
+  label: string;
   fileId?: string;
   directUrl?: string;
 }
 
+export interface CoverCacheFailure {
+  key: string;
+  label: string;
+  reason: string;
+}
+
 /**
- * 收集全片库所有可展示封面（片源海报 / 背景 / Logo / 演员头像 / 全部剧集封面与截帧），按 cache key 去重
+ * 收集全片库所有可展示封面（片源海报 / 背景 / Logo / 演员头像 / 全部剧集封面与截帧），按 cache key 去重并附带中文可读来源名称
  */
 export function collectAllLibraryCovers(shows: Record<string, ShowData>): CoverCacheTarget[] {
   const seen = new Set<string>();
   const targets: CoverCacheTarget[] = [];
 
-  const push = (fileId?: string, directUrl?: string) => {
+  const push = (label: string, fileId?: string, directUrl?: string) => {
     const cleanFileId = fileId?.trim() || undefined;
-    const cleanUrl = directUrl?.trim() || undefined;
+    const rawUrl = directUrl?.trim() || undefined;
+    // 无 fileId 时仅接受有效的 http(s) 图片地址，避免 .nfo 里的相对路径导致永远失败
+    const cleanUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+    if (!cleanFileId && !cleanUrl) return;
     const key = makeCoverCacheKey(cleanFileId, cleanUrl);
     if (!key || seen.has(key)) return;
     seen.add(key);
-    targets.push({ key, fileId: cleanFileId, directUrl: cleanUrl });
+    targets.push({ key, label, fileId: cleanFileId, directUrl: cleanUrl });
   };
 
   for (const show of Object.values(shows)) {
     if (!show) continue;
-    if (show.posterFileId) push(show.posterFileId);
-    if (show.fanartFileId) push(show.fanartFileId);
-    if (show.logoFileId) push(show.logoFileId);
+    const showName = show.meta?.title?.trim() || show.root?.name || '未知影片';
+    if (show.posterFileId) push(`${showName} · 片源海报`, show.posterFileId);
+    if (show.fanartFileId) push(`${showName} · 背景图`, show.fanartFileId);
+    if (show.logoFileId) push(`${showName} · Logo`, show.logoFileId);
     if (!show.posterFileId && !show.fanartFileId && show.fallbackImage) {
-      push(undefined, show.fallbackImage);
+      push(`${showName} · 默认封面`, undefined, show.fallbackImage);
     }
     if (Array.isArray(show.meta?.actors)) {
       for (const actor of show.meta.actors) {
         if (actor?.thumbFileId || actor?.thumb) {
-          push(actor.thumbFileId, actor.thumb);
+          push(`${showName} · 演员「${actor.name || '未知'}」`, actor.thumbFileId, actor.thumb);
         }
       }
     }
     if (Array.isArray(show.seasons)) {
       for (const season of show.seasons) {
-        for (const ep of season.episodes) {
+        const sLabel = season.label || '全部';
+        season.episodes.forEach((ep, idx) => {
           if (ep?.coverFileId || ep?.thumbUrl) {
-            push(ep.coverFileId, ep.thumbUrl);
+            const epLabel = `${showName} · ${sLabel} · ${idx + 1}、${ep.title || ep.fileName || '未知剧集'}`;
+            push(epLabel, ep.coverFileId, ep.thumbUrl);
           }
-        }
+        });
       }
     }
   }
@@ -246,37 +259,108 @@ export async function inspectCoversCacheStatus(
   return { cached, total, missing };
 }
 
+async function downloadAndVerifyCoverWithRetry(
+  item: CoverCacheTarget
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (await isCoverCachedLocally(item)) return { ok: true };
+
+  let lastReason = '下载失败';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => window.setTimeout(r, 550));
+    }
+    let remoteUrl: string | undefined;
+    if (item.fileId && isNativeCloud()) {
+      try {
+        remoteUrl = await getFileUrl(item.fileId, attempt > 0);
+      } catch (err) {
+        lastReason = err instanceof Error ? err.message : '获取云盘封面直链失败';
+        continue;
+      }
+    } else {
+      remoteUrl = item.directUrl;
+    }
+
+    if (!remoteUrl || !/^https?:\/\//i.test(remoteUrl)) {
+      lastReason = '无效图片链接';
+      continue;
+    }
+
+    if (isNativeCloud() && nativeDiskCacheSupported) {
+      try {
+        const saved = await Cloud189.cacheImage({ key: item.key, url: remoteUrl });
+        if (saved?.path) {
+          memSrcCache.set(item.key, toLocalCoverSrc(saved.path));
+          return { ok: true };
+        }
+        lastReason = '落盘路径为空';
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err || '缓存写入失败');
+        if (msg.includes('not implemented') || msg.includes('UNIMPLEMENTED')) {
+          nativeDiskCacheSupported = false;
+          memSrcCache.set(item.key, remoteUrl);
+          return { ok: true };
+        }
+        lastReason = msg;
+      }
+    } else {
+      memSrcCache.set(item.key, remoteUrl);
+      return { ok: true };
+    }
+  }
+  return { ok: false, reason: lastReason };
+}
+
 /**
  * 后台低干扰批量缓存缺失封面：
+ * - 单张失败自动刷新直链并重试 1 次；仍失败时精确记录「哪部剧/哪一集/哪个演员 + 失败原因」
  * - 支持动态降速（播放视频时仅保留 1 路温和下载并让出带宽，绝不卡顿视频播放）
- * - 每完成一张实时回调进度，不阻塞任何界面点击与切集
  */
 export async function precacheMissingCovers(
   missing: CoverCacheTarget[],
   alreadyCachedCount: number,
   totalCount: number,
   opts: {
-    onProgress: (info: { done: number; total: number; cached: number; failed: number }) => void;
+    onProgress: (info: {
+      done: number;
+      total: number;
+      cached: number;
+      failed: number;
+      failedItems: CoverCacheFailure[];
+    }) => void;
     isPlayingVideo?: () => boolean;
     signal?: { cancelled: boolean };
   }
-): Promise<{ done: number; total: number; cached: number; failed: number }> {
+): Promise<{
+  done: number;
+  total: number;
+  cached: number;
+  failed: number;
+  failedItems: CoverCacheFailure[];
+}> {
   let cursor = 0;
   let done = alreadyCachedCount;
   let cached = alreadyCachedCount;
   let failed = 0;
+  const failedItems: CoverCacheFailure[] = [];
   let lastEmitAt = 0;
 
   const emit = (force = false) => {
     const now = Date.now();
     if (!force && now - lastEmitAt < 65) return;
     lastEmitAt = now;
-    opts.onProgress({ done, total: totalCount, cached, failed });
+    opts.onProgress({
+      done,
+      total: totalCount,
+      cached,
+      failed,
+      failedItems: failedItems.slice(),
+    });
   };
 
   emit(true);
   if (missing.length === 0) {
-    return { done, total: totalCount, cached, failed };
+    return { done, total: totalCount, cached, failed, failedItems };
   }
 
   const maxWorkers = Math.min(4, missing.length);
@@ -291,15 +375,12 @@ export async function precacheMissingCovers(
         const idx = cursor++;
         if (idx >= missing.length) break;
         const item = missing[idx];
-        try {
-          await resolveCachedCover(item.fileId, item.directUrl);
-          if (memSrcCache.has(item.key)) {
-            cached += 1;
-          } else {
-            failed += 1;
-          }
-        } catch {
+        const res = await downloadAndVerifyCoverWithRetry(item);
+        if (res.ok) {
+          cached += 1;
+        } else {
           failed += 1;
+          failedItems.push({ key: item.key, label: item.label, reason: res.reason });
         }
         done += 1;
         emit(done === totalCount);
@@ -312,5 +393,5 @@ export async function precacheMissingCovers(
   );
 
   emit(true);
-  return { done, total: totalCount, cached, failed };
+  return { done, total: totalCount, cached, failed, failedItems };
 }

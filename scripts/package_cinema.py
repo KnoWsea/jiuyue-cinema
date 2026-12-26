@@ -159,9 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "「继续观看」卡片底部新增片源封面氛围背景（v1.9.2）"
+        title = "清晰版片源封面羽化底图 + 封面缓存失败明细定位（v1.9.3）"
         notes = [
-            "首页「继续观看」卡片下方文字区叠印对应片库封面的轻度虚化渐变底图，左侧暗罩保障标题清晰、右侧柔和透出节目主视觉，一眼辨识每部影片",
+            "优化「继续观看」底部片库封面：右侧按近 16:9 原比例清晰完整展示片源主海报并平滑左缘羽化，一眼辨认是哪部片",
+            "封面批量缓存新增自动重试 + 精确列出失败项对应的影片/季/剧集与具体报错原因，过滤无效非 HTTP 相对路径",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "「继续观看」片源封面氛围底图（v1.9.2）"
+        title = "清晰版片源封面底图 + 缓存失败明细（v1.9.3）"
         notes = [
-            "「继续观看」卡片底部文字区叠印对应片库封面轻虚化渐变背景，遥控器选中时自动切换纯净白底高亮",
+            "「继续观看」卡片底部右侧清晰完整展示对应片库主海报并羽化融入，辨识度更高",
+            "封面批量缓存新增自动重试与失败明细条，直接展示失败的是哪部剧哪一集及原因",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
