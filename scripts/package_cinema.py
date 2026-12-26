@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "强制 Token 登录门禁：彻底移除访客入口（v1.9.6）"
+        title = "优化设置页「重新登录」按钮单行排版（v1.9.7）"
         notes = [
-            "移除登录页底部的「访客模式浏览」入口，必须凭家庭同步 Token / 邀请链接验证后才能注册与登录进入影院，保护私人应用入口安全",
+            "将设置页天翼云盘「重新登录 / 刷新30天」精简为「重新登录」，并强制三枚操作按钮单行齐平排版，不再折行挤压图标",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "强制 Token 登录门禁（v1.9.6）"
+        title = "优化设置页「重新登录」按钮排版（v1.9.7）"
         notes = [
-            "彻底移除访客浏览入口，必须通过家庭同步 Token 验证并登录后方可使用",
+            "精简天翼云盘按钮文案为「重新登录」，三枚按钮单行齐平显示",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

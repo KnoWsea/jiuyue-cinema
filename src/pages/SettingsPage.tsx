@@ -353,15 +353,15 @@ export const SettingsPage: React.FC = () => {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             data-tv-focusable="true"
             onClick={() => void loginCloud()}
-            className="bistro-btn-primary flex-1 py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+            className="bistro-btn-primary flex-1 px-3 py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <LogIn className="h-3.5 w-3.5" />
-            {authStatus === 'logged_in' ? '重新登录 / 刷新30天' : '登录天翼云盘'}
+            <LogIn className="h-3.5 w-3.5 shrink-0" />
+            <span>{authStatus === 'logged_in' ? '重新登录' : '登录天翼云盘'}</span>
           </button>
           {syncConfig && authStatus === 'logged_in' && (
             <button
@@ -369,10 +369,10 @@ export const SettingsPage: React.FC = () => {
               data-tv-focusable="true"
               disabled={syncingCloudSession}
               onClick={() => void pushSharedCloudSessionNow(true)}
-              className="bistro-btn-soft px-3.5 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
+              className="bistro-btn-soft shrink-0 px-3 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60 whitespace-nowrap"
             >
-              <CloudUpload className={`h-3.5 w-3.5 ${syncingCloudSession ? 'animate-pulse' : ''}`} />
-              {syncingCloudSession ? '同步中…' : '同步到家庭'}
+              <CloudUpload className={`h-3.5 w-3.5 shrink-0 ${syncingCloudSession ? 'animate-pulse' : ''}`} />
+              <span>{syncingCloudSession ? '同步中…' : '同步到家庭'}</span>
             </button>
           )}
           {syncConfig && authStatus !== 'logged_in' && (
@@ -381,10 +381,10 @@ export const SettingsPage: React.FC = () => {
               data-tv-focusable="true"
               disabled={syncingCloudSession}
               onClick={() => void pullSharedCloudSessionNow(true)}
-              className="bistro-btn-soft px-3.5 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60"
+              className="bistro-btn-soft shrink-0 px-3 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 text-white disabled:opacity-60 whitespace-nowrap"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncingCloudSession ? 'animate-spin' : ''}`} />
-              {syncingCloudSession ? '拉取中…' : '拉取家庭登录态'}
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${syncingCloudSession ? 'animate-spin' : ''}`} />
+              <span>{syncingCloudSession ? '拉取中…' : '拉取家庭登录态'}</span>
             </button>
           )}
           {authStatus === 'logged_in' && (
@@ -392,7 +392,7 @@ export const SettingsPage: React.FC = () => {
               type="button"
               data-tv-focusable="true"
               onClick={() => void logoutCloud()}
-              className="bistro-btn-soft px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-white/90"
+              className="bistro-btn-soft shrink-0 px-3 py-2.5 text-xs font-extrabold inline-flex items-center gap-1 text-white/90 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
               退出
