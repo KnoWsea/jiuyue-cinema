@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import type { ShowData } from '../types';
 import { Cloud189, getFileUrl, isNativeCloud } from './cloud189';
 
 /**
@@ -138,4 +139,178 @@ export async function clearAllCoverCache(): Promise<void> {
       // ignore
     }
   }
+}
+
+export interface CoverCacheTarget {
+  key: string;
+  fileId?: string;
+  directUrl?: string;
+}
+
+/**
+ * 收集全片库所有可展示封面（片源海报 / 背景 / Logo / 演员头像 / 全部剧集封面与截帧），按 cache key 去重
+ */
+export function collectAllLibraryCovers(shows: Record<string, ShowData>): CoverCacheTarget[] {
+  const seen = new Set<string>();
+  const targets: CoverCacheTarget[] = [];
+
+  const push = (fileId?: string, directUrl?: string) => {
+    const cleanFileId = fileId?.trim() || undefined;
+    const cleanUrl = directUrl?.trim() || undefined;
+    const key = makeCoverCacheKey(cleanFileId, cleanUrl);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    targets.push({ key, fileId: cleanFileId, directUrl: cleanUrl });
+  };
+
+  for (const show of Object.values(shows)) {
+    if (!show) continue;
+    if (show.posterFileId) push(show.posterFileId);
+    if (show.fanartFileId) push(show.fanartFileId);
+    if (show.logoFileId) push(show.logoFileId);
+    if (!show.posterFileId && !show.fanartFileId && show.fallbackImage) {
+      push(undefined, show.fallbackImage);
+    }
+    if (Array.isArray(show.meta?.actors)) {
+      for (const actor of show.meta.actors) {
+        if (actor?.thumbFileId || actor?.thumb) {
+          push(actor.thumbFileId, actor.thumb);
+        }
+      }
+    }
+    if (Array.isArray(show.seasons)) {
+      for (const season of show.seasons) {
+        for (const ep of season.episodes) {
+          if (ep?.coverFileId || ep?.thumbUrl) {
+            push(ep.coverFileId, ep.thumbUrl);
+          }
+        }
+      }
+    }
+  }
+  return targets;
+}
+
+export async function isCoverCachedLocally(target: CoverCacheTarget): Promise<boolean> {
+  if (memSrcCache.has(target.key)) return true;
+  if (isNativeCloud() && nativeDiskCacheSupported) {
+    try {
+      const hit = await Cloud189.getCachedImagePath({ key: target.key });
+      if (hit?.hit && hit.path) {
+        memSrcCache.set(target.key, toLocalCoverSrc(hit.path));
+        return true;
+      }
+      return false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('not implemented') || msg.includes('UNIMPLEMENTED')) {
+        nativeDiskCacheSupported = false;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * 纯本地零网络检查所有目标封面的缓存命中情况（16 并发仅查磁盘文件存在性，数百张封面百毫秒内完成）
+ */
+export async function inspectCoversCacheStatus(
+  targets: CoverCacheTarget[],
+  signal?: { cancelled: boolean }
+): Promise<{ cached: number; total: number; missing: CoverCacheTarget[] }> {
+  const total = targets.length;
+  if (total === 0) return { cached: 0, total: 0, missing: [] };
+
+  let cursor = 0;
+  let cached = 0;
+  const missing: CoverCacheTarget[] = [];
+  const workers = Math.min(16, total);
+
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (!signal?.cancelled) {
+        const idx = cursor++;
+        if (idx >= total) break;
+        const item = targets[idx];
+        const hit = await isCoverCachedLocally(item);
+        if (hit) {
+          cached += 1;
+        } else {
+          missing.push(item);
+        }
+      }
+    })
+  );
+
+  return { cached, total, missing };
+}
+
+/**
+ * 后台低干扰批量缓存缺失封面：
+ * - 支持动态降速（播放视频时仅保留 1 路温和下载并让出带宽，绝不卡顿视频播放）
+ * - 每完成一张实时回调进度，不阻塞任何界面点击与切集
+ */
+export async function precacheMissingCovers(
+  missing: CoverCacheTarget[],
+  alreadyCachedCount: number,
+  totalCount: number,
+  opts: {
+    onProgress: (info: { done: number; total: number; cached: number; failed: number }) => void;
+    isPlayingVideo?: () => boolean;
+    signal?: { cancelled: boolean };
+  }
+): Promise<{ done: number; total: number; cached: number; failed: number }> {
+  let cursor = 0;
+  let done = alreadyCachedCount;
+  let cached = alreadyCachedCount;
+  let failed = 0;
+  let lastEmitAt = 0;
+
+  const emit = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastEmitAt < 65) return;
+    lastEmitAt = now;
+    opts.onProgress({ done, total: totalCount, cached, failed });
+  };
+
+  emit(true);
+  if (missing.length === 0) {
+    return { done, total: totalCount, cached, failed };
+  }
+
+  const maxWorkers = Math.min(4, missing.length);
+  await Promise.all(
+    Array.from({ length: maxWorkers }, async (_, workerIdx) => {
+      while (!opts.signal?.cancelled) {
+        // 观影期间让额外 worker 短暂休眠，只留 0 号 worker 低速后台拉取，保障视频原画零卡顿
+        if (workerIdx > 0 && opts.isPlayingVideo?.()) {
+          await new Promise((r) => window.setTimeout(r, 350));
+          continue;
+        }
+        const idx = cursor++;
+        if (idx >= missing.length) break;
+        const item = missing[idx];
+        try {
+          await resolveCachedCover(item.fileId, item.directUrl);
+          if (memSrcCache.has(item.key)) {
+            cached += 1;
+          } else {
+            failed += 1;
+          }
+        } catch {
+          failed += 1;
+        }
+        done += 1;
+        emit(done === totalCount);
+
+        if (opts.isPlayingVideo?.()) {
+          await new Promise((r) => window.setTimeout(r, 120));
+        }
+      }
+    })
+  );
+
+  emit(true);
+  return { done, total: totalCount, cached, failed };
 }

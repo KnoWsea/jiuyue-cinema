@@ -3,9 +3,11 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
   Check,
+  CheckCircle2,
   Cloud,
   Film,
   FolderHeart,
+  ImageDown,
   Loader2,
   LogIn,
   Play,
@@ -52,6 +54,8 @@ export const HomePage: React.FC = () => {
     scanningIds,
     discoveringRoots,
     discoverAndScanBackupRoots,
+    coverCacheState,
+    startCacheAllCovers,
     progressMap,
     availableUpdate,
     navigate,
@@ -66,6 +70,12 @@ export const HomePage: React.FC = () => {
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
   const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [coverBtnHovered, setCoverBtnHovered] = useState(false);
+
+  const coverPct =
+    coverCacheState.total > 0
+      ? Math.min(100, Math.max(0, Math.round((coverCacheState.done / coverCacheState.total) * 100)))
+      : 0;
 
   const trimmedQuery = searchQuery.trim();
   const searchResult = useMemo(
@@ -165,15 +175,15 @@ export const HomePage: React.FC = () => {
     <div
       className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-5`}
     >
-      {/* 舒展顶栏：第一行只放品牌与刷新，第二行放云盘状态与账号胶囊，彻底消除手机端挤压 */}
+      {/* 舒展顶栏：第一行只放品牌与操作按钮，第二行放云盘状态与账号胶囊，彻底消除手机端挤压 */}
       <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <PetMascot variant="duo" className="h-10 w-10 rounded-xl border border-white/20" />
             <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
           </div>
 
-          <div ref={topBarRef} data-tv-row="true" className="flex items-center gap-2 shrink-0">
+          <div ref={topBarRef} data-tv-row="true" className="flex items-start gap-2 shrink-0">
             {isTv && (
               <>
                 <button
@@ -212,6 +222,80 @@ export const HomePage: React.FC = () => {
                   <span>{accountSession ? accountSession.username : '登录'}</span>
                 </button>
               </>
+            )}
+
+            {cloudLoggedIn && (
+              <div
+                className="relative flex flex-col items-stretch"
+                onMouseEnter={() => setCoverBtnHovered(true)}
+                onMouseLeave={() => setCoverBtnHovered(false)}
+              >
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onFocus={() => setCoverBtnHovered(true)}
+                  onBlur={() => setCoverBtnHovered(false)}
+                  onClick={() => void startCacheAllCovers()}
+                  title={
+                    coverCacheState.allCached
+                      ? '已经缓存所有封面'
+                      : '后台缓存全部片库封面，不影响观影'
+                  }
+                  aria-label={coverCacheState.allCached ? '已经缓存所有封面' : '缓存所有封面'}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border transition-colors ${
+                    coverCacheState.allCached && !coverCacheState.running
+                      ? 'bg-[#2E9E6B]/22 text-[#A7F3CB] border-[#2E9E6B]/45 hover:bg-[#2E9E6B]/30'
+                      : 'bistro-btn-soft'
+                  }`}
+                >
+                  {coverCacheState.running ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4]" />
+                  ) : coverCacheState.allCached ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4]" />
+                  ) : (
+                    <ImageDown className="h-3.5 w-3.5" />
+                  )}
+                  <span className={isTv ? '' : 'hidden sm:inline'}>
+                    {coverCacheState.running ? `缓存中 ${coverPct}%` : '缓存所有封面'}
+                  </span>
+                  {!isTv && (
+                    <span className="sm:hidden">
+                      {coverCacheState.running ? `${coverPct}%` : '缓存封面'}
+                    </span>
+                  )}
+                </button>
+
+                {/* 已全部缓存时，hover / 遥控器聚焦立即浮现明确提示 */}
+                {coverBtnHovered && coverCacheState.allCached && !coverCacheState.running && (
+                  <div
+                    role="tooltip"
+                    className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#2E9E6B]/50 px-2.5 py-1 text-[11px] font-extrabold text-[#A7F3CB] shadow-lg"
+                    style={{ backgroundColor: 'rgba(13, 22, 34, 0.96)' }}
+                  >
+                    已经缓存所有封面
+                  </div>
+                )}
+
+                {/* 点击后在按钮正下方展示后台下载进度条（不阻挡点选其他视频观看） */}
+                {(coverCacheState.running || coverCacheState.checking) && (
+                  <div className="pointer-events-none mt-1.5 w-full min-w-[104px] space-y-0.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                      <div
+                        className="h-full rounded-full bg-[#8CE6B4] transition-all duration-150"
+                        style={{ width: `${coverCacheState.checking ? 12 : Math.max(4, coverPct)}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-bold text-white/75 tabular-nums leading-none">
+                      <span>
+                        {coverCacheState.checking
+                          ? '检查中…'
+                          : `${coverCacheState.done}/${coverCacheState.total}`}
+                      </span>
+                      <span>{coverPct}%</span>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             {cloudLoggedIn ? (

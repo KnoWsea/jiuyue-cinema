@@ -323,6 +323,9 @@ function findAdjacentInRowFast(row: HTMLElement, active: HTMLElement, dir: 'left
     let cur: Element | null = dir === 'right' ? active.nextElementSibling : active.previousElementSibling;
     while (cur) {
       if (isDirectlyFocusable(cur)) return cur;
+      // 兼容被包裹在容器 div 内的焦点按钮（如顶栏带进度条/提示气泡的「缓存所有封面」按钮）
+      const nested = cur.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (nested && isVisibleFocusable(nested)) return nested;
       cur = dir === 'right' ? cur.nextElementSibling : cur.previousElementSibling;
     }
     return null;

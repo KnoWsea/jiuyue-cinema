@@ -14,6 +14,7 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
+import android.view.KeyEvent;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.BridgeActivity;
@@ -61,6 +62,20 @@ public class MainActivity extends BridgeActivity {
             pipReceiverRegistered = false;
         }
         super.onDestroy();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // 投影仪遥控器菜单键（KEYCODE_MENU = 82）：避免被安卓系统吞掉，直接透传给前端用于快捷清空搜索等操作
+        if (event != null
+            && event.getAction() == KeyEvent.ACTION_DOWN
+            && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+            if (getBridge() != null) {
+                getBridge().triggerWindowJSEvent("jyc-tv-menu-key");
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

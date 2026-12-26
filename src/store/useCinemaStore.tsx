@@ -35,6 +35,11 @@ import {
   saveEpisodeDurationsBatch,
 } from '../engine/durationCache';
 import { idbGet, idbSet } from '../engine/durableStore';
+import {
+  collectAllLibraryCovers,
+  inspectCoversCacheStatus,
+  precacheMissingCovers,
+} from '../engine/imageCache';
 import { discoverBackupVideoRoots, scanShow } from '../engine/library';
 import {
   CINEMA_APP_VERSION,
@@ -104,6 +109,16 @@ function saveJson(key: string, value: unknown): void {
   }
 }
 
+export interface CoverCacheJobState {
+  running: boolean;
+  checking: boolean;
+  total: number;
+  done: number;
+  cached: number;
+  failed: number;
+  allCached: boolean;
+}
+
 interface CinemaContextValue {
   // 环境与路由
   isTv: boolean;
@@ -149,6 +164,10 @@ interface CinemaContextValue {
   scanRoot: (rootId: string, silent?: boolean) => Promise<void>;
   scanAllRoots: (silent?: boolean) => Promise<void>;
   discoverAndScanBackupRoots: (silent?: boolean) => Promise<void>;
+
+  // 全片库封面后台缓存（跨页面常驻，不阻塞视频点选与播放）
+  coverCacheState: CoverCacheJobState;
+  startCacheAllCovers: () => Promise<void>;
 
   // 播放进度（按账号完全隔离）
   progressMap: Record<string, PlaybackProgress>;
@@ -233,6 +252,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [discoveringRoots, setDiscoveringRoots] = useState(false);
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
+
+  const [coverCacheState, setCoverCacheState] = useState<CoverCacheJobState>({
+    running: false,
+    checking: false,
+    total: 0,
+    done: 0,
+    cached: 0,
+    failed: 0,
+    allCached: false,
+  });
+  const coverCacheRunningRef = useRef(false);
+  const coverInspectSignalRef = useRef<{ cancelled: boolean } | null>(null);
 
   // 按当前登录用户加载专属播放进度桶（未登录则用本机访客桶）
   const [progressMap, setProgressMap] = useState<Record<string, PlaybackProgress>>(() =>
@@ -1446,6 +1477,145 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [checkForUpdate, discoverAndScanBackupRoots, syncAccountNow, tryAdoptSharedCloudSession]);
 
+  // 片库变更或登录成功后，纯本地静默校验封面缓存命中状态（零网络请求，即时更新「已经缓存所有封面」提示）
+  useEffect(() => {
+    if (authStatus !== 'logged_in') {
+      setCoverCacheState({
+        running: false,
+        checking: false,
+        total: 0,
+        done: 0,
+        cached: 0,
+        failed: 0,
+        allCached: false,
+      });
+      return;
+    }
+    if (coverCacheRunningRef.current) return;
+    const targets = collectAllLibraryCovers(shows);
+    if (targets.length === 0) {
+      setCoverCacheState((prev) =>
+        prev.running
+          ? prev
+          : { running: false, checking: false, total: 0, done: 0, cached: 0, failed: 0, allCached: false }
+      );
+      return;
+    }
+    if (coverInspectSignalRef.current) {
+      coverInspectSignalRef.current.cancelled = true;
+    }
+    const signal = { cancelled: false };
+    coverInspectSignalRef.current = signal;
+    const timer = window.setTimeout(() => {
+      void inspectCoversCacheStatus(targets, signal).then((res) => {
+        if (signal.cancelled || coverCacheRunningRef.current) return;
+        setCoverCacheState({
+          running: false,
+          checking: false,
+          total: res.total,
+          done: res.cached,
+          cached: res.cached,
+          failed: 0,
+          allCached: res.total > 0 && res.missing.length === 0,
+        });
+      });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      signal.cancelled = true;
+    };
+  }, [authStatus, shows]);
+
+  const startCacheAllCovers = useCallback(async () => {
+    if (coverCacheRunningRef.current) {
+      showToast('正在后台缓存封面，可直接点选影片观看');
+      return;
+    }
+    const targets = collectAllLibraryCovers(showsRef.current);
+    if (targets.length === 0) {
+      showToast('当前片库暂无可缓存的封面');
+      return;
+    }
+    if (coverInspectSignalRef.current) {
+      coverInspectSignalRef.current.cancelled = true;
+    }
+    coverCacheRunningRef.current = true;
+    setCoverCacheState((prev) => ({
+      ...prev,
+      checking: true,
+      running: true,
+      total: targets.length,
+    }));
+
+    try {
+      const inspected = await inspectCoversCacheStatus(targets);
+      if (inspected.missing.length === 0) {
+        setCoverCacheState({
+          running: false,
+          checking: false,
+          total: inspected.total,
+          done: inspected.total,
+          cached: inspected.total,
+          failed: 0,
+          allCached: true,
+        });
+        showToast('已经缓存所有封面');
+        return;
+      }
+
+      setCoverCacheState({
+        running: true,
+        checking: false,
+        total: inspected.total,
+        done: inspected.cached,
+        cached: inspected.cached,
+        failed: 0,
+        allCached: false,
+      });
+
+      const finalRes = await precacheMissingCovers(
+        inspected.missing,
+        inspected.cached,
+        inspected.total,
+        {
+          isPlayingVideo: () => routeStackRef.current[routeStackRef.current.length - 1]?.name === 'player',
+          onProgress: (info) => {
+            setCoverCacheState({
+              running: true,
+              checking: false,
+              total: info.total,
+              done: info.done,
+              cached: info.cached,
+              failed: info.failed,
+              allCached: false,
+            });
+          },
+        }
+      );
+
+      const allOk = finalRes.total > 0 && finalRes.failed === 0 && finalRes.cached >= finalRes.total;
+      setCoverCacheState({
+        running: false,
+        checking: false,
+        total: finalRes.total,
+        done: finalRes.done,
+        cached: finalRes.cached,
+        failed: finalRes.failed,
+        allCached: allOk,
+      });
+      showToast(
+        allOk
+          ? `已缓存全部 ${finalRes.total} 张封面`
+          : `封面缓存完成：${finalRes.cached}/${finalRes.total}（${finalRes.failed} 张可稍后重试）`
+      );
+    } catch {
+      setCoverCacheState((prev) => ({ ...prev, running: false, checking: false }));
+      showToast('缓存封面中断，请稍后重试');
+    } finally {
+      coverCacheRunningRef.current = false;
+    }
+  }, [showToast]);
+
   const value: CinemaContextValue = {
     isTv,
     deviceModel,
@@ -1484,6 +1654,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     scanRoot,
     scanAllRoots,
     discoverAndScanBackupRoots,
+    coverCacheState,
+    startCacheAllCovers,
     progressMap,
     recordProgress,
     prefs,

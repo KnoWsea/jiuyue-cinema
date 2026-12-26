@@ -159,9 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复投影仪应用内更新兼容性 + 黑金影院图标（v1.8.8）"
+        title = "一键后台缓存所有封面 + 投影仪搜索遥控增强（v1.8.9）"
         notes = [
-            "修复部分投影仪/电视 ROM 因缺少未知来源设置页或系统安装 Intent 导致更新报错「No Activity found to handle Intent」的问题，新增多策略安装器与 PackageInstaller 会话降级 + 自动热更兜底",
+            "顶栏新增「缓存所有封面」按钮与按钮下方实时进度条（后台低干扰缓存，不阻塞观影；全部缓存后悬停/聚焦提示「已经缓存所有封面」）",
+            "修复投影仪退出搜索输入框后按右键无法选中清空按钮的问题，并支持遥控器「菜单键」一键清空搜索内容",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪更新报错 + 全新黑金 TV 图标（v1.8.8）"
+        title = "一键后台缓存封面 + 遥控菜单键清空搜索（v1.8.9）"
         notes = [
-            "修复投影仪 ROM 阉割未知来源设置页/安装 Intent 导致报错「No Activity found to handle Intent」的问题，新增多策略安装器 + PackageInstaller 会话 + 自动热更兜底",
+            "顶栏新增「缓存所有封面」按钮与下方实时进度条（边看片边缓存，全部缓存后聚焦/悬停提示「已经缓存所有封面」）",
+            "修复搜索框退出输入后按右键无法选中清空按钮的问题，绑定遥控器「菜单键」一键清空搜索文字",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
