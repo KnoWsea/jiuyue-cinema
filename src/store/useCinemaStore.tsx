@@ -994,7 +994,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAccountSession(null);
     const guest = loadLocalProgress(null);
     setProgressMap(guest);
-    showToast('已解绑家庭同步库并切回本机访客进度');
+    showToast('已解绑家庭同步库，请重新验证 Token 登录');
   }, [showToast]);
 
   const syncAccountNow = useCallback(
@@ -1145,7 +1145,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAccountSession(null);
     const guestProgress = loadLocalProgress(null);
     setProgressMap(guestProgress);
-    showToast('已退出账号，切换回本机访客模式');
+    showToast('已退出账号，请重新登录');
   }, [showToast]);
 
   const addRoot = useCallback(

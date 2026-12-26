@@ -192,7 +192,7 @@ export const SettingsPage: React.FC = () => {
               {accountSession.username} · 独立档案
             </span>
           ) : (
-            <span className="text-[10px] font-bold text-white/65">本机访客模式</span>
+            <span className="text-[10px] font-bold text-white/65">未登录账号</span>
           )}
         </div>
 

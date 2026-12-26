@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { AccountAuthModal } from './components/AccountAuthModal';
 import { BottomNav, type CinemaTab } from './components/BottomNav';
 import { CinemaUpdateBanner } from './components/CinemaUpdateBanner';
@@ -17,15 +17,14 @@ const MainShell: React.FC = () => {
     switchTab,
     toastMessage,
     availableUpdate,
+    syncConfig,
     accountSession,
     accountModalOpen,
     closeAccountModal,
   } = useCinema();
 
-  const [guestSkipped, setGuestSkipped] = useState(false);
-
-  // 未登录账号时默认先展示登录页（与老丢丢背诵一致），保留访客跳过入口方便临时使用
-  const showAuthGate = !accountSession && !guestSkipped;
+  // 强制门禁：必须先通过家庭 Token 激活同步库并完成账号登录，无任何访客绕过入口
+  const showAuthGate = !syncConfig || !accountSession;
 
   const isPlayer = route.name === 'player';
   const isShowDetail = route.name === 'show';
@@ -43,7 +42,7 @@ const MainShell: React.FC = () => {
             </div>
           </div>
         )}
-        <AuthGatePage onSkipGuest={() => setGuestSkipped(true)} />
+        <AuthGatePage />
       </div>
     );
   }

@@ -14,16 +14,12 @@ import { DEFAULT_SYNC_REPO, parseAccountSyncInput } from '../engine/accountSyncS
 import { readClipboardTextSafe } from '../engine/otaService';
 import { useCinema } from '../store/useCinemaStore';
 
-interface AuthGatePageProps {
-  onSkipGuest: () => void;
-}
-
 /**
- * 未登录时默认全屏展示的账号登录 / 注册页（对齐「老丢丢背诵」AuthGatePage）：
- * - 共用私有同步库 KnoWsea/wenzhi-memo-sync，支持直接粘贴背诵 LDD1:... 邀请链接激活
+ * 强制账号登录 / 注册门禁页（对齐「老丢丢背诵」，无任何访客入口）：
+ * - 必须先通过家庭同步 Token 或 LDD1:/JYC1: 邀请链接激活私有同步库，才能登录或注册
  * - 已有老丢丢背诵账号可直接同用户名密码登录，自动开启个人独立影院观影进度
  */
-export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
+export const AuthGatePage: React.FC = () => {
   const { syncConfig, activateSyncByInput, loginAccount, registerAccount, showToast } = useCinema();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -312,16 +308,9 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ onSkipGuest }) => {
           </button>
         </form>
 
-        <div className="text-center">
-          <button
-            type="button"
-            data-tv-focusable="true"
-            onClick={onSkipGuest}
-            className="text-xs font-bold text-white/70 hover:text-white underline underline-offset-4 cursor-pointer"
-          >
-            暂不登录，先以访客模式浏览
-          </button>
-        </div>
+        <p className="text-center text-[11px] font-bold text-white/55">
+          仅限持家庭同步 Token 成员注册与登录 · 登录一次后本机自动记住账号
+        </p>
       </div>
     </div>
   );
