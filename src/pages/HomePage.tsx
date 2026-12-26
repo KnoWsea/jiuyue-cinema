@@ -175,15 +175,15 @@ export const HomePage: React.FC = () => {
     <div
       className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-5`}
     >
-      {/* 舒展顶栏：第一行只放品牌与操作按钮，第二行放云盘状态与账号胶囊，彻底消除手机端挤压 */}
-      <header className="bistro-card p-3.5 md:p-4 space-y-2.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <PetMascot variant="duo" className="h-10 w-10 rounded-xl border border-white/20" />
-            <h1 className="text-lg font-extrabold text-white whitespace-nowrap">四宝影院</h1>
+      {/* 舒展顶栏：第一行只放品牌与操作按钮，第二行放云盘状态与账号胶囊，彻底消除手机端挤压与遮挡 */}
+      <header className="bistro-card p-3 sm:p-3.5 md:p-4 space-y-2.5">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-9 sm:h-10">
+            <PetMascot variant="duo" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-white/20 shrink-0" />
+            <h1 className="text-base sm:text-lg font-extrabold text-white whitespace-nowrap leading-none">四宝影院</h1>
           </div>
 
-          <div ref={topBarRef} data-tv-row="true" className="flex items-start gap-2 shrink-0">
+          <div ref={topBarRef} data-tv-row="true" className="flex items-start gap-1.5 sm:gap-2 shrink-0">
             {isTv && (
               <>
                 <button
@@ -191,7 +191,7 @@ export const HomePage: React.FC = () => {
                   type="button"
                   data-tv-focusable="true"
                   onClick={() => switchTab('library')}
-                  className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                  className="bistro-btn-soft inline-flex items-center gap-1.5 h-9 px-3 text-xs font-extrabold whitespace-nowrap"
                 >
                   <FolderHeart className="h-3.5 w-3.5" />
                   <span>目录</span>
@@ -200,7 +200,7 @@ export const HomePage: React.FC = () => {
                   type="button"
                   data-tv-focusable="true"
                   onClick={() => switchTab('settings')}
-                  className="relative bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                  className="relative bistro-btn-soft inline-flex items-center gap-1.5 h-9 px-3 text-xs font-extrabold whitespace-nowrap"
                 >
                   <Settings className="h-3.5 w-3.5" />
                   <span>设置</span>
@@ -212,7 +212,7 @@ export const HomePage: React.FC = () => {
                   type="button"
                   data-tv-focusable="true"
                   onClick={openAccountModal}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl h-9 px-3 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
                     accountSession
                       ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
                       : 'bg-white/12 text-white/90 border-white/20'
@@ -242,18 +242,18 @@ export const HomePage: React.FC = () => {
                       : '后台缓存全部片库封面，不影响观影'
                   }
                   aria-label={coverCacheState.allCached ? '已经缓存所有封面' : '缓存所有封面'}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap border transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold cursor-pointer whitespace-nowrap border transition-colors tabular-nums ${
                     coverCacheState.allCached && !coverCacheState.running
                       ? 'bg-[#2E9E6B]/22 text-[#A7F3CB] border-[#2E9E6B]/45 hover:bg-[#2E9E6B]/30'
                       : 'bistro-btn-soft'
                   }`}
                 >
                   {coverCacheState.running ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4]" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4] shrink-0" />
                   ) : coverCacheState.allCached ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4]" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4] shrink-0" />
                   ) : (
-                    <ImageDown className="h-3.5 w-3.5" />
+                    <ImageDown className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span className={isTv ? '' : 'hidden sm:inline'}>
                     {coverCacheState.running ? `缓存中 ${coverPct}%` : '缓存所有封面'}
@@ -278,20 +278,20 @@ export const HomePage: React.FC = () => {
 
                 {/* 点击后在按钮正下方展示后台下载进度条（不阻挡点选其他视频观看） */}
                 {(coverCacheState.running || coverCacheState.checking) && (
-                  <div className="pointer-events-none mt-1.5 w-full min-w-[104px] space-y-0.5">
+                  <div className="pointer-events-none mt-1.5 w-full space-y-0.5">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                       <div
                         className="h-full rounded-full bg-[#8CE6B4] transition-all duration-150"
                         style={{ width: `${coverCacheState.checking ? 12 : Math.max(4, coverPct)}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-bold text-white/75 tabular-nums leading-none">
+                    <div className="flex items-center justify-center sm:justify-between text-[10px] font-bold text-white/75 tabular-nums leading-none">
                       <span>
                         {coverCacheState.checking
                           ? '检查中…'
                           : `${coverCacheState.done}/${coverCacheState.total}`}
                       </span>
-                      <span>{coverPct}%</span>
+                      <span className="hidden sm:inline">{coverPct}%</span>
                     </div>
                   </div>
                 )}
@@ -304,7 +304,7 @@ export const HomePage: React.FC = () => {
                 data-tv-focusable="true"
                 disabled={anyScanning}
                 onClick={() => void discoverAndScanBackupRoots(false)}
-                className="bistro-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+                className="bistro-btn-soft inline-flex items-center gap-1 sm:gap-1.5 h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
                 aria-label="刷新片库"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
@@ -315,7 +315,7 @@ export const HomePage: React.FC = () => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => void loginCloud()}
-                className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-extrabold whitespace-nowrap"
+                className="bistro-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-extrabold whitespace-nowrap"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>登录云盘</span>

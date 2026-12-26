@@ -159,10 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "搜索菜单键逐字删除 + 搜索框聚焦尺寸统一（v1.9.0）"
+        title = "优化手机端顶栏「缓存封面」按钮排版（v1.9.1）"
         notes = [
-            "投影仪遥控器「菜单键」改为逐字删除（退格，长按可连续删字）；右侧「清空」按钮保留一键全部清空",
-            "统一搜索框聚焦态与点击输入态的尺寸与高亮样式，彻底消除切入/退出输入态时的缩放跳动",
+            "修复窄屏手机端点击「缓存封面」出现进度条时轻微遮挡「四宝影院」标题的问题，统一顶栏图标与按钮高度，排版更舒展对齐",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "菜单键逐字删除 + 搜索框聚焦尺寸统一（v1.9.0）"
+        title = "顶栏图标与按钮对齐优化（v1.9.1）"
         notes = [
-            "遥控器「菜单键」改为逐字删除（退格，长按连续删字），右侧「清空」按钮一键全部清空",
-            "悬停聚焦搜索框与点击确认后输入框尺寸完全一致，无放大跳动",
+            "统一顶栏标题、封面缓存按钮与刷新按钮的高度与间距，整体视觉更齐整",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
