@@ -121,6 +121,13 @@ export interface CoverCacheJobState {
   allCached: boolean;
 }
 
+export interface HomeReturnSnapshot {
+  scrollY: number;
+  searchQuery: string;
+  focusKey: string;
+  pendingRestore: boolean;
+}
+
 interface CinemaContextValue {
   // 环境与路由
   isTv: boolean;
@@ -129,6 +136,9 @@ interface CinemaContextValue {
   navigate: (next: Route) => void;
   goBack: () => boolean;
   switchTab: (tab: 'home' | 'library' | 'settings') => void;
+  saveHomeReturnState: (patch: { scrollY?: number; searchQuery?: string; focusKey?: string }) => void;
+  peekHomeReturnState: () => HomeReturnSnapshot | null;
+  consumeHomeReturnState: () => void;
 
   // 天翼云盘会话与 30 天有效期追踪（支持家庭私有仓加密共享登录态）
   authStatus: 'checking' | 'logged_in' | 'logged_out';
@@ -211,6 +221,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const route = routeStack[routeStack.length - 1];
   const routeStackRef = useRef(routeStack);
   routeStackRef.current = routeStack;
+  const homeReturnRef = useRef<HomeReturnSnapshot | null>(null);
 
   // 天翼云盘状态 + 30天有效期元数据
   const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>('checking');
@@ -462,9 +473,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const isTv = useMemo(() => IS_TV_EDITION || detectedTv, [detectedTv]);
 
-  // TV 模式下每次切换路由自动聚焦第一个可聚焦控件
+  // TV 模式下每次切换路由自动聚焦第一个可聚焦控件（若返回首页且有待恢复的点击卡片，交给 HomePage 精准定位）
   useEffect(() => {
     if (!isTv || route.name === 'player') return;
+    if (route.name === 'home' && homeReturnRef.current?.pendingRestore) return;
     const t = window.setTimeout(() => {
       const first = document.querySelector<HTMLElement>('[data-tv-focusable="true"]');
       if (first) first.focus({ preventScroll: true });
@@ -491,11 +503,52 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const saveHomeReturnState = useCallback(
+    (patch: { scrollY?: number; searchQuery?: string; focusKey?: string }) => {
+      const sy =
+        typeof patch.scrollY === 'number'
+          ? patch.scrollY
+          : Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+      homeReturnRef.current = {
+        scrollY: Math.max(0, sy),
+        searchQuery: patch.searchQuery ?? homeReturnRef.current?.searchQuery ?? '',
+        focusKey: patch.focusKey ?? homeReturnRef.current?.focusKey ?? '',
+        pendingRestore: true,
+      };
+    },
+    []
+  );
+
+  const peekHomeReturnState = useCallback(() => homeReturnRef.current, []);
+
+  const consumeHomeReturnState = useCallback(() => {
+    if (homeReturnRef.current) {
+      homeReturnRef.current = { ...homeReturnRef.current, pendingRestore: false };
+    }
+  }, []);
+
   const navigate = useCallback((next: Route) => {
     setRouteStack((prev) => [...prev, next]);
   }, []);
 
   const switchTab = useCallback((tab: 'home' | 'library' | 'settings') => {
+    const cur = routeStackRef.current[routeStackRef.current.length - 1];
+    if (tab === 'home' && cur?.name === 'home') {
+      // 已在片库首页时再次点击底部「片库」图标：平滑回到顶部
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (tab !== 'home' && cur?.name === 'home') {
+      const sy = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+      if (sy > 0 && !homeReturnRef.current?.pendingRestore) {
+        homeReturnRef.current = {
+          scrollY: sy,
+          searchQuery: homeReturnRef.current?.searchQuery || '',
+          focusKey: homeReturnRef.current?.focusKey || '',
+          pendingRestore: true,
+        };
+      }
+    }
     setRouteStack([{ name: tab }]);
   }, []);
 
@@ -1653,6 +1706,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     navigate,
     goBack,
     switchTab,
+    saveHomeReturnState,
+    peekHomeReturnState,
+    consumeHomeReturnState,
     authStatus,
     user,
     cloudSession,

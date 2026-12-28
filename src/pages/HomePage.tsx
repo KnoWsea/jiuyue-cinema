@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -63,6 +63,9 @@ export const HomePage: React.FC = () => {
     availableUpdate,
     navigate,
     switchTab,
+    saveHomeReturnState,
+    peekHomeReturnState,
+    consumeHomeReturnState,
   } = useCinema();
 
   const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
@@ -71,9 +74,91 @@ export const HomePage: React.FC = () => {
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const topTabBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    const snap = peekHomeReturnState();
+    return snap?.pendingRestore ? snap.searchQuery || '' : '';
+  });
+  const [restoredHighlightKey, setRestoredHighlightKey] = useState<string | null>(null);
   const [coverBtnHovered, setCoverBtnHovered] = useState(false);
+
+  const openFromHome = useCallback(
+    (focusKey: string, nextRoute: Parameters<typeof navigate>[0]) => {
+      const sy = Math.max(
+        window.scrollY || 0,
+        document.documentElement.scrollTop || 0,
+        document.body.scrollTop || 0
+      );
+      saveHomeReturnState({ scrollY: sy, searchQuery, focusKey });
+      navigate(nextRoute);
+    },
+    [navigate, saveHomeReturnState, searchQuery]
+  );
+
+  // 从详情页 / 播放页返回片库首页时，自动定位回刚才点击进去的影片位置并恢复焦点/高亮点击态
+  useLayoutEffect(() => {
+    const snap = peekHomeReturnState();
+    if (!snap?.pendingRestore) return;
+
+    const applyScroll = (y: number) => {
+      window.scrollTo(0, y);
+      document.documentElement.scrollTop = y;
+      document.body.scrollTop = y;
+    };
+
+    const restoreOnce = (finalize: boolean) => {
+      if (snap.scrollY > 0) {
+        applyScroll(snap.scrollY);
+      }
+      const targetEl = snap.focusKey ? cardRefs.current[snap.focusKey] : null;
+      if (targetEl) {
+        const rect = targetEl.getBoundingClientRect();
+        const vh = window.innerHeight || 720;
+        // 若因继续观看行新增/高度变化导致该卡片偏出可视区，自动微调滚动使其稳稳落在视野中上部
+        if (rect.top < 36 || rect.bottom > vh - 56) {
+          const curY = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
+          const desiredY = Math.max(0, curY + rect.top - Math.round(vh * 0.32));
+          applyScroll(desiredY);
+        }
+        // 若位于横向继续观看行，顺便水平滚入视野
+        const hRow = targetEl.closest<HTMLElement>('[data-tv-row="true"]');
+        if (hRow && hRow.scrollWidth > hRow.clientWidth + 4) {
+          const maxLeft = Math.max(0, hRow.scrollWidth - hRow.clientWidth);
+          const centered = targetEl.offsetLeft + targetEl.offsetWidth / 2 - hRow.clientWidth / 2;
+          hRow.scrollLeft = Math.max(0, Math.min(maxLeft, centered));
+        }
+        if (isTv) {
+          targetEl.focus({ preventScroll: true });
+          const prevs = document.getElementsByClassName('tv-focused');
+          for (let i = prevs.length - 1; i >= 0; i--) {
+            if (prevs[i] !== targetEl) prevs[i].classList.remove('tv-focused');
+          }
+          targetEl.classList.add('tv-focused');
+        } else if (finalize && snap.focusKey) {
+          setRestoredHighlightKey(snap.focusKey);
+        }
+      }
+      if (finalize) {
+        consumeHomeReturnState();
+      }
+    };
+
+    restoreOnce(false);
+    const raf = window.requestAnimationFrame(() => restoreOnce(false));
+    const t1 = window.setTimeout(() => restoreOnce(true), 70);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
+    };
+  }, [consumeHomeReturnState, isTv, peekHomeReturnState]);
+
+  // 手机/桌面端返回后的轻微高亮定位提示，950ms 后自然淡出
+  useEffect(() => {
+    if (!restoredHighlightKey) return;
+    const t = window.setTimeout(() => setRestoredHighlightKey(null), 950);
+    return () => window.clearTimeout(t);
+  }, [restoredHighlightKey]);
 
   const coverPct =
     coverCacheState.total > 0
@@ -502,10 +587,14 @@ export const HomePage: React.FC = () => {
                       >
                         {searchResult.shows.map(({ root, show, matchHint }) => {
                           const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
-                          const openShow = () => navigate({ name: 'show', rootId: root.id });
+                          const focusKey = `search-show:${root.id}`;
+                          const openShow = () => openFromHome(focusKey, { name: 'show', rootId: root.id });
                           return (
                             <div
                               key={root.id}
+                              ref={(el) => {
+                                cardRefs.current[focusKey] = el;
+                              }}
                               role="button"
                               tabIndex={0}
                               data-tv-focusable="true"
@@ -516,7 +605,9 @@ export const HomePage: React.FC = () => {
                                   openShow();
                                 }
                               }}
-                              className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
+                              className={`tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full transition-shadow duration-300 ${
+                                restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
+                              }`}
                             >
                               <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'h-48 sm:h-52'}`}>
                                 <CloudImage
@@ -576,8 +667,9 @@ export const HomePage: React.FC = () => {
                           const playedSec = watched ? totalDur : prog?.position || 0;
                           const durationLabel = formatProgressDurationPair(playedSec, totalDur);
                           const showName = getShowDisplayTitles(show.root.name, show.meta).primary;
+                          const focusKey = `search-ep:${show.root.id}:${episode.fileId}`;
                           const openEp = () =>
-                            navigate({
+                            openFromHome(focusKey, {
                               name: 'player',
                               rootId: show.root.id,
                               seasonKey: season.key,
@@ -586,6 +678,9 @@ export const HomePage: React.FC = () => {
                           return (
                             <div
                               key={`${show.root.id}_${episode.fileId}`}
+                              ref={(el) => {
+                                cardRefs.current[focusKey] = el;
+                              }}
                               role="button"
                               tabIndex={0}
                               data-tv-focusable="true"
@@ -596,7 +691,9 @@ export const HomePage: React.FC = () => {
                                   openEp();
                                 }
                               }}
-                              className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
+                              className={`tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full transition-shadow duration-300 ${
+                                restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
+                              }`}
                             >
                               <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                                 <CloudImage
@@ -667,8 +764,9 @@ export const HomePage: React.FC = () => {
                       ? Math.min(100, Math.max(4, Math.round((progress.position / totalDur) * 100)))
                       : 8;
                   const durationLabel = formatProgressDurationPair(progress.position, totalDur);
+                  const focusKey = `continue:${show.root.id}`;
                   const openEpisode = () =>
-                    navigate({
+                    openFromHome(focusKey, {
                       name: 'player',
                       rootId: show.root.id,
                       seasonKey: season.key,
@@ -677,6 +775,9 @@ export const HomePage: React.FC = () => {
                   return (
                     <div
                       key={show.root.id}
+                      ref={(el) => {
+                        cardRefs.current[focusKey] = el;
+                      }}
                       role="button"
                       tabIndex={0}
                       data-tv-focusable="true"
@@ -687,8 +788,10 @@ export const HomePage: React.FC = () => {
                           openEpisode();
                         }
                       }}
-                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block ${
+                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block transition-shadow duration-300 ${
                         isTv ? 'w-64 rounded-2xl' : 'w-60 sm:w-64'
+                      } ${
+                        restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
                       }`}
                       style={isTv ? { borderRadius: '14px' } : undefined}
                     >
@@ -835,10 +938,14 @@ export const HomePage: React.FC = () => {
                   const show = shows[root.id];
                   const scanning = Boolean(scanningIds[root.id]);
                   const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
-                  const openShow = () => navigate({ name: 'show', rootId: root.id });
+                  const focusKey = `show:${root.id}`;
+                  const openShow = () => openFromHome(focusKey, { name: 'show', rootId: root.id });
                   return (
                     <div
                       key={root.id}
+                      ref={(el) => {
+                        cardRefs.current[focusKey] = el;
+                      }}
                       role="button"
                       tabIndex={0}
                       data-tv-focusable="true"
@@ -849,7 +956,9 @@ export const HomePage: React.FC = () => {
                           openShow();
                         }
                       }}
-                      className="tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full"
+                      className={`tv-card group bistro-card overflow-hidden text-left cursor-pointer block w-full h-full transition-shadow duration-300 ${
+                        restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
+                      }`}
                     >
                       <div
                         className={`relative w-full overflow-hidden bg-[#141F2C] ${

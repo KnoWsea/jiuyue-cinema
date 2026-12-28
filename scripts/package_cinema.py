@@ -159,9 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "优化设置页「重新登录」按钮单行排版（v1.9.7）"
+        title = "片库记住点击位置与滚动进度：看详情返回精准定位（v1.9.8）"
         notes = [
-            "将设置页天翼云盘「重新登录 / 刷新30天」精简为「重新登录」，并强制三枚操作按钮单行齐平排版，不再折行挤压图标",
+            "从「我的片库 / 继续观看 / 搜索结果」点进影片详情或播放页后，返回片库会自动定位回刚才点击的影片位置，不再重回页面最顶部",
+            "投影仪 TV 版返回后遥控器光标自动落回刚才点进去的卡片；手机与 Windows 端同步恢复精确滚动位置并附带柔和定位高亮，再次点击底部「片库」可平滑回顶",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "优化设置页「重新登录」按钮排版（v1.9.7）"
+        title = "片库记住点击位置与遥控焦点（v1.9.8）"
         notes = [
-            "精简天翼云盘按钮文案为「重新登录」，三枚按钮单行齐平显示",
+            "从片库/继续观看/搜索结果点进影片详情或播放页后，按返回键直接回到刚才点进去的那张卡片位置并自动聚焦，不再弹回页面顶部",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
