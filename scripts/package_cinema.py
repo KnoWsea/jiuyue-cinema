@@ -159,10 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪操控精修：继续观看/最近上新默认选首项 + 我的页一屏宽屏零卡顿（v2.0.3）"
+        title = "成就徽章支持遥控点选与解锁详情查看（v2.0.4）"
         notes = [
-            "投影仪遥控器上下切入「继续观看」「最近上新」「神回精选」时，固定默认选中第 1 张卡片，不再落到中间",
-            "投影仪端「我的观影报告」升级为一屏宽屏分栏布局（最爱榜与时段/家人榜左右并排、徽章 8 列单行），并去掉重型焦点阴影与超长跳屏，遥控点选跟手顺滑",
+            "投影仪「我的观影报告」底部 8 枚搞搞 & 九月成就徽章升级为可遥控聚焦点选，按向下键即可顺滑滚出全部徽章，按确认键可查看每枚徽章的解锁条件与进度",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪操控精修：横向栏默认选第 1 个 + 我的页一屏零卡顿（v2.0.3）"
+        title = "成就徽章支持遥控下移与点选查看（v2.0.4）"
         notes = [
-            "继续观看与最近上新上下切入默认选中第 1 张卡片；我的页面重构为一屏宽屏布局并移除重型焦点模糊阴影，大幅提速遥控跟手度",
+            "「我的」页面底部成就徽章升级为可聚焦交互卡片，从排行榜继续按向下键可顺滑展开全部徽章并点选查看解锁条件",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

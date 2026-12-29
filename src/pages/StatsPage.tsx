@@ -531,7 +531,7 @@ export const StatsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 搞搞 & 九月成就徽章墙（TV 端紧凑 8 枚横向展开，省去多屏滚屏） */}
+      {/* 搞搞 & 九月成就徽章墙（每枚徽章均可遥控器聚焦点选，按确认可查看解锁条件与进度） */}
       <section className={`bistro-card ${isTv ? 'p-3.5 space-y-2' : 'p-4 space-y-3'}`}>
         <div className="flex items-center justify-between">
           <h3 className="text-sm sm:text-base font-extrabold text-white">搞搞 &amp; 九月成就徽章</h3>
@@ -540,18 +540,29 @@ export const StatsPage: React.FC = () => {
           </span>
         </div>
 
-        <div className={isTv ? 'grid grid-cols-4 lg:grid-cols-8 gap-2' : 'grid grid-cols-2 sm:grid-cols-4 gap-2.5'}>
+        <div
+          className={isTv ? 'grid grid-cols-4 lg:grid-cols-8 gap-2' : 'grid grid-cols-2 sm:grid-cols-4 gap-2.5'}
+        >
           {stats.badges.map((b) => (
-            <div
+            <button
               key={b.id}
-              className={`rounded-2xl border text-center space-y-0.5 ${isTv ? 'p-2' : 'p-3 space-y-1'} ${
+              type="button"
+              data-tv-focusable="true"
+              onClick={() =>
+                showToast(
+                  `${b.emoji} ${b.title}：${b.desc}（${b.unlocked ? '已达成 ✓' : `进度 ${b.progressText}`}）`
+                )
+              }
+              className={`rounded-2xl border text-center cursor-pointer flex flex-col items-center justify-center ${
+                isTv ? 'p-2 space-y-0.5' : 'p-3 space-y-1'
+              } ${
                 b.unlocked
                   ? 'border-amber-300/45 bg-amber-400/14'
-                  : 'border-white/10 bg-white/4 opacity-55'
+                  : 'border-white/10 bg-white/4 opacity-70'
               }`}
             >
               <div className={isTv ? 'text-lg leading-none' : 'text-2xl leading-none'}>{b.emoji}</div>
-              <div className="text-[11px] font-extrabold text-white pt-0.5 truncate">{b.title}</div>
+              <div className="text-[11px] font-extrabold text-white pt-0.5 truncate max-w-full">{b.title}</div>
               {!isTv && <div className="text-[10px] font-bold text-white/70 leading-snug">{b.desc}</div>}
               <div
                 className={`inline-block rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums ${
@@ -560,7 +571,7 @@ export const StatsPage: React.FC = () => {
               >
                 {b.unlocked ? '已达成 ✓' : b.progressText}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </section>
