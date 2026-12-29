@@ -159,11 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪专项优化：修复下饭盲盒横屏排版与老 WebView 显色 + 我的页面 60fps 丝滑提速（v2.0.2）"
+        title = "投影仪操控精修：继续观看/最近上新默认选首项 + 我的页一屏宽屏零卡顿（v2.0.3）"
         notes = [
-            "全面替换 Tailwind v4 oklch 色板为 sRGB HEX，彻底修复老旧投影仪下「不限时长」选中按钮隐身、金标与渐变条失色问题",
-            "「下饭抽一集」弹窗在投影仪端升级为横屏左右双栏布局，顶栏防压缩、封面显式比例防裁切、剧集标题完整展示",
-            "投影仪端关闭逐卡片重型实时高斯模糊与 fixed 背景重绘，同时将「我的观影报告」升级为紧凑宽屏布局，上下点选流畅不卡顿",
+            "投影仪遥控器上下切入「继续观看」「最近上新」「神回精选」时，固定默认选中第 1 张卡片，不再落到中间",
+            "投影仪端「我的观影报告」升级为一屏宽屏分栏布局（最爱榜与时段/家人榜左右并排、徽章 8 列单行），并去掉重型焦点阴影与超长跳屏，遥控点选跟手顺滑",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪专项优化：盲盒横屏双栏重构 + 我的页 60fps 丝滑不卡顿（v2.0.2）"
+        title = "投影仪操控精修：横向栏默认选第 1 个 + 我的页一屏零卡顿（v2.0.3）"
         notes = [
-            "修复老 WebView 下 oklch 颜色导致选中按钮隐身、下饭抽一集弹窗挤压裁切问题，并优化「我的」页面渲染性能，遥控器上下点选丝滑流畅",
+            "继续观看与最近上新上下切入默认选中第 1 张卡片；我的页面重构为一屏宽屏布局并移除重型焦点模糊阴影，大幅提速遥控跟手度",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

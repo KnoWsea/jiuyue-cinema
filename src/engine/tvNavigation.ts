@@ -111,7 +111,7 @@ function animateRowScrollToCenter(row: HTMLElement, el: HTMLElement): void {
       rowAnims.delete(row);
       return;
     }
-    row.scrollLeft = cur + diff * 0.3;
+    row.scrollLeft = cur + diff * 0.42;
     state.rafId = window.requestAnimationFrame(step);
   };
   rowAnims.set(row, state);
@@ -189,7 +189,7 @@ function animateVerticalScroll(container: HTMLElement | null, targetY: number, d
     pageVerticalAnim = null;
   }
   const startY = getPageScrollTop();
-  if (Math.abs(clampedTarget - startY) < 2) {
+  if (Math.abs(clampedTarget - startY) < 42) {
     setPageScrollTop(clampedTarget);
     return;
   }
@@ -198,7 +198,7 @@ function animateVerticalScroll(container: HTMLElement | null, targetY: number, d
     startY,
     targetY: clampedTarget,
     startTime: performance.now(),
-    duration: Math.max(160, durationMs),
+    duration: Math.max(90, durationMs),
   };
   const tick = (now: number) => {
     const t = Math.min(1, (now - anim.startTime) / anim.duration);
@@ -232,7 +232,7 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 720;
   const container = findVerticalScrollContainer(el);
-  const duration = isRepeat ? 170 : 320;
+  const duration = isRepeat ? 90 : 155;
 
   if (container) {
     const cr = container.getBoundingClientRect();
@@ -255,9 +255,7 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
   const pad = 24;
 
   // 核心防抖：目标元素已经完整处于当前屏幕可视区域内，绝不触发任何垂直滚动！
-  // 在「返回/继续播放」之间，或在「演员/季分类/剧集」之间上下切换时页面纹丝不动，只移动白色光标。
   if (rect.top >= pad && rect.bottom <= vh - pad) {
-    // 正在执行的旧动画如果会把当前已可见元素滚出视野，立即停掉稳住当前画面
     if (pageVerticalAnim) {
       window.cancelAnimationFrame(pageVerticalAnim.rafId);
       pageVerticalAnim = null;
@@ -265,23 +263,24 @@ function scrollVerticallyIntoView(el: HTMLElement, isRepeat: boolean): void {
     return;
   }
 
-  // 目标位于首屏范围内（返回/重新扫描/继续播放）：一次性平滑推镜回到 y=0
+  // 目标位于首屏范围内：一次性平滑回到 y=0
   if (absBottom <= vh - 8) {
     animateVerticalScroll(null, 0, duration);
     return;
   }
 
-  // 向下移到首屏外的板块（如从继续播放下移到演员行）：一次平滑滚到把该行置于屏幕上方留白处，
-  // 让下方的演员行 + 季分类 + 剧集整块完整呈现，后续在三行间上下切换 0 滚动不晃动！
+  // 向下移到屏外元素：按最小自然滚动距离露出该元素及下方余量，避免每次微移都把整屏猛推到底
   if (rect.bottom > vh - pad) {
-    const targetY = Math.max(0, absTop - 44);
+    const minimalReveal = Math.max(0, absBottom - vh + 140);
+    const maxTopReveal = Math.max(0, absTop - 44);
+    const targetY = Math.min(maxTopReveal, minimalReveal);
     animateVerticalScroll(null, targetY, duration);
     return;
   }
 
   // 向上移到当前视口上方的元素
   if (rect.top < pad) {
-    const targetY = absTop < vh * 0.75 ? 0 : Math.max(0, absTop - 44);
+    const targetY = absTop < vh * 0.45 ? 0 : Math.max(0, absTop - 110);
     animateVerticalScroll(null, targetY, duration);
   }
 }
@@ -346,6 +345,10 @@ function isElementVisibleInRow(row: HTMLElement, el: HTMLElement): boolean {
 function pickEntryElementForRow(row: HTMLElement, refX: number): HTMLElement | null {
   const items = getRowFocusables(row);
   if (!items.length) return null;
+  // 首页「继续观看」「最近上新」「神回精选」等横向栏：上下切入时固定从第 1 张开始选中
+  if (row.getAttribute('data-tv-entry') === 'first') {
+    return items[0];
+  }
   const visible = items.filter((el) => isElementVisibleInRow(row, el));
   const preferred = visible.find((el) => el.getAttribute('data-tv-preferred') === 'true');
   if (preferred) return preferred;

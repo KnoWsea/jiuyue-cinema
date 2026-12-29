@@ -8,6 +8,8 @@ interface HorizontalScrollRowProps {
   className?: string;
   innerRef?: React.MutableRefObject<HTMLDivElement | null>;
   dataTvRow?: boolean;
+  /** 投影仪上下切换进入该横向行时，默认选中策略（'first' 表示始终从第 1 张卡片开始选中） */
+  dataTvEntry?: 'first';
   /** 是否在桌面端支持鼠标滚轮直接横向滚动（默认 true） */
   wheelHorizontal?: boolean;
   /** 锁定鼠标滚轮仅作用于本横向区域（即便滑到最左/最右端也不穿透触发页面上下滚动） */
@@ -27,6 +29,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
   className = '',
   innerRef,
   dataTvRow = true,
+  dataTvEntry,
   wheelHorizontal = true,
   lockWheel = false,
   compactArrows = false,
@@ -186,7 +189,12 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
 
   if (isTv) {
     return (
-      <div ref={setMergedRef} data-tv-row={dataTvRow ? 'true' : undefined} className={className}>
+      <div
+        ref={setMergedRef}
+        data-tv-row={dataTvRow ? 'true' : undefined}
+        data-tv-entry={dataTvEntry}
+        className={className}
+      >
         {children}
       </div>
     );
@@ -197,6 +205,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
       <div
         ref={setMergedRef}
         data-tv-row={dataTvRow ? 'true' : undefined}
+        data-tv-entry={dataTvEntry}
         onScroll={updateEdges}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}

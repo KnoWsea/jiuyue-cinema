@@ -827,6 +827,7 @@ export const HomePage: React.FC = () => {
               </div>
               <HorizontalScrollRow
                 isTv={isTv}
+                dataTvEntry="first"
                 className={
                   isTv
                     ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
@@ -1002,6 +1003,7 @@ export const HomePage: React.FC = () => {
 
               <HorizontalScrollRow
                 isTv={isTv}
+                dataTvEntry="first"
                 className={
                   isTv
                     ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
@@ -1119,6 +1121,7 @@ export const HomePage: React.FC = () => {
 
               <HorizontalScrollRow
                 isTv={isTv}
+                dataTvEntry="first"
                 className={
                   isTv
                     ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
