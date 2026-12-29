@@ -3079,7 +3079,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             style={{ backgroundColor: 'rgba(15, 24, 38, 0.96)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-1 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <Cast className="h-4 w-4 text-sky-300" />
                 <span className="text-sm font-extrabold">投屏到局域网电视 / 投影仪</span>
@@ -3229,7 +3229,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             onPointerUp={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-1 border-b border-white/10">
               <div className="min-w-0">
                 <div className="text-xs font-extrabold truncate">
                   {showDisplayTitle || show.root.name} · 选集
@@ -3378,7 +3378,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             style={{ backgroundColor: 'rgba(15, 24, 38, 0.96)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-1 border-b border-white/10">
               <div className="flex items-center gap-2 min-w-0">
                 <MessageSquarePlus className="h-4 w-4 text-amber-300 shrink-0" />
                 <div className="min-w-0">
@@ -3553,7 +3553,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             style={{ backgroundColor: 'rgba(16, 26, 40, 0.96)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="shrink-0 flex items-center justify-between gap-2 pb-1 border-b border-white/10">
               <div className="flex items-center gap-2">
                 <Moon className="h-4 w-4 text-indigo-300" />
                 <span className="text-base font-extrabold">睡前定时停止</span>

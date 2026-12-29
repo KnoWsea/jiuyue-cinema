@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "体验优化：底部改为「我的」直达观影报告 + 弹幕从右往左滚屏飘过（v2.0.1）"
+        title = "投影仪专项优化：修复下饭盲盒横屏排版与老 WebView 显色 + 我的页面 60fps 丝滑提速（v2.0.2）"
         notes = [
-            "底部/侧栏/TV 顶栏「设置」全面升级为「我的」，点击直接展示观影报告与成就徽章；账号、云盘与分享链接收纳为「我的」内辅助管理入口",
-            "优化「我的观影报告」手机端双行顶栏排版，彻底解决标题与用户名文字被右侧切换栏遮挡的问题",
-            "家庭私人弹幕升级为经典从右往左平滑滚屏飘过，暂停播放时弹幕自动定格、发送后即刻飘过全屏且绝不遮挡底部字幕",
+            "全面替换 Tailwind v4 oklch 色板为 sRGB HEX，彻底修复老旧投影仪下「不限时长」选中按钮隐身、金标与渐变条失色问题",
+            "「下饭抽一集」弹窗在投影仪端升级为横屏左右双栏布局，顶栏防压缩、封面显式比例防裁切、剧集标题完整展示",
+            "投影仪端关闭逐卡片重型实时高斯模糊与 fixed 背景重绘，同时将「我的观影报告」升级为紧凑宽屏布局，上下点选流畅不卡顿",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,9 +171,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "体验优化：顶栏「我的」直达观影报告 + 弹幕从右往左滚屏（v2.0.1）"
+        title = "投影仪专项优化：盲盒横屏双栏重构 + 我的页 60fps 丝滑不卡顿（v2.0.2）"
         notes = [
-            "「设置」更名为「我的」直达观影报告，账号与云盘收纳为页内辅助管理入口；家庭私人弹幕升级为从右往左平滑滚屏飘过",
+            "修复老 WebView 下 oklch 颜色导致选中按钮隐身、下饭抽一集弹窗挤压裁切问题，并优化「我的」页面渲染性能，遥控器上下点选丝滑流畅",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

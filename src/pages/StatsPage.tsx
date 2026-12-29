@@ -131,10 +131,10 @@ export const StatsPage: React.FC = () => {
   return (
     <div
       className={`mx-auto ${
-        isTv ? 'max-w-5xl px-8 pt-6 pb-14' : 'max-w-md md:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-14'
-      } space-y-4`}
+        isTv ? 'max-w-6xl px-8 pt-5 pb-12' : 'max-w-md md:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-14'
+      } ${isTv ? 'space-y-3.5' : 'space-y-4'}`}
     >
-      {/* 舒展双行顶栏：第一行标题与完整副标题 + 刷新/账号管理入口，第二行切换「我的报告 / 家庭合集」，手机窄屏零遮挡 */}
+      {/* 顶栏：TV 端单行宽屏高效布局，手机端舒展双行彻底不挡字 */}
       <header className="bistro-card p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -163,6 +163,30 @@ export const StatsPage: React.FC = () => {
           </div>
 
           <div data-tv-row="true" className="flex items-center gap-1.5 shrink-0">
+            {isTv && hasFamily && (
+              <div className="inline-flex rounded-xl bg-white/10 border border-white/15 p-0.5 gap-0.5 mr-1">
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setScope('self')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                    effectiveScope === 'self' ? 'bg-white text-[#141E2B]' : 'text-white/80 hover:bg-white/10'
+                  }`}
+                >
+                  {accountSession?.username || '我'} 的报告
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setScope('family')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                    effectiveScope === 'family' ? 'bg-white text-[#141E2B]' : 'text-white/80 hover:bg-white/10'
+                  }`}
+                >
+                  家庭合集（{memberLeaderboard.length}人）
+                </button>
+              </div>
+            )}
             <button
               type="button"
               data-tv-focusable="true"
@@ -192,7 +216,7 @@ export const StatsPage: React.FC = () => {
           </div>
         </div>
 
-        {hasFamily && (
+        {!isTv && hasFamily && (
           <div
             data-tv-row="true"
             className="grid grid-cols-2 rounded-xl bg-white/8 border border-white/12 p-1 gap-1"
@@ -225,90 +249,99 @@ export const StatsPage: React.FC = () => {
         )}
       </header>
 
-      {/* 搞搞 & 九月趣味称号主卡片 */}
-      <section
-        className="bistro-card p-5 relative overflow-hidden"
-        style={{
-          background:
-            'linear-gradient(135deg, rgba(232, 146, 45, 0.22) 0%, rgba(46, 158, 107, 0.16) 52%, rgba(56, 122, 198, 0.22) 100%)',
-        }}
-      >
-        <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-          <PetMascot
-            variant={stats.finishedEpisodes >= 10 ? 'celebrate' : 'duo'}
-            className="h-20 w-20 sm:h-22 sm:w-22 rounded-2xl border-2 border-white/25 shrink-0 shadow-lg"
-          />
-          <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-300/20 border border-amber-300/45 px-3 py-0.5 text-[11px] font-extrabold text-amber-200">
-              <Award className="h-3.5 w-3.5" />
-              <span>搞搞与九月颁发称号</span>
+      {/* 称号主卡 + 4大指标：TV 端左右并排大幅压缩纵向高度，滚屏短距零卡顿 */}
+      <div className={isTv ? 'grid grid-cols-12 gap-3.5 items-stretch' : 'space-y-4'}>
+        <section
+          className={`bistro-card relative overflow-hidden flex items-center ${
+            isTv ? 'col-span-5 p-4' : 'p-5'
+          }`}
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(232, 146, 45, 0.22) 0%, rgba(46, 158, 107, 0.16) 52%, rgba(56, 122, 198, 0.22) 100%)',
+          }}
+        >
+          <div
+            className={`flex items-center gap-4 w-full ${
+              isTv ? 'flex-row text-left' : 'flex-col sm:flex-row text-center sm:text-left'
+            }`}
+          >
+            <PetMascot
+              variant={stats.finishedEpisodes >= 10 ? 'celebrate' : 'duo'}
+              className={`rounded-2xl border-2 border-white/25 shrink-0 shadow-lg ${
+                isTv ? 'h-16 w-16' : 'h-20 w-20 sm:h-22 sm:w-22'
+              }`}
+            />
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-300/20 border border-amber-300/45 px-2.5 py-0.5 text-[10.5px] font-extrabold text-amber-200">
+                <Award className="h-3 w-3" />
+                <span>搞搞与九月颁发称号</span>
+              </div>
+              <h2 className={`${isTv ? 'text-lg' : 'text-xl sm:text-2xl'} font-extrabold text-white tracking-tight`}>
+                {stats.personaTitle}
+              </h2>
+              <p className="text-xs font-bold text-white/80 leading-relaxed">
+                {stats.personaSubtitle}
+              </p>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-              {stats.personaTitle}
-            </h2>
-            <p className="text-xs sm:text-sm font-bold text-white/80 leading-relaxed">
-              {stats.personaSubtitle}
-            </p>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 4 大核心指标 */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bistro-card p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-            <Clock className="h-3.5 w-3.5 text-sky-300" />
-            <span>累计观影时长</span>
+        <section className={isTv ? 'col-span-7 grid grid-cols-2 gap-3' : 'grid grid-cols-2 sm:grid-cols-4 gap-3'}>
+          <div className="bistro-card p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
+              <Clock className="h-3.5 w-3.5 text-sky-300" />
+              <span>累计观影时长</span>
+            </div>
+            <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
+              {formatHoursLabel(stats.totalSeconds)}
+            </div>
+            <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
+              {movieEquiv > 0 ? `约等于 ${movieEquiv} 部电影` : '精彩才刚开始'}
+            </div>
           </div>
-          <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
-            {formatHoursLabel(stats.totalSeconds)}
-          </div>
-          <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
-            {movieEquiv > 0 ? `约等于 ${movieEquiv} 部电影` : '精彩才刚开始'}
-          </div>
-        </div>
 
-        <div className="bistro-card p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-            <Film className="h-3.5 w-3.5 text-emerald-300" />
-            <span>已通关集数</span>
+          <div className="bistro-card p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
+              <Film className="h-3.5 w-3.5 text-emerald-300" />
+              <span>已通关集数</span>
+            </div>
+            <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
+              {stats.finishedEpisodes} 集
+            </div>
+            <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
+              在追 {stats.inProgressEpisodes} 集 · 片库通关 {libraryCompletionPct}%
+            </div>
           </div>
-          <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
-            {stats.finishedEpisodes} 集
-          </div>
-          <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
-            在追 {stats.inProgressEpisodes} 集 · 片库通关 {libraryCompletionPct}%
-          </div>
-        </div>
 
-        <div className="bistro-card p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-            <Star className="h-3.5 w-3.5 text-amber-300" />
-            <span>神回 &amp; 吐槽</span>
+          <div className="bistro-card p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
+              <Star className="h-3.5 w-3.5 text-amber-300" />
+              <span>神回 &amp; 吐槽</span>
+            </div>
+            <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
+              {stats.godEpisodesCount} 神回
+            </div>
+            <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
+              发出 {stats.momentsCount} 条高能弹幕
+            </div>
           </div>
-          <div className="text-lg sm:text-xl font-extrabold text-white tabular-nums">
-            {stats.godEpisodesCount} 神回
-          </div>
-          <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
-            发出 {stats.momentsCount} 条高能弹幕
-          </div>
-        </div>
 
-        <div className="bistro-card p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
-            <Flame className="h-3.5 w-3.5 text-rose-300" />
-            <span>黄金追综时段</span>
+          <div className="bistro-card p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-white/65">
+              <Flame className="h-3.5 w-3.5 text-rose-300" />
+              <span>黄金追综时段</span>
+            </div>
+            <div className="text-base sm:text-lg font-extrabold text-white truncate">
+              {stats.peakBucket.count > 0 ? stats.peakBucket.label : '待解锁'}
+            </div>
+            <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
+              {stats.peakBucket.count > 0
+                ? `${stats.peakBucket.range} · 占 ${stats.peakBucket.pct}%`
+                : '看几集后自动生成'}
+            </div>
           </div>
-          <div className="text-base sm:text-lg font-extrabold text-white truncate">
-            {stats.peakBucket.count > 0 ? stats.peakBucket.label : '待解锁'}
-          </div>
-          <div className="text-[10.5px] font-bold text-white/55 tabular-nums">
-            {stats.peakBucket.count > 0
-              ? `${stats.peakBucket.range} · 占 ${stats.peakBucket.pct}%`
-              : '看几集后自动生成'}
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
       {/* 最爱综艺 / 影片 Top 排行 */}
       <section className="bistro-card p-4 space-y-3">
@@ -370,8 +403,11 @@ export const StatsPage: React.FC = () => {
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-white/12 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-amber-300 to-emerald-300"
-                        style={{ width: `${barPct}%` }}
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${barPct}%`,
+                          background: 'linear-gradient(90deg, #FCD34D 0%, #6EE7B7 100%)',
+                        }}
                       />
                     </div>
                     <div className="text-[10.5px] font-bold text-white/65 tabular-nums">
@@ -491,13 +527,13 @@ export const StatsPage: React.FC = () => {
           {stats.badges.map((b) => (
             <div
               key={b.id}
-              className={`rounded-2xl border p-3 text-center space-y-1 transition-all ${
+              className={`rounded-2xl border p-3 text-center space-y-1 ${
                 b.unlocked
-                  ? 'border-amber-300/45 bg-amber-400/14 shadow-md'
-                  : 'border-white/10 bg-white/4 opacity-60'
+                  ? 'border-amber-300/45 bg-amber-400/14 shadow-sm'
+                  : 'border-white/10 bg-white/4 opacity-55'
               }`}
             >
-              <div className={`text-2xl leading-none ${b.unlocked ? '' : 'grayscale'}`}>{b.emoji}</div>
+              <div className="text-2xl leading-none">{b.emoji}</div>
               <div className="text-xs font-extrabold text-white pt-0.5">{b.title}</div>
               <div className="text-[10px] font-bold text-white/70 leading-snug">{b.desc}</div>
               <div

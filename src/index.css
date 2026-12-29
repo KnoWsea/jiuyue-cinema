@@ -1,5 +1,39 @@
 @import "tailwindcss";
 
+/* 覆盖 Tailwind v4 默认 oklch() 调色板为标准 sRGB HEX，100% 兼容老旧安卓投影仪 WebView（Chrome < 111） */
+@theme {
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-700: #b45309;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-500: #6366f1;
+  --color-red-200: #fecaca;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-sky-100: #e0f2fe;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-slate-200: #e2e8f0;
+}
+
 /* 统一深色氛围毛玻璃影院风格（打开即毛玻璃，全页面过渡无割裂），同时保留投影仪 TV 纯红强焦点框 */
 :root {
   --bg-cream: #101A26;
@@ -60,6 +94,21 @@ body {
   -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow-card);
   color: #FFFFFF;
+}
+
+/* 投影仪 TV 端关闭逐卡片重型实时模糊与 fixed 滚屏重绘，让遥控器上下切换稳稳 60fps 不掉帧 */
+.tv-mode .bg-cinema-paper {
+  background-attachment: scroll;
+}
+.tv-mode .bistro-card {
+  background: rgba(24, 38, 54, 0.88);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.tv-mode [data-tv-modal="true"] > div {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .bistro-btn-primary {
@@ -368,6 +417,7 @@ body {
 .no-flex-gap .flex-col.gap-2 > * + * { margin-left: 0; margin-top: 0.5rem; }
 .no-flex-gap .flex-col.gap-2\.5 > * + * { margin-left: 0; margin-top: 0.625rem; }
 .no-flex-gap .flex-col.gap-3 > * + * { margin-left: 0; margin-top: 0.75rem; }
+.no-flex-gap .flex-col.gap-3\.5 > * + * { margin-left: 0; margin-top: 0.875rem; }
 .no-flex-gap .flex-col.gap-4 > * + * { margin-left: 0; margin-top: 1rem; }
 .no-flex-gap .flex-col.gap-5 > * + * { margin-left: 0; margin-top: 1.25rem; }
 .no-flex-gap .flex-col.gap-6 > * + * { margin-left: 0; margin-top: 1.5rem; }
