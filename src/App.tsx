@@ -30,7 +30,11 @@ const MainShell: React.FC = () => {
   const isPlayer = route.name === 'player';
   const isShowDetail = route.name === 'show';
   const activeTab: CinemaTab =
-    route.name === 'library' ? 'library' : route.name === 'settings' ? 'settings' : 'home';
+    route.name === 'library'
+      ? 'library'
+      : route.name === 'mine' || route.name === 'settings'
+        ? 'mine'
+        : 'home';
 
   if (showAuthGate) {
     return (
@@ -68,8 +72,8 @@ const MainShell: React.FC = () => {
       <main className={isPlayer || isTv ? '' : 'md:pl-56 lg:pl-64'}>
         {route.name === 'home' && <HomePage />}
         {route.name === 'library' && <LibraryPage />}
+        {route.name === 'mine' && <StatsPage />}
         {route.name === 'settings' && <SettingsPage />}
-        {route.name === 'stats' && <StatsPage />}
         {route.name === 'show' && <ShowDetailPage rootId={route.rootId} />}
         {route.name === 'player' && (
           <PlayerPage

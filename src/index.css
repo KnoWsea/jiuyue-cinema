@@ -306,6 +306,26 @@ body {
   animation: slideDownPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* 播放器家庭私人弹幕：从屏幕最右侧匀速滚屏飘至最左侧（纯 GPU 合成层，零掉帧） */
+@keyframes danmakuRoll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(calc(-100vw - 100% - 48px), 0, 0);
+  }
+}
+
+.danmaku-bullet {
+  position: absolute;
+  left: 100%;
+  white-space: nowrap;
+  will-change: transform;
+  animation-name: danmakuRoll;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-up,
   .animate-slide-down-pop {

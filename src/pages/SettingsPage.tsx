@@ -1,9 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BarChart3,
   CheckCircle2,
   ChevronLeft,
-  ChevronRight,
   ClipboardPaste,
   Clock,
   Cloud,
@@ -66,8 +64,7 @@ export const SettingsPage: React.FC = () => {
     availableUpdate,
     checkingUpdate,
     checkForUpdate,
-    navigate,
-    switchTab,
+    goBack,
     showToast,
   } = useCinema();
 
@@ -136,23 +133,21 @@ export const SettingsPage: React.FC = () => {
     <div
       className={`mx-auto ${isTv ? 'max-w-4xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-3xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-3.5`}
     >
-      {/* 顶栏 + 热更新检查（多国内节点并发测速，纯前端修改免重装秒更） */}
+      {/* 顶栏 + 热更新检查（从「我的」进入的辅助管理页） */}
       <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          {isTv && (
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={() => switchTab('home')}
-              className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
-              aria-label="返回片库"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-          )}
-          <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20" />
+          <button
+            type="button"
+            data-tv-focusable="true"
+            onClick={goBack}
+            className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
+            aria-label="返回我的"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20 shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-base font-extrabold text-white">设置</h1>
+            <h1 className="text-base font-extrabold text-white truncate">账号与云盘管理</h1>
             <div className="text-[11px] font-bold text-white/70 tabular-nums truncate">
               四宝影院 v{CINEMA_APP_VERSION}
               {deviceModel ? ` · ${deviceModel}` : ''}
@@ -180,26 +175,6 @@ export const SettingsPage: React.FC = () => {
       </header>
 
       {/* 个人账号 & 跨设备独立进度同步（与老丢丢背诵共用同一仓库） */}
-      <button
-        type="button"
-        data-tv-focusable="true"
-        onClick={() => navigate({ name: 'stats' })}
-        className="bistro-card w-full p-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/14 transition-colors"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-200">
-            <BarChart3 className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-sm font-extrabold text-white">四宝观影统计 / 年度追综报告</div>
-            <div className="text-[11px] font-bold text-white/65 truncate">
-              累计时长、最爱综艺 Top 榜、时段偏好与搞搞九月成就徽章
-            </div>
-          </div>
-        </div>
-        <ChevronRight className="h-4 w-4 text-white/60 shrink-0" />
-      </button>
-
       <section className="bistro-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">

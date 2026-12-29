@@ -1,8 +1,8 @@
 import React from 'react';
-import { Film, FolderHeart, Settings } from 'lucide-react';
+import { Film, FolderHeart, User } from 'lucide-react';
 import { PetMascot } from './PetMascot';
 
-export type CinemaTab = 'home' | 'library' | 'settings';
+export type CinemaTab = 'home' | 'library' | 'mine';
 
 interface BottomNavProps {
   activeTab: CinemaTab;
@@ -22,10 +22,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const tabs: Array<{ key: CinemaTab; label: string; icon: React.ReactNode; dot?: boolean }> = [
     { key: 'home', label: '片库', icon: <Film className="h-5 w-5" strokeWidth={2.2} /> },
     { key: 'library', label: '目录', icon: <FolderHeart className="h-5 w-5" strokeWidth={2.2} /> },
-    { key: 'settings', label: '设置', icon: <Settings className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
+    { key: 'mine', label: '我的', icon: <User className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
   ];
 
-  // 投影仪 TV 版不显示左侧栏，目录与设置已直接集成到顶部卡片中，让影片展示占满整屏宽度
+  // 投影仪 TV 版不显示左侧栏，目录与我的已直接集成到顶部卡片中，让影片展示占满整屏宽度
   if (isTv) return null;
 
   return (

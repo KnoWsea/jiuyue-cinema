@@ -181,7 +181,7 @@ export interface FamilyMemberProgress {
 export type Route =
   | { name: 'home' }
   | { name: 'library' }
+  | { name: 'mine' }
   | { name: 'settings' }
-  | { name: 'stats' }
   | { name: 'show'; rootId: string }
   | { name: 'player'; rootId: string; seasonKey: string; fileId: string; startAt?: number };

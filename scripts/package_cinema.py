@@ -159,12 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "四宝影院 2.0 大升级：7 大趣味新玩法全端上线（v2.0.0）"
+        title = "体验优化：底部改为「我的」直达观影报告 + 弹幕从右往左滚屏飘过（v2.0.1）"
         notes = [
-            "🍚 下饭抽一集随机盲盒：支持只抽未看 / 两人都没看 / 按下饭集与大SP时长筛选 / 多选片库，专治选片困难症",
-            "💬 家庭专属高能名场面 & 私人弹幕：播放时一键打卡或写吐槽，进度条点亮金色高能点，家人播到该秒温柔飘过并支持一键空降",
-            "🏆 神回收藏夹 & 看完打分：支持 1~5 星与神回标签收藏，首页自动展示「我们的神回精选」；新增首页「🆕 最近上新」速递栏",
-            "👀 「Ta看过没？」家人追综小角标与「都未看」一键筛选 + 🌙 睡前定时暂停/播完本集自动停 + 📊 四宝观影统计年度报告",
+            "底部/侧栏/TV 顶栏「设置」全面升级为「我的」，点击直接展示观影报告与成就徽章；账号、云盘与分享链接收纳为「我的」内辅助管理入口",
+            "优化「我的观影报告」手机端双行顶栏排版，彻底解决标题与用户名文字被右侧切换栏遮挡的问题",
+            "家庭私人弹幕升级为经典从右往左平滑滚屏飘过，暂停播放时弹幕自动定格、发送后即刻飘过全屏且绝不遮挡底部字幕",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -172,9 +171,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "四宝影院 2.0 大升级：7 大趣味新玩法全端上线（v2.0.0）"
+        title = "体验优化：顶栏「我的」直达观影报告 + 弹幕从右往左滚屏（v2.0.1）"
         notes = [
-            "新增下饭抽一集盲盒、最近上新速递、神回精选打分、高能名场面私人弹幕、家人看过小角标、睡前定时自动停与四宝观影报告（全套适配投影仪遥控器）",
+            "「设置」更名为「我的」直达观影报告，账号与云盘收纳为页内辅助管理入口；家庭私人弹幕升级为从右往左平滑滚屏飘过",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

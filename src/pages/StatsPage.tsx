@@ -3,11 +3,14 @@ import {
   Award,
   BarChart3,
   ChevronLeft,
+  ChevronRight,
   Clock,
+  Cloud,
   Film,
   Flame,
   MessageSquareHeart,
   RefreshCw,
+  SlidersHorizontal,
   Star,
   Users,
 } from 'lucide-react';
@@ -15,6 +18,7 @@ import { CloudImage } from '../components/CloudImage';
 import { PetMascot } from '../components/PetMascot';
 import { computeCinemaStats } from '../engine/familySocialService';
 import { isEpisodeWatched } from '../engine/library';
+import { CINEMA_APP_VERSION } from '../engine/otaService';
 import { useCinema } from '../store/useCinemaStore';
 
 function formatHoursLabel(seconds: number): string {
@@ -32,9 +36,10 @@ export const StatsPage: React.FC = () => {
     familySocial,
     familyMembers,
     accountSession,
+    availableUpdate,
     syncFamilyDataNow,
     navigate,
-    goBack,
+    switchTab,
     showToast,
   } = useCinema();
 
@@ -129,68 +134,95 @@ export const StatsPage: React.FC = () => {
         isTv ? 'max-w-5xl px-8 pt-6 pb-14' : 'max-w-md md:max-w-4xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-14'
       } space-y-4`}
     >
-      {/* 顶栏 */}
-      <header className="bistro-card p-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            data-tv-focusable="true"
-            onClick={goBack}
-            className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
-            aria-label="返回"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-1.5 truncate">
-              <BarChart3 className="h-4 w-4 text-amber-300 shrink-0" />
-              <span>四宝观影报告</span>
-            </h1>
-            <div className="text-[11px] font-bold text-white/65 truncate">
-              {effectiveScope === 'family'
-                ? `全家 ${memberLeaderboard.length} 位成员追综总览`
-                : `${accountSession?.username || '我'} 的专属年度追综档案`}
+      {/* 舒展双行顶栏：第一行标题与完整副标题 + 刷新/账号管理入口，第二行切换「我的报告 / 家庭合集」，手机窄屏零遮挡 */}
+      <header className="bistro-card p-3.5 space-y-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {isTv && (
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => switchTab('home')}
+                className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
+                aria-label="返回片库"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-1.5 leading-tight">
+                <BarChart3 className="h-4 w-4 text-amber-300 shrink-0" />
+                <span className="truncate">我的观影报告</span>
+              </h1>
+              <div className="mt-0.5 text-[11px] font-bold text-white/70 leading-snug break-all">
+                {effectiveScope === 'family'
+                  ? `全家 ${memberLeaderboard.length} 位成员追综总览`
+                  : `${accountSession?.username || '我'} 的专属年度追综档案`}
+              </div>
             </div>
+          </div>
+
+          <div data-tv-row="true" className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-tv-focusable="true"
+              disabled={refreshing}
+              onClick={() => void handleRefresh()}
+              className="bistro-btn-soft h-9 px-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1 disabled:opacity-60"
+              aria-label="刷新统计"
+              title="刷新统计"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">刷新</span>
+            </button>
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => navigate({ name: 'settings' })}
+              className="relative bistro-btn-soft h-9 px-2.5 sm:px-3 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 text-white whitespace-nowrap"
+              aria-label="账号与云盘管理"
+              title="账号、云盘、分享链接与更新"
+            >
+              {availableUpdate && (
+                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
+              )}
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              <span>账号云盘</span>
+            </button>
           </div>
         </div>
 
-        <div data-tv-row="true" className="flex items-center gap-1.5 shrink-0">
-          {hasFamily && (
-            <div className="inline-flex rounded-xl bg-white/10 border border-white/15 p-0.5 gap-0.5">
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => setScope('self')}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold cursor-pointer ${
-                  effectiveScope === 'self' ? 'bg-white text-[#141E2B]' : 'text-white/80 hover:bg-white/10'
-                }`}
-              >
-                我的
-              </button>
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => setScope('family')}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold cursor-pointer ${
-                  effectiveScope === 'family' ? 'bg-white text-[#141E2B]' : 'text-white/80 hover:bg-white/10'
-                }`}
-              >
-                家庭合集
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            data-tv-focusable="true"
-            disabled={refreshing}
-            onClick={() => void handleRefresh()}
-            className="bistro-btn-soft h-9 px-2.5 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-60"
-            aria-label="刷新统计"
+        {hasFamily && (
+          <div
+            data-tv-row="true"
+            className="grid grid-cols-2 rounded-xl bg-white/8 border border-white/12 p-1 gap-1"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">刷新</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => setScope('self')}
+              className={`rounded-lg py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
+                effectiveScope === 'self'
+                  ? 'bg-white text-[#141E2B] shadow-sm'
+                  : 'text-white/80 hover:bg-white/10'
+              }`}
+            >
+              {accountSession?.username || '我'} 的报告
+            </button>
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => setScope('family')}
+              className={`rounded-lg py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
+                effectiveScope === 'family'
+                  ? 'bg-white text-[#141E2B] shadow-sm'
+                  : 'text-white/80 hover:bg-white/10'
+              }`}
+            >
+              家庭合集（{memberLeaderboard.length}人）
+            </button>
+          </div>
+        )}
       </header>
 
       {/* 搞搞 & 九月趣味称号主卡片 */}
@@ -479,6 +511,34 @@ export const StatsPage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* 底部辅助管理入口（账号同步、天翼云盘有效期、分享链接、检查更新） */}
+      <button
+        type="button"
+        data-tv-focusable="true"
+        onClick={() => navigate({ name: 'settings' })}
+        className="bistro-card w-full p-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-white/14 transition-colors"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-white/12 border border-white/18 text-white/90">
+            <Cloud className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-white flex items-center gap-2">
+              <span>账号、云盘与分享管理</span>
+              {availableUpdate && (
+                <span className="rounded-full bg-emerald-400/25 border border-emerald-300/50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-200">
+                  有新版
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] font-bold text-white/65 truncate tabular-nums">
+              四宝影院 v{CINEMA_APP_VERSION} · 账号切换、天翼云盘 30 天有效期、分享链接与检查更新
+            </div>
+          </div>
+        </div>
+        <ChevronRight className="h-4 w-4 text-white/60 shrink-0" />
+      </button>
     </div>
   );
 };

@@ -18,9 +18,9 @@ import {
   MessageSquare,
   Play,
   RefreshCw,
-  Settings,
   Sparkles,
   Star,
+  User,
   UserCheck,
   UserPlus,
   X,
@@ -320,11 +320,11 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   data-tv-focusable="true"
-                  onClick={() => switchTab('settings')}
+                  onClick={() => switchTab('mine')}
                   className="relative bistro-btn-soft inline-flex items-center gap-1.5 h-9 px-3 text-xs font-extrabold whitespace-nowrap"
                 >
-                  <Settings className="h-3.5 w-3.5" />
-                  <span>设置</span>
+                  <User className="h-3.5 w-3.5" />
+                  <span>我的</span>
                   {availableUpdate && (
                     <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
                   )}
@@ -615,7 +615,7 @@ export const HomePage: React.FC = () => {
                   <button
                     type="button"
                     data-tv-focusable="true"
-                    onClick={() => openFromHome('quick:stats', { name: 'stats' })}
+                    onClick={() => switchTab('mine')}
                     className="inline-flex items-center gap-1.5 rounded-2xl border border-sky-300/35 bg-sky-400/14 hover:bg-sky-400/22 px-3.5 py-2 text-xs font-extrabold text-sky-100 shadow-sm cursor-pointer transition-colors"
                   >
                     <BarChart3 className="h-3.5 w-3.5 text-sky-300 shrink-0" />

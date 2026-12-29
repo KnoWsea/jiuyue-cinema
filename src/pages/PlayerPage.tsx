@@ -57,7 +57,7 @@ import { findEpisode, getShowDisplayTitles, shouldAutoEnableSubtitle } from '../
 import { formatDuration } from '../engine/progressService';
 import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
-import type { SubtitleSize } from '../types';
+import type { EpisodeMoment, SubtitleSize } from '../types';
 
 interface PlayerPageProps {
   rootId: string;
@@ -67,6 +67,15 @@ interface PlayerPageProps {
 }
 
 const SLEEP_PRESETS = [15, 30, 45, 60, 90] as const;
+const DANMAKU_LANE_TOPS = ['9%', '16.5%', '24%', '31.5%'] as const;
+
+interface FlyingDanmaku {
+  instanceKey: string;
+  moment: EpisodeMoment;
+  lane: number;
+  durationSec: number;
+  isOwnFresh?: boolean;
+}
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const SUBTITLE_SIZE_OPTIONS: Array<{ key: SubtitleSize; label: string }> = [
@@ -151,12 +160,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [drawerSeasonKey, setDrawerSeasonKey] = useState(seasonKey);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
 
-  // 💬 家庭高能名场面 & 私人弹幕状态
+  // 💬 家庭高能名场面 & 从右往左滚动弹幕状态
   const [momentsModalOpen, setMomentsModalOpen] = useState(false);
   const [danmakuEnabled, setDanmakuEnabled] = useState(true);
   const [momentDraftText, setMomentDraftText] = useState('');
   const [momentDraftTime, setMomentDraftTime] = useState(0);
+  const [flyingDanmaku, setFlyingDanmaku] = useState<FlyingDanmaku[]>([]);
   const momentsWasPlayingRef = useRef(false);
+  const firedDanmakuRef = useRef<Set<string>>(new Set());
+  const lastDanmakuSecRef = useRef<number>(-1);
+  const danmakuLaneRef = useRef<number>(0);
+  const danmakuSeqRef = useRef<number>(0);
 
   // 🏆 神回打分弹窗 & 播完评分引导
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -1190,13 +1204,65 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     [episodeReviews]
   );
 
-  const activeDanmaku = useMemo(() => {
-    if (!danmakuEnabled || episodeMoments.length === 0 || inPipMode) return [];
-    const t = scrubTime !== null ? scrubTime : currentTime;
-    return episodeMoments
-      .filter((m) => t >= m.timeSec - 0.3 && t <= m.timeSec + 5.5)
-      .slice(-3);
-  }, [currentTime, danmakuEnabled, episodeMoments, inPipMode, scrubTime]);
+  const launchDanmakuBullets = useCallback((items: EpisodeMoment[], isOwnFresh = false) => {
+    if (!items.length) return;
+    setFlyingDanmaku((prev) => {
+      const added: FlyingDanmaku[] = items.map((m) => {
+        const lane = danmakuLaneRef.current % DANMAKU_LANE_TOPS.length;
+        danmakuLaneRef.current += 1;
+        danmakuSeqRef.current += 1;
+        const durationSec = Math.max(7.4, Math.min(11.8, 8.0 + m.text.length * 0.12));
+        return {
+          instanceKey: `${m.id}_${danmakuSeqRef.current}`,
+          moment: m,
+          lane,
+          durationSec,
+          isOwnFresh,
+        };
+      });
+      return [...prev, ...added].slice(-24);
+    });
+  }, []);
+
+  // 切集或关闭弹幕时重置已发射队列
+  useEffect(() => {
+    firedDanmakuRef.current.clear();
+    lastDanmakuSecRef.current = -1;
+    setFlyingDanmaku([]);
+  }, [episode?.fileId, danmakuEnabled]);
+
+  // 随视频播放时间触发从右往左滚屏弹幕（快进/快退自动重置可再次观看）
+  useEffect(() => {
+    if (!danmakuEnabled || inPipMode || castingDevice || scrubTime !== null || episodeMoments.length === 0) {
+      return;
+    }
+    const prev = lastDanmakuSecRef.current;
+    const jumped = prev >= 0 && (currentTime < prev - 1.2 || currentTime - prev > 3.5);
+    if (jumped) {
+      firedDanmakuRef.current.clear();
+      setFlyingDanmaku([]);
+    }
+    lastDanmakuSecRef.current = currentTime;
+
+    const windowStart =
+      !jumped && prev >= 0 && currentTime >= prev ? Math.max(0, prev - 0.15) : Math.max(0, currentTime - 0.6);
+    const windowEnd = currentTime + 0.35;
+
+    const toFire: EpisodeMoment[] = [];
+    for (const m of episodeMoments) {
+      if (firedDanmakuRef.current.has(m.id)) continue;
+      if (m.timeSec >= windowStart && m.timeSec <= windowEnd) {
+        firedDanmakuRef.current.add(m.id);
+        toFire.push(m);
+      }
+    }
+    if (toFire.length > 0) {
+      launchDanmakuBullets(toFire, false);
+    }
+  }, [castingDevice, currentTime, danmakuEnabled, episodeMoments, inPipMode, launchDanmakuBullets, scrubTime]);
+
+  const danmakuRunning =
+    playing && !momentsModalOpen && !reviewModalOpen && !sleepModalOpen && !exitConfirmOpen && !sleepTriggeredMsg;
 
   const openMomentsModal = useCallback(() => {
     clearHudFocus();
@@ -1239,17 +1305,27 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (added) {
         setMomentDraftText('');
         setDanmakuEnabled(true);
+        firedDanmakuRef.current.add(added.id);
+        launchDanmakuBullets([added], true);
         closeMomentsModal(true);
-        flashHint(`💬 已打卡 ${formatDuration(added.timeSec)} 名场面`);
+        flashHint(`💬 已发送滚动弹幕 · ${formatDuration(added.timeSec)}`);
       }
     },
-    [addEpisodeMoment, closeMomentsModal, episode, flashHint, loc, momentDraftTime, rootId]
+    [addEpisodeMoment, closeMomentsModal, episode, flashHint, launchDanmakuBullets, loc, momentDraftTime, rootId]
   );
 
   const jumpToMoment = useCallback(
-    (timeSec: number, label: string) => {
+    (moment: EpisodeMoment) => {
+      const { timeSec, text } = moment;
       setMomentsModalOpen(false);
       momentsWasPlayingRef.current = false;
+      firedDanmakuRef.current.clear();
+      firedDanmakuRef.current.add(moment.id);
+      lastDanmakuSecRef.current = timeSec;
+      setFlyingDanmaku([]);
+      if (danmakuEnabled) {
+        launchDanmakuBullets([moment], false);
+      }
       if (castDeviceRef.current) {
         void sendCastControl('seek', timeSec);
       } else if (videoRef.current) {
@@ -1258,10 +1334,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         void videoRef.current.play().catch(() => {});
         persistProgress(true, timeSec);
       }
-      flashHint(`▶ 空降 ${formatDuration(timeSec)} · ${label.slice(0, 12)}`);
+      flashHint(`▶ 空降 ${formatDuration(timeSec)} · ${text.slice(0, 12)}`);
       bumpHud();
     },
-    [bumpHud, flashHint, persistProgress, sendCastControl]
+    [bumpHud, danmakuEnabled, flashHint, launchDanmakuBullets, persistProgress, sendCastControl]
   );
 
   // 🌙 睡眠定时倒计时器（每 1 秒刷新，到点自动暂停、保存进度并释放屏幕常亮）
@@ -1961,25 +2037,33 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }}
       />
 
-      {/* 💬 家庭专属私人弹幕：播到家人标记的秒数时，在右上角温柔浮现，绝不遮挡底部字幕 */}
-      {activeDanmaku.length > 0 && !error && !castingDevice && (
-        <div
-          className="pointer-events-none absolute right-3 sm:right-5 z-[16] flex flex-col items-end gap-1.5 max-w-[78vw] sm:max-w-sm"
-          style={{ top: '11%' }}
-        >
-          {activeDanmaku.map((m) => (
+      {/* 💬 家庭专属滚动弹幕层：从屏幕最右侧匀速向左滚屏飘过，暂停时定格、绝不遮挡底部字幕 */}
+      {danmakuEnabled && flyingDanmaku.length > 0 && !error && !castingDevice && !inPipMode && (
+        <div className="pointer-events-none absolute inset-0 z-[16] overflow-hidden">
+          {flyingDanmaku.map((item) => (
             <div
-              key={m.id}
-              className="animate-slide-down-pop inline-flex items-center gap-2 rounded-2xl border border-amber-300/45 px-3 py-1.5 text-white shadow-lg backdrop-blur-md"
-              style={{ backgroundColor: 'rgba(14, 22, 34, 0.78)' }}
+              key={item.instanceKey}
+              onAnimationEnd={() =>
+                setFlyingDanmaku((prev) => prev.filter((x) => x.instanceKey !== item.instanceKey))
+              }
+              className="danmaku-bullet inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-white shadow-md"
+              style={{
+                top: DANMAKU_LANE_TOPS[item.lane] || '9%',
+                animationDuration: `${item.durationSec}s`,
+                animationPlayState: danmakuRunning ? 'running' : 'paused',
+                backgroundColor: item.isOwnFresh ? 'rgba(20, 28, 42, 0.72)' : 'rgba(12, 18, 28, 0.56)',
+                border: item.isOwnFresh
+                  ? '1.5px solid rgba(253, 224, 71, 0.85)'
+                  : '1px solid rgba(255, 255, 255, 0.24)',
+                textShadow: '0 1px 4px rgba(0, 0, 0, 0.92)',
+              }}
             >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[10px] font-extrabold text-[#18222F]">
-                {m.author.slice(0, 1)}
+              <span className="inline-flex h-4.5 px-1.5 items-center justify-center rounded-full bg-amber-400/90 text-[10px] font-extrabold text-[#18222F] leading-none">
+                {item.moment.author}
               </span>
-              <div className="min-w-0 leading-tight">
-                <span className="text-[10px] font-extrabold text-amber-200 mr-1.5">{m.author}</span>
-                <span className="text-xs font-extrabold text-white">{m.text}</span>
-              </div>
+              <span className={isTv ? 'text-base font-extrabold tracking-wide' : 'text-xs sm:text-sm font-extrabold'}>
+                {item.moment.text}
+              </span>
             </div>
           ))}
         </div>
@@ -3402,7 +3486,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                           <button
                             type="button"
                             data-tv-focusable="true"
-                            onClick={() => jumpToMoment(m.timeSec, m.text)}
+                            onClick={() => jumpToMoment(m)}
                             className="flex-1 min-w-0 text-left cursor-pointer space-y-0.5"
                           >
                             <div className="flex items-center gap-1.5 text-[11px] font-extrabold">

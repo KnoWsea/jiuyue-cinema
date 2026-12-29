@@ -149,7 +149,7 @@ interface CinemaContextValue {
   route: Route;
   navigate: (next: Route) => void;
   goBack: () => boolean;
-  switchTab: (tab: 'home' | 'library' | 'settings') => void;
+  switchTab: (tab: 'home' | 'library' | 'mine') => void;
   saveHomeReturnState: (patch: { scrollY?: number; searchQuery?: string; focusKey?: string }) => void;
   peekHomeReturnState: () => HomeReturnSnapshot | null;
   consumeHomeReturnState: () => void;
@@ -579,7 +579,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setRouteStack((prev) => [...prev, next]);
   }, []);
 
-  const switchTab = useCallback((tab: 'home' | 'library' | 'settings') => {
+  const switchTab = useCallback((tab: 'home' | 'library' | 'mine') => {
     const cur = routeStackRef.current[routeStackRef.current.length - 1];
     if (tab === 'home' && cur?.name === 'home') {
       // 已在片库首页时再次点击底部「片库」图标：平滑回到顶部
@@ -960,7 +960,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (manual = true): Promise<boolean> => {
       const cfg = syncCfgRef.current;
       if (!cfg) {
-        if (manual) showToast('请先在设置中登录账号或粘贴家庭邀请链接激活同步库');
+        if (manual) showToast('请先在「我的 → 账号与云盘」中登录账号或粘贴家庭邀请链接激活同步库');
         return false;
       }
       const ok = await tryAdoptSharedCloudSession(cfg, { manual });
@@ -976,7 +976,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (manual = true): Promise<boolean> => {
       const cfg = syncCfgRef.current;
       if (!cfg) {
-        if (manual) showToast('请先在设置中登录账号或粘贴家庭邀请链接激活同步库');
+        if (manual) showToast('请先在「我的 → 账号与云盘」中登录账号或粘贴家庭邀请链接激活同步库');
         return false;
       }
       return pushSharedCloudSessionInternal(cfg, {
@@ -1688,11 +1688,11 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setShowUpdateBanner(false);
   }, [availableUpdate]);
 
-  // 切换回首页、节目详情页或观影报告页时，自动静默拉取一次云端最新观影进度（4 秒防抖）
+  // 切换回首页、节目详情页或「我的」观影报告页时，自动静默拉取一次云端最新观影进度（4 秒防抖）
   useEffect(() => {
-    if (route.name !== 'home' && route.name !== 'show' && route.name !== 'stats') return;
+    if (route.name !== 'home' && route.name !== 'show' && route.name !== 'mine') return;
     if (!accountSessionRef.current || !syncCfgRef.current) return;
-    if (route.name === 'stats') {
+    if (route.name === 'mine') {
       void syncFamilyDataNow(false);
     }
     if (Date.now() - lastAccountSyncTriggerRef.current < 4_000) return;
