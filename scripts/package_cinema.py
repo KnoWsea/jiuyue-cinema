@@ -159,9 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "投影仪「我的」返回键优先平滑回顶（v2.0.5）"
+        title = "播放页精简清爽单行控制栏：投屏与小窗移至右上角（v2.0.6）"
         notes = [
-            "投影仪在「我的观影报告」下滑浏览排行榜或成就徽章时，按返回键先平滑回到页面最顶部并聚焦顶栏，再次按返回才退出到片库主页（与主页/详情页手感完全统一）",
+            "删除播放页底栏冗余的返回、快进/快退 15s、画面拉伸与旋转按钮，底栏精简为清爽单行不挡字幕",
+            "将「投屏」与「小窗」按钮移至播放页右上角，视野更通透、操控更顺手",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪「我的」返回键优先回顶（v2.0.5）"
+        title = "播放页底栏精简为单行控制条（v2.0.6）"
         notes = [
-            "在「我的」页面下方点选时按返回键先平滑回到顶栏，再次按返回才回到片库主页",
+            "移除底栏冗余的返回、快进/快退与画面比例按钮，保持底栏单行清爽不遮挡画面与字幕",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

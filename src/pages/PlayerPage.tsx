@@ -17,7 +17,6 @@ import {
   Play,
   RefreshCw,
   Rewind,
-  RotateCw,
   Send,
   SkipForward,
   Star,
@@ -206,7 +205,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [speedIdx, setSpeedIdx] = useState(1);
   const [hudVisible, setHudVisible] = useState(true);
   const [locked, setLocked] = useState(false);
-  const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [landscape, setLandscape] = useState(true);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
   const [inPipMode, setInPipMode] = useState(false);
@@ -1934,7 +1932,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         preload="auto"
         playsInline
         autoPlay
-        className={`h-full w-full bg-black ${fillMode === 'cover' ? 'object-cover' : 'object-contain'}`}
+        className="h-full w-full bg-black object-contain"
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(v.duration || 0);
@@ -2367,27 +2365,81 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         </>
       )}
 
-      {/* 顶底控制层：上侧栏纯展示标题不放按钮，全部功能按钮统一收归下侧栏（APP / 投影仪 TV / Windows EXE 一致） */}
+      {/* 顶底控制层：上侧栏展示标题 + 右上角「投屏 / 小窗」，下侧栏精简为清爽单行控制条 */}
       {!inPipMode && hudVisible && !locked && !error && (
         <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/80 pointer-events-none">
-          {/* 上侧栏：仅展示剧集标题与按键提示（无按钮，不遮挡操作） */}
+          {/* 上侧栏：左侧剧集标题，右上角放置「投屏」与「小窗」（Windows 端同步带返回与全屏） */}
           <div className="pointer-events-none flex items-start justify-between gap-3 px-3 md:px-6 pt-2.5 pb-1 safe-top text-white">
-            <div className="min-w-0">
-              <div className="text-xs md:text-sm font-extrabold truncate drop-shadow">
-                {loc.index + 1}、{episode.title}
-              </div>
-              <div className="text-[10px] font-bold text-white/75 truncate drop-shadow">
-                {showDisplayTitle || show.root.name} · {loc.season.label}
-                {episode.date ? ` · ${episode.date}` : ''}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              {isDesktop && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={forceExitPlayer}
+                  className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
+                  aria-label="返回"
+                  title="返回 (Esc)"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs md:text-sm font-extrabold truncate drop-shadow">
+                  {loc.index + 1}、{episode.title}
+                </div>
+                <div className="text-[10px] font-bold text-white/75 truncate drop-shadow">
+                  {showDisplayTitle || show.root.name} · {loc.season.label}
+                  {episode.date ? ` · ${episode.date}` : ''}
+                </div>
               </div>
             </div>
-            <span className="hidden lg:inline text-[10px] font-bold text-white/60 shrink-0 pt-0.5 drop-shadow">
-              {isTv
-                ? hudFocusActive
+
+            {isTv ? (
+              <span className="hidden lg:inline text-[10px] font-bold text-white/60 shrink-0 pt-0.5 drop-shadow">
+                {hudFocusActive
                   ? '←/→ 切换按钮 · OK 确认 · ↑/返回 退出菜单'
-                  : '←/→ 快进 · 长按→ 2倍速 · OK 暂停 · ↓/↑ 选底部功能按钮'
-                : '长按任意处 2倍速 · 左右滑进度 · 左亮度右音量'}
-            </span>
+                  : '←/→ 快进 · 长按→ 2倍速 · OK 暂停 · ↓/↑ 选底部功能按钮'}
+              </span>
+            ) : (
+              <div
+                className="pointer-events-auto flex items-center gap-1.5 shrink-0"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {isNativeCloud() && (
+                  <button
+                    type="button"
+                    onClick={openCastModal}
+                    className="flex h-8 items-center gap-1 rounded-full bg-black/45 hover:bg-black/65 border border-white/20 px-2.5 text-[11px] font-extrabold text-white cursor-pointer backdrop-blur-xs whitespace-nowrap"
+                    aria-label="投屏到电视或投影仪"
+                    title="DLNA 投屏到电视/投影仪"
+                  >
+                    <Cast className="h-3.5 w-3.5 shrink-0" />
+                    <span>投屏</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void togglePipMode()}
+                  className="flex h-8 items-center gap-1 rounded-full bg-black/45 hover:bg-black/65 border border-white/20 px-2.5 text-[11px] font-extrabold text-white cursor-pointer backdrop-blur-xs whitespace-nowrap"
+                  aria-label="小窗播放"
+                  title={isDesktop ? '小窗置顶播放 (P)' : '小窗播放'}
+                >
+                  <PictureInPicture2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>小窗</span>
+                </button>
+                {isDesktop && isNativeCloud() && (
+                  <button
+                    type="button"
+                    onClick={toggleOrientation}
+                    className="flex h-8 items-center gap-1 rounded-full bg-black/45 hover:bg-black/65 border border-white/20 px-2.5 text-[11px] font-extrabold text-white cursor-pointer backdrop-blur-xs whitespace-nowrap"
+                    aria-label="切换全屏"
+                  >
+                    {desktopFullscreen ? <Minimize2 className="h-3.5 w-3.5 shrink-0" /> : <Maximize2 className="h-3.5 w-3.5 shrink-0" />}
+                    <span>{desktopFullscreen ? '退出全屏' : '全屏'}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 左侧锁屏按钮（手机端防误触） */}
@@ -2484,29 +2536,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
 
             <div
               ref={hudBottomBarRef}
-              className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5"
+              className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar"
             >
-              {/* 左侧主控：返回 / 播放暂停 / 快退 / 快进 / 下一集 */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  data-tv-hud-btn="true"
-                  data-tv-hud-role="back"
-                  onClick={() => {
-                    clearHudFocus();
-                    if (isTv) {
-                      setExitConfirmOpen(true);
-                    } else {
-                      forceExitPlayer();
-                    }
-                  }}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
-                  aria-label="返回"
-                  title="返回"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
+              {/* 左侧精简主控：播放暂停 / 下一集 */}
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   data-tv-focusable="true"
@@ -2520,28 +2553,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
                 </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  data-tv-hud-btn="true"
-                  data-tv-hud-role="rewind"
-                  onClick={() => seekBy(-15)}
-                  className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
-                >
-                  <Rewind className="h-3.5 w-3.5" />
-                  15s
-                </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  data-tv-hud-btn="true"
-                  data-tv-hud-role="forward"
-                  onClick={() => seekBy(15)}
-                  className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
-                >
-                  15s
-                  <FastForward className="h-3.5 w-3.5" />
-                </button>
                 {nextTarget && (
                   <button
                     type="button"
@@ -2554,23 +2565,23 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       setCurSeasonKey(nextTarget.seasonKey);
                       setCurFileId(nextTarget.episode.fileId);
                     }}
-                    className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+                    className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <SkipForward className="h-3.5 w-3.5" />
-                    下一集
+                    <SkipForward className="h-3.5 w-3.5 shrink-0" />
+                    <span>下一集</span>
                   </button>
                 )}
               </div>
 
-              {/* 右侧功能：高能吐槽 / 神回打分 / 睡眠定时 / 倍速 / 画面比例 / 投屏 / 小窗 / 全屏旋转 / 字幕与字号 / 选集 */}
-              <div className="flex items-center gap-1.5 flex-wrap">
+              {/* 右侧单行功能：吐槽 / 神回 / 定时 / 倍速 / 字幕与字号 / 选集 */}
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   data-tv-focusable="true"
                   data-tv-hud-btn="true"
                   data-tv-hud-role="moments"
                   onClick={openMomentsModal}
-                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums whitespace-nowrap shrink-0 ${
                     episodeMoments.length > 0
                       ? 'bg-amber-400/25 border-amber-300/60 text-amber-100 hover:bg-amber-400/35'
                       : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
@@ -2579,12 +2590,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   title="记录当前高能瞬间或空降名场面"
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">
-                    {episodeMoments.length > 0 ? `高能 ${episodeMoments.length}` : '吐槽'}
-                  </span>
-                  {episodeMoments.length > 0 && (
-                    <span className="sm:hidden">{episodeMoments.length}</span>
-                  )}
+                  <span>{episodeMoments.length > 0 ? `高能 ${episodeMoments.length}` : '吐槽'}</span>
                 </button>
                 <button
                   type="button"
@@ -2595,7 +2601,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     clearHudFocus();
                     setReviewModalOpen(true);
                   }}
-                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums whitespace-nowrap shrink-0 ${
                     episodeTopRating > 0 || episodeReviews.length > 0
                       ? 'bg-amber-400/25 border-amber-300/60 text-amber-200 hover:bg-amber-400/35'
                       : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
@@ -2604,9 +2610,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   title="给本集打分或加入神回精选"
                 >
                   <Star className={`h-3.5 w-3.5 shrink-0 ${episodeTopRating > 0 ? 'fill-current text-amber-300' : ''}`} />
-                  <span className="hidden sm:inline">
-                    {episodeTopRating > 0 ? `${episodeTopRating}星` : '神回'}
-                  </span>
+                  <span>{episodeTopRating > 0 ? `${episodeTopRating}星` : '神回'}</span>
                 </button>
                 <button
                   type="button"
@@ -2617,7 +2621,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     clearHudFocus();
                     setSleepModalOpen(true);
                   }}
-                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums whitespace-nowrap shrink-0 ${
                     sleepMode !== 'off'
                       ? 'bg-indigo-400/35 border-indigo-300/75 text-indigo-100 hover:bg-indigo-400/45'
                       : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
@@ -2626,7 +2630,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   title="睡前定时暂停 / 播完本集自动停"
                 >
                   <Moon className="h-3.5 w-3.5 shrink-0" />
-                  <span className={sleepMode !== 'off' ? '' : 'hidden sm:inline'}>
+                  <span>
                     {sleepMode === 'episode_end'
                       ? '播完停'
                       : sleepMode === 'countdown'
@@ -2640,68 +2644,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   data-tv-hud-btn="true"
                   data-tv-hud-role="speed"
                   onClick={cycleSpeed}
-                  className="flex h-7 items-center rounded-lg bg-white/15 hover:bg-white/25 px-2 text-[11px] font-extrabold tabular-nums cursor-pointer"
+                  className="flex h-7 items-center rounded-lg bg-white/15 hover:bg-white/25 px-2 text-[11px] font-extrabold tabular-nums cursor-pointer whitespace-nowrap shrink-0"
                   aria-label="切换倍速"
                 >
                   {SPEEDS[speedIdx]}x
                 </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  data-tv-hud-btn="true"
-                  data-tv-hud-role="fill"
-                  onClick={() => {
-                    setFillMode((m) => (m === 'contain' ? 'cover' : 'contain'));
-                    flashHint(fillMode === 'contain' ? '画面：铺满裁剪' : '画面：完整适应');
-                    bumpHud();
-                  }}
-                  className="flex h-7 items-center rounded-lg bg-white/15 hover:bg-white/25 px-2 text-white cursor-pointer"
-                  aria-label="切换画面比例"
-                  title="切换画面比例"
-                >
-                  {fillMode === 'contain' ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-                </button>
-                {!isTv && isNativeCloud() && (
-                  <button
-                    type="button"
-                    onClick={openCastModal}
-                    className="flex h-7 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2 text-[11px] font-extrabold text-white cursor-pointer"
-                    aria-label="投屏到电视或投影仪"
-                    title="DLNA 投屏到电视/投影仪"
-                  >
-                    <Cast className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">投屏</span>
-                  </button>
-                )}
-                {!isTv && (
-                  <button
-                    type="button"
-                    onClick={() => void togglePipMode()}
-                    className="flex h-7 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2 text-[11px] font-extrabold text-white cursor-pointer"
-                    aria-label="小窗播放"
-                    title={isDesktop ? '小窗置顶播放 (P)' : '小窗播放'}
-                  >
-                    <PictureInPicture2 className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">小窗</span>
-                  </button>
-                )}
-                {!isTv && isNativeCloud() && (
-                  <button
-                    type="button"
-                    onClick={toggleOrientation}
-                    className="flex h-7 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2 text-[11px] font-extrabold text-white cursor-pointer"
-                    aria-label={isDesktop ? '切换全屏' : '旋转横竖屏'}
-                  >
-                    {isDesktop ? (
-                      <>
-                        {desktopFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                        <span>{desktopFullscreen ? '退出全屏' : '全屏'}</span>
-                      </>
-                    ) : (
-                      <RotateCw className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
                 {episode.subtitleFileId && (
                   <>
                     <button
@@ -2710,7 +2657,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                       data-tv-hud-btn="true"
                       data-tv-hud-role="subtitle"
                       onClick={() => void toggleSubtitle()}
-                      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border ${
+                      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border whitespace-nowrap shrink-0 ${
                         subEnabled
                           ? isTv
                             ? 'bg-sky-400/35 border-sky-300/80 text-white'
@@ -2718,8 +2665,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                           : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
                       }`}
                     >
-                      <Subtitles className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">字幕</span>
+                      <Subtitles className="h-3.5 w-3.5 shrink-0" />
+                      <span>字幕</span>
                     </button>
                     {subEnabled && (
                       <>
@@ -2731,7 +2678,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                             data-tv-hud-btn="true"
                             data-tv-hud-role="sub-size-cycle"
                             onClick={cycleSubtitleSize}
-                            className="sm:hidden flex h-7 items-center rounded-lg bg-white/18 hover:bg-white/28 px-2 text-[11px] font-extrabold text-white cursor-pointer"
+                            className="sm:hidden flex h-7 items-center rounded-lg bg-white/18 hover:bg-white/28 px-2 text-[11px] font-extrabold text-white cursor-pointer whitespace-nowrap shrink-0"
                             aria-label="切换字幕字号"
                           >
                             字·{SUBTITLE_SIZE_LABELS[subtitleSize]}
@@ -2739,7 +2686,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                         )}
                         {/* 横屏手机 / Windows / 投影仪 TV：三档直选胶囊（小 | 中 | 大） */}
                         <div
-                          className={`${isTv ? 'inline-flex' : 'hidden sm:inline-flex'} h-7 items-center rounded-lg bg-white/15 p-0.5 gap-0.5`}
+                          className={`${isTv ? 'inline-flex' : 'hidden sm:inline-flex'} h-7 items-center rounded-lg bg-white/15 p-0.5 gap-0.5 shrink-0`}
                           role="group"
                           aria-label="字幕字号"
                         >
@@ -2753,7 +2700,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                                 data-tv-hud-btn="true"
                                 data-tv-hud-role={`sub-size-${opt.key}`}
                                 onClick={() => setSubtitleSize(opt.key)}
-                                className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold transition-colors cursor-pointer border ${
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold transition-colors cursor-pointer border whitespace-nowrap ${
                                   active
                                     ? isTv
                                       ? 'bg-sky-400/40 border-sky-300/85 text-white'
@@ -2779,9 +2726,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     clearHudFocus();
                     setDrawerOpen((v) => !v);
                   }}
-                  className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+                  className="flex h-7 px-2.5 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <ListVideo className="h-3.5 w-3.5 text-white/90" />
+                  <ListVideo className="h-3.5 w-3.5 text-white/90 shrink-0" />
                   <span className="hidden sm:inline">
                     {loc.season.label} · 第{loc.index + 1}集
                   </span>
