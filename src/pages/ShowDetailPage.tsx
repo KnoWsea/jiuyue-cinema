@@ -1,18 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Calendar,
   Check,
   ChevronLeft,
+  Dices,
+  Eye,
   Film,
   Loader2,
+  MessageSquare,
   Play,
   RefreshCw,
+  Sparkles,
   Star,
   User,
   X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { EpisodeReviewModal } from '../components/EpisodeReviewModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
+import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
 import {
@@ -21,6 +28,12 @@ import {
   saveEpisodeDurationsBatch,
   subscribeDurationCache,
 } from '../engine/durationCache';
+import {
+  getEpisodeMoments,
+  getEpisodeReviews,
+  getOtherFamilyStatusForEpisode,
+  isGodEpisodeReview,
+} from '../engine/familySocialService';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
 import { searchShowEpisodes } from '../engine/search';
@@ -41,6 +54,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     durationProbeProgress,
     scanRoot,
     progressMap,
+    familySocial,
+    familyMembers,
     navigate,
     goBack,
   } = useCinema();
@@ -51,8 +66,12 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const probeProg = durationProbeProgress[rootId];
 
   const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
+  const [epFilter, setEpFilter] = useState<'all' | 'unwatched' | 'both_unwatched' | 'god'>('all');
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
+  const [showGachaOpen, setShowGachaOpen] = useState(false);
+  const [showMomentsOpen, setShowMomentsOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [epSearchQuery, setEpSearchQuery] = useState('');
   const [, setDurationTick] = useState(0);
 
@@ -115,6 +134,18 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   useEffect(() => {
     const win = window as unknown as { __jycModalBack?: () => boolean };
     win.__jycModalBack = () => {
+      if (showGachaOpen) {
+        setShowGachaOpen(false);
+        return true;
+      }
+      if (reviewOpen) {
+        setReviewOpen(false);
+        return true;
+      }
+      if (showMomentsOpen) {
+        setShowMomentsOpen(false);
+        return true;
+      }
       if (selectedActor) {
         setSelectedActor(null);
         window.setTimeout(() => {
@@ -140,7 +171,19 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return () => {
       delete win.__jycModalBack;
     };
-  }, [epSearchQuery, isTv, selectedActor]);
+  }, [epSearchQuery, isTv, reviewOpen, selectedActor, showGachaOpen, showMomentsOpen]);
+
+  // 本剧名场面弹窗打开时 TV 自动聚焦第一条
+  useEffect(() => {
+    if (!isTv || !showMomentsOpen) return;
+    const t = window.setTimeout(() => {
+      const modals = document.querySelectorAll<HTMLElement>('[data-tv-modal="true"]');
+      const topModal = modals[modals.length - 1];
+      const first = topModal?.querySelector<HTMLElement>('[data-tv-focusable="true"]');
+      first?.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [isTv, showMomentsOpen]);
 
   // 演员资料弹窗打开时自动聚焦关闭按钮
   useEffect(() => {
@@ -157,6 +200,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   useEffect(() => {
     setSelectedSeasonKey('');
     setEpSearchQuery('');
+    setEpFilter('all');
   }, [rootId]);
 
   const trimmedEpQuery = epSearchQuery.trim();
@@ -198,6 +242,48 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   }, [seasons, selectedSeasonKey, lastWatchedOverall]);
 
   const displayEpisodes = activeSeason?.episodes || [];
+  const hasFamily = familyMembers.length > 0;
+
+  // 本节目全部高能名场面列表（支持详情页直接一键空降到对应集对应秒数！）
+  const showMomentsList = useMemo(() => {
+    if (!show) return [];
+    const epLookup = new Map<string, { seasonKey: string; seasonLabel: string; title: string; index: number }>();
+    for (const s of show.seasons) {
+      s.episodes.forEach((ep, idx) => {
+        epLookup.set(ep.fileId, { seasonKey: s.key, seasonLabel: s.label, title: ep.title, index: idx });
+      });
+    }
+    return (familySocial.moments || [])
+      .filter((m) => !m.deleted && epLookup.has(m.fileId))
+      .map((m) => ({ moment: m, epInfo: epLookup.get(m.fileId)! }))
+      .sort((a, b) => b.moment.createdAt - a.moment.createdAt);
+  }, [familySocial.moments, show]);
+
+  // 当前季内按筛选标签过滤后的剧集（保留原始集序号）
+  const seasonGodCount = useMemo(() => {
+    return displayEpisodes.filter((ep) =>
+      getEpisodeReviews(familySocial, ep.fileId).some((r) => isGodEpisodeReview(r))
+    ).length;
+  }, [displayEpisodes, familySocial]);
+
+  const filteredSeasonEpisodes = useMemo(() => {
+    return displayEpisodes
+      .map((ep, idx) => ({ ep, idx }))
+      .filter(({ ep }) => {
+        if (epFilter === 'all') return true;
+        const selfWatched = isEpisodeWatched(progressMap[ep.fileId]);
+        if (epFilter === 'unwatched') return !selfWatched;
+        if (epFilter === 'both_unwatched') {
+          if (selfWatched) return false;
+          const other = getOtherFamilyStatusForEpisode(familyMembers, ep.fileId);
+          return other.watchedBy.length === 0;
+        }
+        if (epFilter === 'god') {
+          return getEpisodeReviews(familySocial, ep.fileId).some((r) => isGodEpisodeReview(r));
+        }
+        return true;
+      });
+  }, [displayEpisodes, epFilter, familyMembers, familySocial, progressMap]);
 
   // 对当前季里仍未知总时长的视频（如刚上传的新视频），后台全量探测并永久写入缓存（不限数量）
   useEffect(() => {
@@ -515,32 +601,66 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </div>
 
           {resumeTarget && (
-            <button
-              ref={playBtnRef}
-              type="button"
-              data-tv-focusable="true"
-              onClick={() =>
-                navigate({
-                  name: 'player',
-                  rootId: root.id,
-                  seasonKey: resumeTarget.season.key,
-                  fileId: resumeTarget.episode.fileId,
-                })
-              }
-              className={`w-full md:w-auto md:min-w-[320px] rounded-full px-6 py-3 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer tabular-nums ${
-                isTv
-                  ? 'border border-white/45 text-white'
-                  : 'bg-white text-[#18222F] hover:bg-white/92 active:scale-[0.99]'
-              }`}
-              style={isTv ? { backgroundColor: 'rgba(255, 255, 255, 0.22)' } : undefined}
-            >
-              <Play className="h-4 w-4 fill-current shrink-0" />
-              <span className="truncate">
-                {resumeTarget.progress
-                  ? `继续播放 ${resumeTarget.season.label} · ${resumeTarget.index + 1}、${resumeTarget.episode.title} (${formatDuration(resumeTarget.progress.position)})`
-                  : `播放 ${resumeTarget.index + 1}、${resumeTarget.episode.title}`}
-              </span>
-            </button>
+            <div data-tv-row="true" className="flex flex-wrap items-center gap-2.5">
+              <button
+                ref={playBtnRef}
+                type="button"
+                data-tv-focusable="true"
+                onClick={() =>
+                  navigate({
+                    name: 'player',
+                    rootId: root.id,
+                    seasonKey: resumeTarget.season.key,
+                    fileId: resumeTarget.episode.fileId,
+                  })
+                }
+                className={`w-full sm:w-auto sm:min-w-[260px] md:min-w-[300px] rounded-full px-6 py-3 text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer tabular-nums ${
+                  isTv
+                    ? 'border border-white/45 text-white'
+                    : 'bg-white text-[#18222F] hover:bg-white/92 active:scale-[0.99]'
+                }`}
+                style={isTv ? { backgroundColor: 'rgba(255, 255, 255, 0.22)' } : undefined}
+              >
+                <Play className="h-4 w-4 fill-current shrink-0" />
+                <span className="truncate">
+                  {resumeTarget.progress
+                    ? `继续播放 ${resumeTarget.season.label} · ${resumeTarget.index + 1}、${resumeTarget.episode.title} (${formatDuration(resumeTarget.progress.position)})`
+                    : `播放 ${resumeTarget.index + 1}、${resumeTarget.episode.title}`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setShowGachaOpen(true)}
+                className="rounded-full border border-amber-300/45 bg-amber-400/18 hover:bg-amber-400/28 px-4 py-2.5 text-xs font-extrabold text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Dices className="h-4 w-4 text-amber-300 shrink-0" />
+                <span>抽本剧一集</span>
+              </button>
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setReviewOpen(true)}
+                className="rounded-full border border-white/25 bg-white/12 hover:bg-white/20 px-4 py-2.5 text-xs font-extrabold text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Award className="h-4 w-4 text-amber-300 shrink-0" />
+                <span>神回打分</span>
+              </button>
+
+              {showMomentsList.length > 0 && (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setShowMomentsOpen(true)}
+                  className="rounded-full border border-sky-300/40 bg-sky-400/18 hover:bg-sky-400/28 px-4 py-2.5 text-xs font-extrabold text-sky-100 inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                  <span>名场面空降 ({showMomentsList.length})</span>
+                </button>
+              )}
+            </div>
           )}
 
           {meta?.plot &&
@@ -801,6 +921,50 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               })}
             </HorizontalScrollRow>
 
+            {/* 剧集快速筛选：全部 / 我未看 / 两人都没看 / 神回 */}
+            <div data-tv-row="true" className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { key: 'all', label: `全部 (${displayEpisodes.length})` },
+                  { key: 'unwatched', label: '我未看' },
+                  ...(hasFamily ? [{ key: 'both_unwatched', label: '✨ 都未看' }] : []),
+                  ...(seasonGodCount > 0 ? [{ key: 'god', label: `🏆 神回 (${seasonGodCount})` }] : []),
+                ] as Array<{ key: 'all' | 'unwatched' | 'both_unwatched' | 'god'; label: string }>
+              ).map((tab) => {
+                const active = epFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setEpFilter(tab.key)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-extrabold border cursor-pointer transition-colors tabular-nums ${
+                      active
+                        ? 'bg-white text-[#141E2B] border-white'
+                        : 'bg-white/10 text-white/80 border-white/18 hover:bg-white/18'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredSeasonEpisodes.length === 0 ? (
+              <div className="bistro-card p-6 text-center space-y-2">
+                <div className="text-xs sm:text-sm font-extrabold text-white">
+                  本季在当前筛选下暂无剧集
+                </div>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setEpFilter('all')}
+                  className="bistro-btn-soft px-4 py-1.5 text-xs font-extrabold"
+                >
+                  查看本季全部
+                </button>
+              </div>
+            ) : (
             <HorizontalScrollRow
               innerRef={epRowRef}
               isTv={isTv}
@@ -811,7 +975,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   : 'relative flex gap-3.5 overflow-x-auto pb-3.5 pt-1 no-scrollbar'
               }
             >
-              {displayEpisodes.map((ep, idx) => {
+              {filteredSeasonEpisodes.map(({ ep, idx }) => {
                 const prog = progressMap[ep.fileId];
                 const watched = isEpisodeWatched(prog);
                 const hasProgress = Boolean(prog && (watched || prog.position >= 5));
@@ -832,6 +996,18 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       ? 8
                       : 0;
                 const durationLabel = formatProgressDurationPair(playedSec, totalDur);
+                const otherFam = hasFamily ? getOtherFamilyStatusForEpisode(familyMembers, ep.fileId) : null;
+                const epReviews = getEpisodeReviews(familySocial, ep.fileId);
+                const epMoments = getEpisodeMoments(familySocial, ep.fileId);
+                const topRating = epReviews.reduce((m, r) => Math.max(m, r.rating || 0), 0);
+                const topTag = epReviews.find((r) => r.tags.length > 0)?.tags[0] || '';
+                const bothUnwatched =
+                  hasFamily &&
+                  !watched &&
+                  !(prog && prog.position >= 5) &&
+                  otherFam &&
+                  otherFam.watchedBy.length === 0 &&
+                  otherFam.watchingBy.length === 0;
                 const openEp = () =>
                   navigate({
                     name: 'player',
@@ -858,7 +1034,9 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         openEp();
                       }
                     }}
-                    className={`tv-card group shrink-0 rounded-2xl border border-white/15 overflow-hidden text-left cursor-pointer block shadow-md ${
+                    className={`tv-card group shrink-0 rounded-2xl border overflow-hidden text-left cursor-pointer block shadow-md ${
+                      topRating >= 4 || topTag ? 'border-amber-300/45' : 'border-white/15'
+                    } ${
                       isTv ? 'w-64' : 'w-52 sm:w-60 md:w-64'
                     }`}
                     style={{ backgroundColor: 'rgba(18, 28, 40, 0.62)' }}
@@ -879,6 +1057,26 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         </span>
                       </div>
 
+                      {/* 左上角：👀 Ta 看过没？家人追综角标 */}
+                      <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1 max-w-[76%]">
+                        {otherFam && otherFam.watchedBy.length > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-indigo-500/85 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow">
+                            <Eye className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate max-w-[96px]">{otherFam.watchedBy.join('·')}已看</span>
+                          </span>
+                        ) : otherFam && otherFam.watchingBy.length > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-sky-500/80 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow">
+                            <Eye className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate max-w-[96px]">{otherFam.watchingBy[0].username}在看</span>
+                          </span>
+                        ) : bothUnwatched ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600/80 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow">
+                            <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                            <span>都未看</span>
+                          </span>
+                        ) : null}
+                      </div>
+
                       {/* 看完 >= 95% 右上角显示绿色小勾 ✓ */}
                       {watched && (
                         <span
@@ -888,6 +1086,24 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                         >
                           <Check className="h-3.5 w-3.5" strokeWidth={3} />
                         </span>
+                      )}
+
+                      {/* 左下角：神回评星 & 名场面数 */}
+                      {(topRating > 0 || topTag || epMoments.length > 0) && (
+                        <div className="absolute left-1.5 bottom-1.5 flex items-center gap-1">
+                          {topRating > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#18222F] shadow tabular-nums">
+                              <Star className="h-2.5 w-2.5 fill-current" />
+                              {topRating}
+                            </span>
+                          )}
+                          {epMoments.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-200 tabular-nums">
+                              <MessageSquare className="h-2.5 w-2.5" />
+                              {epMoments.length}
+                            </span>
+                          )}
+                        </div>
                       )}
 
                       {/* 封面最右下角紧贴进度条显示 已播/总时长（如 00:05:02/1:37:27） */}
@@ -916,14 +1132,20 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       <div className="text-xs md:text-sm font-extrabold text-white line-clamp-2 leading-snug">
                         {idx + 1}、{ep.title}
                       </div>
-                      {ep.date && (
-                        <div className="text-[10px] font-bold text-white/65 tabular-nums">{ep.date}</div>
-                      )}
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-white/65 tabular-nums min-h-[1rem]">
+                        <span className="truncate">{ep.date || '\u00A0'}</span>
+                        {topTag && (
+                          <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.2 text-[9.5px] font-extrabold text-amber-200">
+                            {topTag}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </HorizontalScrollRow>
+            )}
               </>
             )}
           </section>
@@ -939,6 +1161,110 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </div>
         )}
       </div>
+
+      {/* 本剧随机抽一集弹窗 */}
+      <RandomEpisodeModal
+        open={showGachaOpen}
+        onClose={() => setShowGachaOpen(false)}
+        initialRootId={root.id}
+        onPlay={(ref) =>
+          navigate({
+            name: 'player',
+            rootId: ref.show.root.id,
+            seasonKey: ref.season.key,
+            fileId: ref.episode.fileId,
+          })
+        }
+      />
+
+      {/* 神回打分弹窗（针对当前续播/最新集） */}
+      {resumeTarget && (
+        <EpisodeReviewModal
+          open={reviewOpen}
+          onClose={() => setReviewOpen(false)}
+          fileId={resumeTarget.episode.fileId}
+          rootId={root.id}
+          seasonKey={resumeTarget.season.key}
+          episodeTitle={`${resumeTarget.index + 1}、${resumeTarget.episode.title}`}
+          showTitle={displayTitle}
+        />
+      )}
+
+      {/* 本剧高能名场面一键空降弹窗 */}
+      {showMomentsOpen && (
+        <div
+          data-tv-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.68)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMomentsOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl animate-pop-up gap-3"
+            style={{ backgroundColor: 'rgba(16, 26, 38, 0.96)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-amber-300" />
+                <span className="text-sm sm:text-base font-extrabold">
+                  {displayTitle} · 高能名场面（{showMomentsList.length}）
+                </span>
+              </div>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setShowMomentsOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 text-white cursor-pointer"
+                aria-label="关闭"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+              {showMomentsList.map(({ moment, epInfo }) => (
+                <button
+                  key={moment.id}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => {
+                    setShowMomentsOpen(false);
+                    navigate({
+                      name: 'player',
+                      rootId: root.id,
+                      seasonKey: epInfo.seasonKey,
+                      fileId: moment.fileId,
+                      startAt: moment.timeSec,
+                    });
+                  }}
+                  className="w-full rounded-2xl border border-white/15 bg-white/8 hover:bg-white/15 p-3 text-left cursor-pointer space-y-1 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
+                    <span className="text-amber-300 tabular-nums">
+                      ▶ 空降 {formatDuration(moment.timeSec)}
+                    </span>
+                    <span className="text-white/65 truncate">
+                      {epInfo.seasonLabel} · {epInfo.index + 1}、{epInfo.title}
+                    </span>
+                  </div>
+                  <div className="text-xs sm:text-sm font-extrabold text-white leading-snug">
+                    {moment.text}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-white/60">
+                    <span>{moment.author}</span>
+                    {moment.tag && (
+                      <span className="rounded bg-amber-400/20 px-1.5 py-0.2 text-amber-200">
+                        {moment.tag}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 演员精简资料弹窗（支持遥控器确认/返回关闭并恢复原焦点） */}
       {selectedActor && (

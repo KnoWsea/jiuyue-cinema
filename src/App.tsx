@@ -8,6 +8,7 @@ import { LibraryPage } from './pages/LibraryPage';
 import { PlayerPage } from './pages/PlayerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ShowDetailPage } from './pages/ShowDetailPage';
+import { StatsPage } from './pages/StatsPage';
 import { CinemaProvider, useCinema } from './store/useCinemaStore';
 
 const MainShell: React.FC = () => {
@@ -68,9 +69,15 @@ const MainShell: React.FC = () => {
         {route.name === 'home' && <HomePage />}
         {route.name === 'library' && <LibraryPage />}
         {route.name === 'settings' && <SettingsPage />}
+        {route.name === 'stats' && <StatsPage />}
         {route.name === 'show' && <ShowDetailPage rootId={route.rootId} />}
         {route.name === 'player' && (
-          <PlayerPage rootId={route.rootId} seasonKey={route.seasonKey} fileId={route.fileId} />
+          <PlayerPage
+            rootId={route.rootId}
+            seasonKey={route.seasonKey}
+            fileId={route.fileId}
+            startAt={route.startAt}
+          />
         )}
       </main>
 

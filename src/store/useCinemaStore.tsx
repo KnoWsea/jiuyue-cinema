@@ -36,6 +36,16 @@ import {
 } from '../engine/durationCache';
 import { idbGet, idbSet } from '../engine/durableStore';
 import {
+  fetchFamilyMembersProgress,
+  generateMomentId,
+  loadLocalFamilyProgress,
+  loadLocalFamilySocial,
+  reviewMapKey,
+  saveLocalFamilyProgress,
+  saveLocalFamilySocial,
+  syncFamilySocialWithCloud,
+} from '../engine/familySocialService';
+import {
   collectAllLibraryCovers,
   inspectCoversCacheStatus,
   precacheMissingCovers,
@@ -59,6 +69,10 @@ import type {
   CinemaPrefs,
   CinemaSyncConfig,
   CloudSessionMeta,
+  EpisodeMoment,
+  EpisodeReview,
+  FamilyMemberProgress,
+  FamilySocialData,
   LibraryRoot,
   PlaybackProgress,
   Route,
@@ -186,6 +200,28 @@ interface CinemaContextValue {
   progressMap: Record<string, PlaybackProgress>;
   recordProgress: (entry: PlaybackProgress, flushCloud?: boolean) => void;
 
+  // 家庭互动：高能名场面弹幕 + 神回收藏打分 + 家人追综进度（私有仓零成本同步）
+  familySocial: FamilySocialData;
+  familyMembers: FamilyMemberProgress[];
+  addEpisodeMoment: (input: {
+    fileId: string;
+    rootId: string;
+    seasonKey: string;
+    timeSec: number;
+    text: string;
+    tag?: string;
+  }) => EpisodeMoment | null;
+  deleteEpisodeMoment: (momentId: string) => void;
+  saveEpisodeReview: (input: {
+    fileId: string;
+    rootId: string;
+    seasonKey: string;
+    rating: number;
+    tags: string[];
+    note?: string;
+  }) => void;
+  syncFamilyDataNow: (force?: boolean) => Promise<void>;
+
   // 偏好与邀请导入
   prefs: CinemaPrefs;
   updatePrefs: (patch: Partial<CinemaPrefs>) => void;
@@ -286,6 +322,18 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const progressRef = useRef(progressMap);
   progressRef.current = progressMap;
+
+  // 家庭共享互动（高能名场面/私人弹幕 + 神回收藏打分 + 其他家人观影进度）
+  const [familySocial, setFamilySocial] = useState<FamilySocialData>(() => loadLocalFamilySocial());
+  const familySocialRef = useRef(familySocial);
+  familySocialRef.current = familySocial;
+
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberProgress[]>(() => {
+    const selfKey = loadAccountSession()?.usernameKey;
+    return loadLocalFamilyProgress().filter((m) => m.usernameKey !== selfKey);
+  });
+  const familySyncInFlightRef = useRef(false);
+  const lastFamilySyncAtRef = useRef(0);
 
   const [availableUpdate, setAvailableUpdate] = useState<CinemaVersionManifest | null>(null);
   const [updateNeedsApk, setUpdateNeedsApk] = useState(false);
@@ -1099,6 +1147,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   : '观影进度已是最新'
           );
         }
+        // 同步完个人进度后顺带刷新家庭互动与家人进度（手动同步立即刷新，静默同步按 90s 节流）
+        void syncFamilyDataNowRef.current(!silent);
       } catch (err) {
         if (!silent) showToast(err instanceof Error ? err.message : '同步失败，请稍后重试');
       } finally {
@@ -1113,6 +1163,155 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [showToast]
   );
   syncAccountNowRef.current = syncAccountNow;
+
+  const syncFamilyDataNowRef = useRef<(force?: boolean) => Promise<void>>(async () => {});
+
+  const syncFamilyDataNow = useCallback(async (force = false) => {
+    const cfg = syncCfgRef.current;
+    const sess = accountSessionRef.current;
+    if (!cfg || !sess) return;
+    if (familySyncInFlightRef.current) return;
+    const now = Date.now();
+    if (!force && now - lastFamilySyncAtRef.current < 90_000) return;
+
+    familySyncInFlightRef.current = true;
+    lastFamilySyncAtRef.current = now;
+    try {
+      const [mergedSocial, members] = await Promise.all([
+        syncFamilySocialWithCloud(cfg, familySocialRef.current).catch(() => familySocialRef.current),
+        fetchFamilyMembersProgress(cfg, sess.usernameKey).catch(() => null),
+      ]);
+      familySocialRef.current = mergedSocial;
+      setFamilySocial(mergedSocial);
+      saveLocalFamilySocial(mergedSocial);
+
+      if (members !== null) {
+        setFamilyMembers(members);
+        saveLocalFamilyProgress(members);
+      }
+    } finally {
+      familySyncInFlightRef.current = false;
+    }
+  }, []);
+  syncFamilyDataNowRef.current = syncFamilyDataNow;
+
+  const pushFamilySocialSoon = useCallback(() => {
+    const cfg = syncCfgRef.current;
+    if (!cfg) return;
+    void syncFamilySocialWithCloud(cfg, familySocialRef.current)
+      .then((merged) => {
+        familySocialRef.current = merged;
+        setFamilySocial(merged);
+        saveLocalFamilySocial(merged);
+      })
+      .catch(() => {
+        // 离线时保留在本地，下次联网自动合并推送
+      });
+  }, []);
+
+  const addEpisodeMoment = useCallback(
+    (input: {
+      fileId: string;
+      rootId: string;
+      seasonKey: string;
+      timeSec: number;
+      text: string;
+      tag?: string;
+    }): EpisodeMoment | null => {
+      const cleanText = input.text.trim().slice(0, 60);
+      if (!cleanText) return null;
+      const sess = accountSessionRef.current;
+      const author = sess?.username || '家人';
+      const authorKey = sess?.usernameKey || 'family';
+      const moment: EpisodeMoment = {
+        id: generateMomentId(),
+        fileId: input.fileId,
+        rootId: input.rootId,
+        seasonKey: input.seasonKey,
+        timeSec: Math.max(0, Math.floor(input.timeSec)),
+        text: cleanText,
+        tag: input.tag?.trim() || undefined,
+        author,
+        authorKey,
+        createdAt: Date.now(),
+      };
+      const cur = familySocialRef.current;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        moments: [...cur.moments, moment].sort((a, b) => a.timeSec - b.timeSec || a.createdAt - b.createdAt),
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast('已记下高能名场面，家人看到这里时也会浮现哦！');
+      return moment;
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
+  const deleteEpisodeMoment = useCallback(
+    (momentId: string) => {
+      const cur = familySocialRef.current;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        moments: cur.moments.map((m) => (m.id === momentId ? { ...m, deleted: true } : m)),
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast('已删除该条名场面吐槽');
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
+  const saveEpisodeReview = useCallback(
+    (input: {
+      fileId: string;
+      rootId: string;
+      seasonKey: string;
+      rating: number;
+      tags: string[];
+      note?: string;
+    }) => {
+      const sess = accountSessionRef.current;
+      const author = sess?.username || '家人';
+      const authorKey = sess?.usernameKey || 'family';
+      const key = reviewMapKey(authorKey, input.fileId);
+      const cleanTags = Array.from(new Set(input.tags.map((t) => t.trim()).filter(Boolean))).slice(0, 5);
+      const cleanNote = input.note?.trim().slice(0, 120) || undefined;
+      const review: EpisodeReview = {
+        fileId: input.fileId,
+        rootId: input.rootId,
+        seasonKey: input.seasonKey,
+        author,
+        authorKey,
+        rating: Math.max(0, Math.min(5, Math.round(input.rating))),
+        tags: cleanTags,
+        note: cleanNote,
+        updatedAt: Date.now(),
+      };
+      const cur = familySocialRef.current;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        reviews: {
+          ...cur.reviews,
+          [key]: review,
+        },
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      const cleared = review.rating === 0 && review.tags.length === 0 && !review.note;
+      showToast(cleared ? '已清除本集评分与收藏' : '已保存神回打分并同步至家庭片库！');
+    },
+    [pushFamilySocialSoon, showToast]
+  );
 
   const loginAccount = useCallback(
     async (username: string, password: string, overrideSyncInput?: string) => {
@@ -1160,9 +1359,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? `已用老丢丢背诵账号「${session.username}」自动登录并开启独立影院进度！`
           : `欢迎回来，${session.username}！已切换为你的专属进度`
       );
-      window.setTimeout(() => void syncAccountNow(true), 500);
+      window.setTimeout(() => {
+        void syncAccountNow(true);
+        void syncFamilyDataNow(true);
+      }, 500);
     },
-    [activateSyncByInput, showToast, syncAccountNow]
+    [activateSyncByInput, showToast, syncAccountNow, syncFamilyDataNow]
   );
 
   const registerAccount = useCallback(
@@ -1281,6 +1483,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     void hydrateAndBoot();
     if (accountSessionRef.current && syncCfgRef.current) {
       void syncAccountNow(true);
+      void syncFamilyDataNow(true);
     }
     return () => {
       alive = false;
@@ -1485,13 +1688,16 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setShowUpdateBanner(false);
   }, [availableUpdate]);
 
-  // 切换回首页或进入节目详情页时，自动静默拉取一次云端最新观影进度（4 秒防抖）
+  // 切换回首页、节目详情页或观影报告页时，自动静默拉取一次云端最新观影进度（4 秒防抖）
   useEffect(() => {
-    if (route.name !== 'home' && route.name !== 'show') return;
+    if (route.name !== 'home' && route.name !== 'show' && route.name !== 'stats') return;
     if (!accountSessionRef.current || !syncCfgRef.current) return;
+    if (route.name === 'stats') {
+      void syncFamilyDataNow(false);
+    }
     if (Date.now() - lastAccountSyncTriggerRef.current < 4_000) return;
     void syncAccountNow(true);
-  }, [route, syncAccountNow]);
+  }, [route, syncAccountNow, syncFamilyDataNow]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void checkForUpdate(false), 1200);
@@ -1745,6 +1951,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissCoverCacheFailures,
     progressMap,
     recordProgress,
+    familySocial,
+    familyMembers,
+    addEpisodeMoment,
+    deleteEpisodeMoment,
+    saveEpisodeReview,
+    syncFamilyDataNow,
     prefs,
     updatePrefs,
     applyInviteCode,

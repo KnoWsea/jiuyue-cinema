@@ -53,6 +53,7 @@ export interface Episode {
   fileName: string;
   title: string; // 去掉节目名、日期、字幕后缀后的标题
   date?: string; // YYYY-MM-DD
+  addedAt?: number; // 云盘创建/上传时间戳（毫秒），用于「最近上新」排序
   size: number;
   duration?: number; // 视频总时长（秒），来自 durations.json 或本地元数据探测
   thumbUrl?: string; // 云盘自动截帧
@@ -137,9 +138,50 @@ export interface CinemaAuthSession {
   remoteSha: string | null;
 }
 
+export interface EpisodeMoment {
+  id: string;
+  fileId: string;
+  rootId: string;
+  seasonKey: string;
+  timeSec: number;
+  text: string;
+  tag?: string;
+  author: string;
+  authorKey: string;
+  createdAt: number;
+  deleted?: boolean;
+}
+
+export interface EpisodeReview {
+  fileId: string;
+  rootId: string;
+  seasonKey: string;
+  author: string;
+  authorKey: string;
+  rating: number; // 0 = cleared, 1..5
+  tags: string[];
+  note?: string;
+  updatedAt: number;
+}
+
+export interface FamilySocialData {
+  schemaVersion: 1;
+  updatedAt: number;
+  moments: EpisodeMoment[];
+  reviews: Record<string, EpisodeReview>; // key = `${authorKey}:${fileId}`
+}
+
+export interface FamilyMemberProgress {
+  username: string;
+  usernameKey: string;
+  updatedAt: number;
+  progress: Record<string, PlaybackProgress>;
+}
+
 export type Route =
   | { name: 'home' }
   | { name: 'library' }
   | { name: 'settings' }
+  | { name: 'stats' }
   | { name: 'show'; rootId: string }
-  | { name: 'player'; rootId: string; seasonKey: string; fileId: string };
+  | { name: 'player'; rootId: string; seasonKey: string; fileId: string; startAt?: number };

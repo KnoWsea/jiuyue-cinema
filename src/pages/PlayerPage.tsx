@@ -1,22 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Cast,
   ChevronLeft,
+  Eye,
   FastForward,
   ListVideo,
   Loader2,
   Lock,
   Maximize2,
+  MessageSquarePlus,
   Minimize2,
+  Moon,
   Pause,
   PictureInPicture2,
   Play,
   RefreshCw,
   Rewind,
   RotateCw,
+  Send,
   SkipForward,
+  Star,
   Subtitles,
   Sun,
+  Trash2,
   Tv,
   Unlock,
   Volume1,
@@ -25,6 +32,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { EpisodeReviewModal } from '../components/EpisodeReviewModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import {
   Cloud189,
@@ -39,6 +47,12 @@ import {
   type DlnaDevice,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
+import {
+  PRESET_MOMENT_STAMPS,
+  getEpisodeMoments,
+  getEpisodeReviews,
+  getOtherFamilyStatusForEpisode,
+} from '../engine/familySocialService';
 import { findEpisode, getShowDisplayTitles, shouldAutoEnableSubtitle } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
 import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
@@ -49,7 +63,10 @@ interface PlayerPageProps {
   rootId: string;
   seasonKey: string;
   fileId: string;
+  startAt?: number;
 }
+
+const SLEEP_PRESETS = [15, 30, 45, 60, 90] as const;
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const SUBTITLE_SIZE_OPTIONS: Array<{ key: SubtitleSize; label: string }> = [
@@ -81,8 +98,22 @@ interface GestureState {
   moved: boolean;
 }
 
-export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileId }) => {
-  const { isTv, shows, progressMap, recordProgress, prefs, updatePrefs, goBack, showToast } = useCinema();
+export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileId, startAt }) => {
+  const {
+    isTv,
+    shows,
+    progressMap,
+    recordProgress,
+    accountSession,
+    familySocial,
+    familyMembers,
+    addEpisodeMoment,
+    deleteEpisodeMoment,
+    prefs,
+    updatePrefs,
+    goBack,
+    showToast,
+  } = useCinema();
 
   const show = shows[rootId];
   const showDisplayTitle = show ? getShowDisplayTitles(show.root.name, show.meta).primary : '';
@@ -119,6 +150,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSeasonKey, setDrawerSeasonKey] = useState(seasonKey);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+
+  // 💬 家庭高能名场面 & 私人弹幕状态
+  const [momentsModalOpen, setMomentsModalOpen] = useState(false);
+  const [danmakuEnabled, setDanmakuEnabled] = useState(true);
+  const [momentDraftText, setMomentDraftText] = useState('');
+  const [momentDraftTime, setMomentDraftTime] = useState(0);
+  const momentsWasPlayingRef = useRef(false);
+
+  // 🏆 神回打分弹窗 & 播完评分引导
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [endedOverlayOpen, setEndedOverlayOpen] = useState(false);
+
+  // 🌙 睡前神器：睡眠定时 & 播完本集自动停
+  const [sleepModalOpen, setSleepModalOpen] = useState(false);
+  const [sleepMode, setSleepMode] = useState<'off' | 'episode_end' | 'countdown'>('off');
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const [sleepRemainSec, setSleepRemainSec] = useState(0);
+  const [sleepTriggeredMsg, setSleepTriggeredMsg] = useState('');
+  const initialStartAtConsumedRef = useRef(false);
+
   const activeEpBtnRef = useRef<HTMLButtonElement | null>(null);
   const activeSeasonTabRef = useRef<HTMLButtonElement | null>(null);
   const confirmExitBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -818,12 +869,22 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     }
 
     const saved = progressMap[episode.fileId];
-    const startAt = saved && !saved.finished && saved.position >= 5 ? saved.position : 0;
-    void fetchStream(episode.fileId, startAt);
+    let startPos = saved && !saved.finished && saved.position >= 5 ? saved.position : 0;
+    if (
+      !initialStartAtConsumedRef.current &&
+      episode.fileId === fileId &&
+      typeof startAt === 'number' &&
+      startAt >= 0
+    ) {
+      initialStartAtConsumedRef.current = true;
+      startPos = Math.floor(startAt);
+    }
+    setEndedOverlayOpen(false);
+    void fetchStream(episode.fileId, startPos);
 
     if (castDeviceRef.current && castEpisodeIdRef.current !== episode.fileId && show) {
       const title = `${showDisplayTitle || show.root.name} · ${episode.title}`;
-      void startCastToDevice(castDeviceRef.current, episode.fileId, title, startAt, undefined, {
+      void startCastToDevice(castDeviceRef.current, episode.fileId, title, startPos, undefined, {
         subtitleFileId: episode.subtitleFileId,
         fileName: episode.fileName,
         includeSubtitle: Boolean(episode.subtitleFileId) && shouldAutoEnableSubtitle(episode.fileName, episode.subtitleFileId),
@@ -1113,8 +1174,165 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     }
   }, [speedIdx]);
 
+  // 当前集高能名场面、神回评分与播放中实时飘过的私人弹幕
+  const episodeMoments = useMemo(
+    () => (episode ? getEpisodeMoments(familySocial, episode.fileId) : []),
+    [episode, familySocial]
+  );
+
+  const episodeReviews = useMemo(
+    () => (episode ? getEpisodeReviews(familySocial, episode.fileId) : []),
+    [episode, familySocial]
+  );
+
+  const episodeTopRating = useMemo(
+    () => episodeReviews.reduce((m, r) => Math.max(m, r.rating || 0), 0),
+    [episodeReviews]
+  );
+
+  const activeDanmaku = useMemo(() => {
+    if (!danmakuEnabled || episodeMoments.length === 0 || inPipMode) return [];
+    const t = scrubTime !== null ? scrubTime : currentTime;
+    return episodeMoments
+      .filter((m) => t >= m.timeSec - 0.3 && t <= m.timeSec + 5.5)
+      .slice(-3);
+  }, [currentTime, danmakuEnabled, episodeMoments, inPipMode, scrubTime]);
+
+  const openMomentsModal = useCallback(() => {
+    clearHudFocus();
+    const v = videoRef.current;
+    const isPlayingNow = Boolean(v && !v.paused);
+    momentsWasPlayingRef.current = isPlayingNow;
+    const nowPos = castDeviceRef.current
+      ? castPosRef.current
+      : v && Number.isFinite(v.currentTime)
+        ? v.currentTime
+        : currentTime;
+    setMomentDraftTime(Math.max(0, Math.floor(nowPos)));
+    setMomentDraftText('');
+    if (v && isPlayingNow) v.pause();
+    setMomentsModalOpen(true);
+  }, [clearHudFocus, currentTime]);
+
+  const closeMomentsModal = useCallback(
+    (resumeIfWasPlaying = true) => {
+      setMomentsModalOpen(false);
+      if (resumeIfWasPlaying && momentsWasPlayingRef.current && videoRef.current && videoRef.current.paused) {
+        void videoRef.current.play().catch(() => {});
+      }
+      momentsWasPlayingRef.current = false;
+    },
+    []
+  );
+
+  const submitMoment = useCallback(
+    (text: string, tag?: string) => {
+      if (!episode || !loc) return;
+      const added = addEpisodeMoment({
+        fileId: episode.fileId,
+        rootId,
+        seasonKey: loc.season.key,
+        timeSec: momentDraftTime,
+        text,
+        tag,
+      });
+      if (added) {
+        setMomentDraftText('');
+        setDanmakuEnabled(true);
+        closeMomentsModal(true);
+        flashHint(`💬 已打卡 ${formatDuration(added.timeSec)} 名场面`);
+      }
+    },
+    [addEpisodeMoment, closeMomentsModal, episode, flashHint, loc, momentDraftTime, rootId]
+  );
+
+  const jumpToMoment = useCallback(
+    (timeSec: number, label: string) => {
+      setMomentsModalOpen(false);
+      momentsWasPlayingRef.current = false;
+      if (castDeviceRef.current) {
+        void sendCastControl('seek', timeSec);
+      } else if (videoRef.current) {
+        videoRef.current.currentTime = timeSec;
+        setCurrentTime(timeSec);
+        void videoRef.current.play().catch(() => {});
+        persistProgress(true, timeSec);
+      }
+      flashHint(`▶ 空降 ${formatDuration(timeSec)} · ${label.slice(0, 12)}`);
+      bumpHud();
+    },
+    [bumpHud, flashHint, persistProgress, sendCastControl]
+  );
+
+  // 🌙 睡眠定时倒计时器（每 1 秒刷新，到点自动暂停、保存进度并释放屏幕常亮）
+  useEffect(() => {
+    if (sleepMode !== 'countdown' || !sleepEndsAt) {
+      setSleepRemainSec(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((sleepEndsAt - Date.now()) / 1000));
+      setSleepRemainSec(rem);
+      if (rem <= 0) {
+        if (castDeviceRef.current) {
+          void sendCastControl('pause');
+        } else if (videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause();
+        }
+        persistProgress(true);
+        if (isNativeCloud()) {
+          void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
+        }
+        setSleepMode('off');
+        setSleepEndsAt(null);
+        setSleepTriggeredMsg('睡眠定时已到，已自动暂停并保存播放进度，晚安 🌙');
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [persistProgress, sendCastControl, sleepEndsAt, sleepMode]);
+
+  const applySleepTimer = useCallback(
+    (next: 'off' | 'episode_end' | number) => {
+      setSleepModalOpen(false);
+      if (next === 'off') {
+        setSleepMode('off');
+        setSleepEndsAt(null);
+        setSleepRemainSec(0);
+        flashHint('睡眠定时已关闭');
+        return;
+      }
+      if (next === 'episode_end') {
+        setSleepMode('episode_end');
+        setSleepEndsAt(null);
+        setSleepRemainSec(0);
+        flashHint('🌙 已设：播完本集自动停止');
+        return;
+      }
+      const endsAt = Date.now() + next * 60 * 1000;
+      setSleepMode('countdown');
+      setSleepEndsAt(endsAt);
+      setSleepRemainSec(next * 60);
+      flashHint(`🌙 已设：${next} 分钟后自动暂停`);
+    },
+    [flashHint]
+  );
+
   const handleSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drawerOpen || castModalOpen || castingDevice || error) return;
+    if (
+      drawerOpen ||
+      castModalOpen ||
+      castingDevice ||
+      momentsModalOpen ||
+      reviewModalOpen ||
+      sleepModalOpen ||
+      Boolean(sleepTriggeredMsg) ||
+      endedOverlayOpen ||
+      error
+    ) {
+      return;
+    }
     if (inPipMode) {
       if (isDesktop && e.button === 0) {
         miniDragRef.current = { down: true, startX: e.clientX, startY: e.clientY, dragged: false };
@@ -1340,7 +1558,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     setMeterHud(null);
   };
 
-  // 退出确认框弹出时，默认把光标放到「确定」按钮上
+  // 退出确认框、名场面、睡眠定时、晚安/播完弹窗弹出时，TV 端自动将光标定位到弹窗内第一个按钮
   useEffect(() => {
     if (!exitConfirmOpen) return;
     const t = window.setTimeout(() => {
@@ -1348,6 +1566,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     }, 40);
     return () => window.clearTimeout(t);
   }, [exitConfirmOpen]);
+
+  useEffect(() => {
+    if (!isTv) return;
+    if (!momentsModalOpen && !sleepModalOpen && !sleepTriggeredMsg && !endedOverlayOpen) return;
+    const t = window.setTimeout(() => {
+      const modals = document.querySelectorAll<HTMLElement>('[data-tv-modal="true"]');
+      const topModal = modals[modals.length - 1];
+      const first = topModal?.querySelector<HTMLElement>('[data-tv-focusable="true"]');
+      first?.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [endedOverlayOpen, isTv, momentsModalOpen, sleepModalOpen, sleepTriggeredMsg]);
 
   const forceExitPlayer = useCallback(() => {
     delete (window as unknown as { __jycPlayerBack?: () => boolean }).__jycPlayerBack;
@@ -1378,6 +1608,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     win.__jycPlayerBack = () => {
       if (exitConfirmOpen) {
         setExitConfirmOpen(false);
+        return true;
+      }
+      if (momentsModalOpen) {
+        closeMomentsModal(true);
+        return true;
+      }
+      if (reviewModalOpen) {
+        setReviewModalOpen(false);
+        return true;
+      }
+      if (sleepModalOpen) {
+        setSleepModalOpen(false);
+        return true;
+      }
+      if (sleepTriggeredMsg) {
+        setSleepTriggeredMsg('');
+        return true;
+      }
+      if (endedOverlayOpen) {
+        setEndedOverlayOpen(false);
         return true;
       }
       if (castModalOpen) {
@@ -1420,13 +1670,22 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     return () => {
       delete win.__jycPlayerBack;
     };
-  }, [castModalOpen, clearHudFocus, desktopFullscreen, drawerOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, persistProgress, togglePipMode]);
+  }, [castModalOpen, clearHudFocus, closeMomentsModal, desktopFullscreen, drawerOpen, endedOverlayOpen, exitConfirmOpen, flashHint, hudVisible, inPipMode, isDesktop, isTv, momentsModalOpen, persistProgress, reviewModalOpen, sleepModalOpen, sleepTriggeredMsg, togglePipMode]);
 
   // ---------------- 遥控器按键接管（短按快进退 15s、长按右键 2x 倍速、OK 暂停、↑/↓ 切换顶部与底部功能按钮行） ----------------
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // 选集抽屉、投屏选择弹窗或退出确认框打开时，方向键与确认键交给对应弹窗处理
-      if (drawerOpen || exitConfirmOpen || castModalOpen) {
+      // 选集抽屉、投屏选择弹窗、名场面/打分/定时或退出确认框打开时，方向键与确认键交给对应弹窗处理
+      if (
+        drawerOpen ||
+        exitConfirmOpen ||
+        castModalOpen ||
+        momentsModalOpen ||
+        reviewModalOpen ||
+        sleepModalOpen ||
+        Boolean(sleepTriggeredMsg) ||
+        endedOverlayOpen
+      ) {
         return;
       }
       if (castDeviceRef.current) {
@@ -1561,7 +1820,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, exitConfirmOpen, flashHint, focusHudBar, forceExitPlayer, inPipMode, isDesktop, isTv, moveHudFocus, seekBy, sendCastControl, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
+  }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, endedOverlayOpen, exitConfirmOpen, flashHint, focusHudBar, forceExitPlayer, inPipMode, isDesktop, isTv, momentsModalOpen, moveHudFocus, reviewModalOpen, seekBy, sendCastControl, sleepModalOpen, sleepTriggeredMsg, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
 
   if (!show || !loc || !episode) {
     return (
@@ -1672,11 +1931,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         }}
         onEnded={() => {
           persistProgress(true);
+          if (sleepMode === 'episode_end') {
+            setSleepMode('off');
+            if (isNativeCloud()) {
+              void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
+            }
+            setSleepTriggeredMsg('本集已播完，已为你自动停止播放 · 晚安 🌙');
+            return;
+          }
           if (prefs.autoNext && nextTarget) {
             showToast(`即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`);
             setCurSeasonKey(nextTarget.seasonKey);
             setCurFileId(nextTarget.episode.fileId);
           } else {
+            setEndedOverlayOpen(true);
             setHudVisible(true);
           }
         }}
@@ -1692,6 +1960,30 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           }
         }}
       />
+
+      {/* 💬 家庭专属私人弹幕：播到家人标记的秒数时，在右上角温柔浮现，绝不遮挡底部字幕 */}
+      {activeDanmaku.length > 0 && !error && !castingDevice && (
+        <div
+          className="pointer-events-none absolute right-3 sm:right-5 z-[16] flex flex-col items-end gap-1.5 max-w-[78vw] sm:max-w-sm"
+          style={{ top: '11%' }}
+        >
+          {activeDanmaku.map((m) => (
+            <div
+              key={m.id}
+              className="animate-slide-down-pop inline-flex items-center gap-2 rounded-2xl border border-amber-300/45 px-3 py-1.5 text-white shadow-lg backdrop-blur-md"
+              style={{ backgroundColor: 'rgba(14, 22, 34, 0.78)' }}
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[10px] font-extrabold text-[#18222F]">
+                {m.author.slice(0, 1)}
+              </span>
+              <div className="min-w-0 leading-tight">
+                <span className="text-[10px] font-extrabold text-amber-200 mr-1.5">{m.author}</span>
+                <span className="text-xs font-extrabold text-white">{m.text}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 自定义高清外挂字幕层（1:1 复刻综艺蓝边白字：无黑底、深蓝实描边 #16468C、固定贴底 2.2vh 不随进度条移动） */}
       {subEnabled && activeSubtitleText && (
@@ -2056,6 +2348,24 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                           {formatDuration(scrubTime)}
                         </div>
                       )}
+                      {/* 进度条金色高能名场面小点 */}
+                      {duration > 0 && episodeMoments.length > 0 && (
+                        <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-2">
+                          {episodeMoments.map((m) => {
+                            const leftPct = Math.min(99, Math.max(1, (m.timeSec / duration) * 100));
+                            return (
+                              <span
+                                key={m.id}
+                                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-amber-300 ring-1 ring-black/60"
+                                style={{
+                                  left: `${leftPct}%`,
+                                  boxShadow: '0 0 6px rgba(253, 224, 71, 0.95)',
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
                       <input
                         type="range"
                         min={0}
@@ -2168,8 +2478,78 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 )}
               </div>
 
-              {/* 右侧功能：倍速 / 画面比例 / 投屏 / 小窗 / 全屏旋转 / 字幕与字号 / 选集 */}
+              {/* 右侧功能：高能吐槽 / 神回打分 / 睡眠定时 / 倍速 / 画面比例 / 投屏 / 小窗 / 全屏旋转 / 字幕与字号 / 选集 */}
               <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="moments"
+                  onClick={openMomentsModal}
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                    episodeMoments.length > 0
+                      ? 'bg-amber-400/25 border-amber-300/60 text-amber-100 hover:bg-amber-400/35'
+                      : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
+                  }`}
+                  aria-label="高能名场面与吐槽"
+                  title="记录当前高能瞬间或空降名场面"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline">
+                    {episodeMoments.length > 0 ? `高能 ${episodeMoments.length}` : '吐槽'}
+                  </span>
+                  {episodeMoments.length > 0 && (
+                    <span className="sm:hidden">{episodeMoments.length}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="review"
+                  onClick={() => {
+                    clearHudFocus();
+                    setReviewModalOpen(true);
+                  }}
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                    episodeTopRating > 0 || episodeReviews.length > 0
+                      ? 'bg-amber-400/25 border-amber-300/60 text-amber-200 hover:bg-amber-400/35'
+                      : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
+                  }`}
+                  aria-label="神回打分收藏"
+                  title="给本集打分或加入神回精选"
+                >
+                  <Star className={`h-3.5 w-3.5 shrink-0 ${episodeTopRating > 0 ? 'fill-current text-amber-300' : ''}`} />
+                  <span className="hidden sm:inline">
+                    {episodeTopRating > 0 ? `${episodeTopRating}星` : '神回'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="sleep"
+                  onClick={() => {
+                    clearHudFocus();
+                    setSleepModalOpen(true);
+                  }}
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border tabular-nums ${
+                    sleepMode !== 'off'
+                      ? 'bg-indigo-400/35 border-indigo-300/75 text-indigo-100 hover:bg-indigo-400/45'
+                      : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
+                  }`}
+                  aria-label="睡眠定时"
+                  title="睡前定时暂停 / 播完本集自动停"
+                >
+                  <Moon className="h-3.5 w-3.5 shrink-0" />
+                  <span className={sleepMode !== 'off' ? '' : 'hidden sm:inline'}>
+                    {sleepMode === 'episode_end'
+                      ? '播完停'
+                      : sleepMode === 'countdown'
+                        ? formatDuration(sleepRemainSec)
+                        : '定时'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   data-tv-focusable="true"
@@ -2830,6 +3210,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               {drawerSeason.episodes.map((ep, idx) => {
                 const active = ep.fileId === episode.fileId;
                 const prog = progressMap[ep.fileId];
+                const otherFam =
+                  familyMembers.length > 0 ? getOtherFamilyStatusForEpisode(familyMembers, ep.fileId) : null;
+                const epRevs = getEpisodeReviews(familySocial, ep.fileId);
+                const epStar = epRevs.reduce((m, r) => Math.max(m, r.rating || 0), 0);
                 return (
                   <button
                     key={ep.fileId}
@@ -2864,17 +3248,406 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[10px] opacity-90 tabular-nums">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] opacity-90 tabular-nums">
                       {ep.date && <span>{ep.date}</span>}
                       {prog?.finished ? (
                         <span className="text-[#8CE6B4]">已看完</span>
                       ) : prog && prog.position >= 5 ? (
                         <span className="text-white/85">看到 {formatDuration(prog.position)}</span>
                       ) : null}
+                      {otherFam && otherFam.watchedBy.length > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-indigo-200">
+                          <Eye className="h-2.5 w-2.5" />
+                          {otherFam.watchedBy[0]}已看
+                        </span>
+                      )}
+                      {epStar > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-amber-300">
+                          <Star className="h-2.5 w-2.5 fill-current" />
+                          {epStar}
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 💬 高能名场面 & 私人弹幕弹窗（遥控器一键打卡 + 手机/桌面打字吐槽 + 一键空降名场面） */}
+      {momentsModalOpen && (
+        <div
+          data-tv-modal="true"
+          className="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.68)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) closeMomentsModal(true);
+          }}
+        >
+          <div
+            className="w-full max-w-lg max-h-[86vh] flex flex-col rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl gap-3.5 overflow-hidden"
+            style={{ backgroundColor: 'rgba(15, 24, 38, 0.96)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <MessageSquarePlus className="h-4 w-4 text-amber-300 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-sm sm:text-base font-extrabold truncate">
+                    高能名场面 &amp; 私人弹幕
+                  </div>
+                  <div className="text-[11px] font-bold text-amber-200 tabular-nums">
+                    当前时间点：{formatDuration(momentDraftTime)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setDanmakuEnabled((v) => !v)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold border cursor-pointer ${
+                    danmakuEnabled
+                      ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                      : 'bg-white/10 border-white/15 text-white/65'
+                  }`}
+                >
+                  弹幕：{danmakuEnabled ? '开' : '关'}
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => closeMomentsModal(true)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 text-white cursor-pointer"
+                  aria-label="关闭"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-3.5 pr-0.5">
+              {/* 一键快捷高能打卡（遥控器点一下即可发弹幕） */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold text-white/70">
+                  一键在 {formatDuration(momentDraftTime)} 留一条高能吐槽：
+                </div>
+                <div data-tv-row="true" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {PRESET_MOMENT_STAMPS.map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => submitMoment(s.text, s.tag)}
+                      className="rounded-xl border border-amber-300/30 bg-amber-400/12 hover:bg-amber-400/25 px-2.5 py-2 text-[11px] font-extrabold text-amber-100 text-center cursor-pointer transition-colors truncate"
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 自定义短吐槽输入框 */}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={momentDraftText}
+                  onChange={(e) => setMomentDraftText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && momentDraftText.trim()) {
+                      e.preventDefault();
+                      submitMoment(momentDraftText, '吐槽');
+                    }
+                  }}
+                  placeholder="或者写一句专属吐槽（家人看到这秒就会飘过）…"
+                  className="flex-1 min-w-0 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium text-white placeholder:text-white/45 outline-none focus:border-white"
+                />
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  disabled={!momentDraftText.trim()}
+                  onClick={() => submitMoment(momentDraftText, '吐槽')}
+                  className="bistro-btn-primary shrink-0 px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-45"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  发送
+                </button>
+              </div>
+
+              {/* 本集名场面空降列表 */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-bold text-white/70">
+                  <span>本集名场面空降（共 {episodeMoments.length} 条）</span>
+                  {episodeMoments.length > 0 && <span>点击直接跳到那一秒</span>}
+                </div>
+                {episodeMoments.length === 0 ? (
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-center text-xs font-bold text-white/60">
+                    本集还没有名场面标记，快做第一个发高能弹幕的人吧！
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {episodeMoments.map((m) => {
+                      const isMine = m.authorKey === accountSession?.usernameKey;
+                      return (
+                        <div
+                          key={m.id}
+                          className="flex items-center gap-2 rounded-xl border border-white/12 bg-white/7 px-3 py-2"
+                        >
+                          <button
+                            type="button"
+                            data-tv-focusable="true"
+                            onClick={() => jumpToMoment(m.timeSec, m.text)}
+                            className="flex-1 min-w-0 text-left cursor-pointer space-y-0.5"
+                          >
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
+                              <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-amber-200 tabular-nums">
+                                ▶ {formatDuration(m.timeSec)}
+                              </span>
+                              <span className="text-white/80">{m.author}</span>
+                              {m.tag && (
+                                <span className="rounded bg-white/12 px-1.5 py-0.5 text-[10px] text-white/80">
+                                  {m.tag}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-white truncate">{m.text}</div>
+                          </button>
+                          {isMine && (
+                            <button
+                              type="button"
+                              data-tv-focusable="true"
+                              onClick={() => deleteEpisodeMoment(m.id)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 hover:bg-rose-500/35 text-white/75 hover:text-rose-100 cursor-pointer"
+                              aria-label="删除这条吐槽"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 🏆 神回收藏与打分弹窗 */}
+      <EpisodeReviewModal
+        open={reviewModalOpen}
+        onClose={() => setReviewModalOpen(false)}
+        fileId={episode.fileId}
+        rootId={rootId}
+        seasonKey={loc.season.key}
+        episodeTitle={`${loc.index + 1}、${episode.title}`}
+        showTitle={showDisplayTitle || show.root.name}
+      />
+
+      {/* 🌙 睡前神器：睡眠定时设置弹窗 */}
+      {sleepModalOpen && (
+        <div
+          data-tv-modal="true"
+          className="absolute inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.65)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setSleepModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-[26px] border border-white/25 p-5 text-white shadow-2xl space-y-3.5 backdrop-blur-xl"
+            style={{ backgroundColor: 'rgba(16, 26, 40, 0.96)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Moon className="h-4 w-4 text-indigo-300" />
+                <span className="text-base font-extrabold">睡前定时停止</span>
+              </div>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setSleepModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 text-white cursor-pointer"
+                aria-label="关闭"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="text-[11px] font-bold text-white/65 leading-relaxed">
+              到点自动暂停、保存进度并允许息屏，睡着了也不怕通宵连播刷乱进度条。
+            </div>
+
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => applySleepTimer('episode_end')}
+              className={`w-full rounded-2xl border px-4 py-3 text-sm font-extrabold cursor-pointer transition-colors ${
+                sleepMode === 'episode_end'
+                  ? 'bg-indigo-400 text-[#121C29] border-indigo-200'
+                  : 'bg-white/10 text-white border-white/18 hover:bg-white/18'
+              }`}
+            >
+              🌙 播完本集自动停止
+            </button>
+
+            <div data-tv-row="true" className="grid grid-cols-3 gap-2">
+              {SLEEP_PRESETS.map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => applySleepTimer(mins)}
+                  className="rounded-xl border border-white/18 bg-white/10 hover:bg-white/20 py-2.5 text-xs font-extrabold text-white cursor-pointer tabular-nums"
+                >
+                  {mins} 分钟
+                </button>
+              ))}
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => applySleepTimer('off')}
+                className={`rounded-xl border py-2.5 text-xs font-extrabold cursor-pointer ${
+                  sleepMode === 'off'
+                    ? 'border-white/40 bg-white/20 text-white'
+                    : 'border-rose-300/35 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25'
+                }`}
+              >
+                关闭定时
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 🌙 睡眠定时到点触发后的晚安安眠遮罩 */}
+      {sleepTriggeredMsg && (
+        <div
+          data-tv-modal="true"
+          className="absolute inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(6, 10, 18, 0.86)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+        >
+          <div
+            className="w-full max-w-sm rounded-[26px] border border-indigo-300/35 p-6 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl"
+            style={{ backgroundColor: 'rgba(14, 22, 36, 0.96)' }}
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-400/20 border border-indigo-300/40 text-indigo-200">
+              <Moon className="h-7 w-7" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-base font-extrabold text-white">晚安 · 定时暂停</div>
+              <div className="text-xs font-bold text-white/75 leading-relaxed">{sleepTriggeredMsg}</div>
+            </div>
+            <div data-tv-row="true" className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => {
+                  setSleepTriggeredMsg('');
+                  if (isNativeCloud()) {
+                    void Cloud189.setKeepScreenOn({ on: true }).catch(() => {});
+                  }
+                  if (videoRef.current) void videoRef.current.play().catch(() => {});
+                }}
+                className="bistro-btn-primary py-2.5 text-xs font-extrabold"
+              >
+                继续再看一会
+              </button>
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={forceExitPlayer}
+                className="bistro-btn-soft py-2.5 text-xs font-extrabold text-white"
+              >
+                退出播放
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 本集播完后的快捷评星收藏神回卡片（非自动连播时出现） */}
+      {endedOverlayOpen && !sleepTriggeredMsg && (
+        <div
+          data-tv-modal="true"
+          className="absolute inset-0 z-40 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(8, 14, 24, 0.78)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+        >
+          <div
+            className="w-full max-w-sm rounded-[26px] border border-white/25 p-5 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl"
+            style={{ backgroundColor: 'rgba(16, 26, 40, 0.96)' }}
+          >
+            <div className="space-y-1">
+              <div className="text-base font-extrabold text-white">本集已看完！</div>
+              <div className="text-xs font-bold text-white/70 truncate">
+                {loc.index + 1}、{episode.title}
+              </div>
+            </div>
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={() => {
+                setEndedOverlayOpen(false);
+                setReviewModalOpen(true);
+              }}
+              className="w-full rounded-2xl border border-amber-300/45 bg-amber-400/18 hover:bg-amber-400/28 py-3 text-sm font-extrabold text-amber-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Award className="h-4 w-4 text-amber-300" />
+              <span>给本集打分 · 收藏神回</span>
+            </button>
+            <div data-tv-row="true" className="grid grid-cols-2 gap-2.5">
+              {nextTarget ? (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => {
+                    setEndedOverlayOpen(false);
+                    setCurSeasonKey(nextTarget.seasonKey);
+                    setCurFileId(nextTarget.episode.fileId);
+                  }}
+                  className="bistro-btn-primary py-2.5 text-xs font-extrabold"
+                >
+                  播放下一集
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => {
+                    setEndedOverlayOpen(false);
+                    if (videoRef.current) {
+                      videoRef.current.currentTime = 0;
+                      void videoRef.current.play().catch(() => {});
+                    }
+                  }}
+                  className="bistro-btn-primary py-2.5 text-xs font-extrabold"
+                >
+                  重播本集
+                </button>
+              )}
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={forceExitPlayer}
+                className="bistro-btn-soft py-2.5 text-xs font-extrabold text-white"
+              >
+                返回片库
+              </button>
             </div>
           </div>
         </div>

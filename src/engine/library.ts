@@ -292,6 +292,27 @@ function scoreSubtitleMatch(subName: string, videoBaseLower: string, videoNormSt
   return score;
 }
 
+function parseCloudDateMs(raw?: string): number | undefined {
+  const s = (raw || '').trim();
+  if (!s) return undefined;
+  // 天翼云盘常见格式："2026-12-28 20:15:30" 或 ISO 字符串
+  const normalized = s.indexOf('T') === -1 ? s.replace(' ', 'T') : s;
+  const parsed = Date.parse(normalized);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  const m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+  if (m) {
+    return new Date(
+      parseInt(m[1], 10),
+      parseInt(m[2], 10) - 1,
+      parseInt(m[3], 10),
+      parseInt(m[4] || '0', 10),
+      parseInt(m[5] || '0', 10),
+      parseInt(m[6] || '0', 10)
+    ).getTime();
+  }
+  return undefined;
+}
+
 function buildEpisodes(files: CloudFile[]): Episode[] {
   const videos = files.filter((f) => VIDEO_EXT.test(f.name));
   const subFiles = files.filter((f) => SUBTITLE_EXT.test(f.name));
@@ -326,11 +347,13 @@ function buildEpisodes(files: CloudFile[]): Episode[] {
       }
     }
     const date = parseDate(v.name);
+    const addedAt = parseCloudDateMs(v.createDate) || parseCloudDateMs(v.lastOpTime);
     return {
       fileId: v.id,
       fileName: v.name,
       title: cleanTitle(v.name, prefix) || (date ?? baseName(v.name)),
       date,
+      addedAt,
       size: v.size,
       thumbUrl: v.thumbUrl,
       coverFileId: cover?.id,

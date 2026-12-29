@@ -159,10 +159,12 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "片库记住点击位置与滚动进度：看详情返回精准定位（v1.9.8）"
+        title = "四宝影院 2.0 大升级：7 大趣味新玩法全端上线（v2.0.0）"
         notes = [
-            "从「我的片库 / 继续观看 / 搜索结果」点进影片详情或播放页后，返回片库会自动定位回刚才点击的影片位置，不再重回页面最顶部",
-            "投影仪 TV 版返回后遥控器光标自动落回刚才点进去的卡片；手机与 Windows 端同步恢复精确滚动位置并附带柔和定位高亮，再次点击底部「片库」可平滑回顶",
+            "🍚 下饭抽一集随机盲盒：支持只抽未看 / 两人都没看 / 按下饭集与大SP时长筛选 / 多选片库，专治选片困难症",
+            "💬 家庭专属高能名场面 & 私人弹幕：播放时一键打卡或写吐槽，进度条点亮金色高能点，家人播到该秒温柔飘过并支持一键空降",
+            "🏆 神回收藏夹 & 看完打分：支持 1~5 星与神回标签收藏，首页自动展示「我们的神回精选」；新增首页「🆕 最近上新」速递栏",
+            "👀 「Ta看过没？」家人追综小角标与「都未看」一键筛选 + 🌙 睡前定时暂停/播完本集自动停 + 📊 四宝观影统计年度报告",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +172,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "片库记住点击位置与遥控焦点（v1.9.8）"
+        title = "四宝影院 2.0 大升级：7 大趣味新玩法全端上线（v2.0.0）"
         notes = [
-            "从片库/继续观看/搜索结果点进影片详情或播放页后，按返回键直接回到刚才点进去的那张卡片位置并自动聚焦，不再弹回页面顶部",
+            "新增下饭抽一集盲盒、最近上新速递、神回精选打分、高能名场面私人弹幕、家人看过小角标、睡前定时自动停与四宝观影报告（全套适配投影仪遥控器）",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

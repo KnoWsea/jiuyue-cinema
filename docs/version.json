@@ -1,23 +1,23 @@
 {
-  "appVersion": "1.9.8",
-  "versionCode": 198,
+  "appVersion": "2.0.0",
+  "versionCode": 200,
   "apkVersionCode": 189,
-  "bundleVersion": "1.9.8",
-  "bundleUrl": "ota/bundle-v1.9.8.zip",
+  "bundleVersion": "2.0.0",
+  "bundleUrl": "ota/bundle-v2.0.0.zip",
   "bundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.9.8.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.9.8.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.9.8.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v1.9.8.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v1.9.8.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v2.0.0.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v2.0.0.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v2.0.0.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-v2.0.0.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-v2.0.0.zip"
   ],
-  "deltaBundleUrl": "ota/delta-v1.9.8.zip",
+  "deltaBundleUrl": "ota/delta-v2.0.0.zip",
   "deltaBundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v1.9.8.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v1.9.8.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v1.9.8.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/delta-v1.9.8.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v1.9.8.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v2.0.0.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v2.0.0.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v2.0.0.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/delta-v2.0.0.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-v2.0.0.zip"
   ],
   "deltaBaseVersionCode": 189,
   "androidDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-v1.8.9.apk",
@@ -30,20 +30,22 @@
     "https://gh-proxy.com/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v1.8.9/jiuyue-cinema-v1.8.9.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "片库记住点击位置与滚动进度：看详情返回精准定位（v1.9.8）",
+  "releaseTitle": "四宝影院 2.0 大升级：7 大趣味新玩法全端上线（v2.0.0）",
   "releaseNotes": [
-    "从「我的片库 / 继续观看 / 搜索结果」点进影片详情或播放页后，返回片库会自动定位回刚才点击的影片位置，不再重回页面最顶部",
-    "投影仪 TV 版返回后遥控器光标自动落回刚才点进去的卡片；手机与 Windows 端同步恢复精确滚动位置并附带柔和定位高亮，再次点击底部「片库」可平滑回顶"
+    "🍚 下饭抽一集随机盲盒：支持只抽未看 / 两人都没看 / 按下饭集与大SP时长筛选 / 多选片库，专治选片困难症",
+    "💬 家庭专属高能名场面 & 私人弹幕：播放时一键打卡或写吐槽，进度条点亮金色高能点，家人播到该秒温柔飘过并支持一键空降",
+    "🏆 神回收藏夹 & 看完打分：支持 1~5 星与神回标签收藏，首页自动展示「我们的神回精选」；新增首页「🆕 最近上新」速递栏",
+    "👀 「Ta看过没？」家人追综小角标与「都未看」一键筛选 + 🌙 睡前定时暂停/播完本集自动停 + 📊 四宝观影统计年度报告"
   ],
-  "updatedAt": "2026-12-28T20:20:35+08:00",
-  "windowsVersion": "1.9.8",
-  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
+  "updatedAt": "2026-12-29T19:33:10+08:00",
+  "windowsVersion": "2.0.0",
+  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v1.9.8.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v1.9.8.exe"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.0.0.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v2.0.0.exe"
   ]
 }

@@ -3,17 +3,24 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
+  Award,
+  BarChart3,
   Check,
   CheckCircle2,
   Cloud,
+  Dices,
+  Eye,
   Film,
   FolderHeart,
   ImageDown,
   Loader2,
   LogIn,
+  MessageSquare,
   Play,
   RefreshCw,
   Settings,
+  Sparkles,
+  Star,
   UserCheck,
   UserPlus,
   X,
@@ -21,9 +28,16 @@ import {
 import { CloudImage } from '../components/CloudImage';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
+import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
+import {
+  collectGodEpisodes,
+  collectRecentEpisodes,
+  getEpisodeMoments,
+  getOtherFamilyStatusForEpisode,
+} from '../engine/familySocialService';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
 import { searchLibrary } from '../engine/search';
@@ -60,12 +74,15 @@ export const HomePage: React.FC = () => {
     startCacheAllCovers,
     dismissCoverCacheFailures,
     progressMap,
+    familySocial,
+    familyMembers,
     availableUpdate,
     navigate,
     switchTab,
     saveHomeReturnState,
     peekHomeReturnState,
     consumeHomeReturnState,
+    showToast,
   } = useCinema();
 
   const anyScanning = discoveringRoots || Object.values(scanningIds).some(Boolean);
@@ -82,6 +99,9 @@ export const HomePage: React.FC = () => {
   });
   const [restoredHighlightKey, setRestoredHighlightKey] = useState<string | null>(null);
   const [coverBtnHovered, setCoverBtnHovered] = useState(false);
+  const [gachaOpen, setGachaOpen] = useState(false);
+  const [recentSortMode, setRecentSortMode] = useState<'upload' | 'aired'>('upload');
+  const godSectionRef = useRef<HTMLElement | null>(null);
 
   const openFromHome = useCallback(
     (focusKey: string, nextRoute: Parameters<typeof navigate>[0]) => {
@@ -248,6 +268,19 @@ export const HomePage: React.FC = () => {
     }
     return list;
   }, [cloudLoggedIn, progressMap, shows]);
+
+  // 最近上新（最多 10 集）与 家庭神回精选
+  const recentData = useMemo(
+    () => (cloudLoggedIn ? collectRecentEpisodes(shows, recentSortMode, 10) : { items: [], hasUploadTimes: false }),
+    [cloudLoggedIn, recentSortMode, shows]
+  );
+
+  const godEpisodes = useMemo(
+    () => (cloudLoggedIn ? collectGodEpisodes(shows, familySocial) : []),
+    [cloudLoggedIn, familySocial, shows]
+  );
+
+  const hasFamily = familyMembers.length > 0;
 
   // 静默预热首页「继续观看」首条剧集的 CDN 直链与头尾索引，点击即可秒播
   const topContinueFileId = continueList[0]?.episode.fileId || '';
@@ -542,12 +575,55 @@ export const HomePage: React.FC = () => {
         <>
           {/* 全片库智能搜索栏：精确命中置顶 + 模糊/多词自动补充，同时检索片源与剧集 */}
           {roots.length > 0 && (
-            <SearchBar
-              value={searchQuery}
-              onChange={setSearchQuery}
-              isTv={isTv}
-              placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
-            />
+            <div className="space-y-2.5">
+              <SearchBar
+                value={searchQuery}
+                onChange={setSearchQuery}
+                isTv={isTv}
+                placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
+              />
+
+              {/* 快捷趣味功能条：下饭抽一集 / 神回精选 / 观影报告 */}
+              {!trimmedQuery && (
+                <div data-tv-row="true" className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setGachaOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-300/40 bg-amber-400/16 hover:bg-amber-400/24 px-3.5 py-2 text-xs font-extrabold text-amber-100 shadow-sm cursor-pointer transition-colors"
+                  >
+                    <Dices className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                    <span>下饭抽一集</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => {
+                      if (godEpisodes.length > 0 && godSectionRef.current) {
+                        godSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      } else {
+                        showToast('在播放页或详情页给喜欢的剧集点「⭐ 打分/神回」，就会自动收录到这里！');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-rose-300/35 bg-rose-400/14 hover:bg-rose-400/22 px-3.5 py-2 text-xs font-extrabold text-rose-100 shadow-sm cursor-pointer transition-colors tabular-nums"
+                  >
+                    <Award className="h-3.5 w-3.5 text-rose-300 shrink-0" />
+                    <span>神回精选{godEpisodes.length > 0 ? ` (${godEpisodes.length})` : ''}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => openFromHome('quick:stats', { name: 'stats' })}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-sky-300/35 bg-sky-400/14 hover:bg-sky-400/22 px-3.5 py-2 text-xs font-extrabold text-sky-100 shadow-sm cursor-pointer transition-colors"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                    <span>观影报告</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
 
           {searchResult ? (
@@ -897,6 +973,243 @@ export const HomePage: React.FC = () => {
             </section>
           )}
 
+          {/* 🆕 最近上新速递栏 */}
+          {recentData.items.length > 0 && (
+            <section className={isTv ? 'space-y-1.5' : 'space-y-3'}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-extrabold text-white flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-rose-300" />
+                    <span>最近上新</span>
+                  </h2>
+                  <span className="rounded-full bg-rose-500/25 border border-rose-400/40 px-2 py-0.5 text-[10px] font-extrabold text-rose-200">
+                    最新 {recentData.items.length} 集
+                  </span>
+                </div>
+                {recentData.hasUploadTimes ? (
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setRecentSortMode((m) => (m === 'upload' ? 'aired' : 'upload'))}
+                    className="rounded-lg bg-white/10 hover:bg-white/18 border border-white/15 px-2.5 py-1 text-[11px] font-extrabold text-white/85 cursor-pointer"
+                  >
+                    {recentSortMode === 'upload' ? '按入库时间' : '按播出日期'}
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-bold text-white/60">按播出日期速递</span>
+                )}
+              </div>
+
+              <HorizontalScrollRow
+                isTv={isTv}
+                className={
+                  isTv
+                    ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
+                    : 'flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar'
+                }
+              >
+                {recentData.items.map(({ show, season, episode, index, isNewTag, displayDateLabel }) => {
+                  const prog = progressMap[episode.fileId];
+                  const watched = isEpisodeWatched(prog);
+                  const totalDur = episode.duration || prog?.duration || getCachedEpisodeDuration(episode.fileId) || 0;
+                  const playedSec = watched ? totalDur : prog?.position || 0;
+                  const durationLabel = formatProgressDurationPair(playedSec, totalDur);
+                  const showName = getShowDisplayTitles(show.root.name, show.meta).primary;
+                  const otherFam = hasFamily ? getOtherFamilyStatusForEpisode(familyMembers, episode.fileId) : null;
+                  const focusKey = `recent:${episode.fileId}`;
+                  const openEp = () =>
+                    openFromHome(focusKey, {
+                      name: 'player',
+                      rootId: show.root.id,
+                      seasonKey: season.key,
+                      fileId: episode.fileId,
+                    });
+                  return (
+                    <div
+                      key={episode.fileId}
+                      ref={(el) => {
+                        cardRefs.current[focusKey] = el;
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      data-tv-focusable="true"
+                      onClick={openEp}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                          e.preventDefault();
+                          openEp();
+                        }
+                      }}
+                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block transition-shadow duration-300 ${
+                        isTv ? 'w-64' : 'w-56 sm:w-64'
+                      } ${
+                        restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
+                      }`}
+                      style={isTv ? { borderRadius: '14px' } : undefined}
+                    >
+                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                        <CloudImage
+                          fileId={episode.coverFileId}
+                          directUrl={episode.thumbUrl}
+                          fallbackUrl={show.fallbackImage}
+                          alt={episode.title}
+                          className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          placeholder={<Film className="h-6 w-6 text-white/45" />}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                        <div className="absolute left-2 top-2 flex items-center gap-1 max-w-[82%]">
+                          {isNewTag && (
+                            <span className="shrink-0 rounded-md bg-rose-500 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow tracking-wide">
+                              NEW
+                            </span>
+                          )}
+                          <span className="truncate rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            {showName}
+                          </span>
+                        </div>
+                        {watched && (
+                          <span
+                            className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#2E9E6B] text-white shadow"
+                            title="已看完"
+                          >
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </span>
+                        )}
+                        {otherFam && otherFam.watchedBy.length > 0 && (
+                          <span className="absolute left-2 bottom-2 inline-flex items-center gap-0.5 rounded-md bg-indigo-500/80 px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow">
+                            <Eye className="h-2.5 w-2.5" />
+                            {otherFam.watchedBy[0]}已看
+                          </span>
+                        )}
+                        <span
+                          className="absolute right-0 bottom-0 rounded-tl-md px-1.5 py-0.5 text-[10px] leading-tight font-extrabold text-white tabular-nums tracking-tight"
+                          style={{ backgroundColor: 'rgba(0, 0, 0, 0.74)' }}
+                        >
+                          {durationLabel}
+                        </span>
+                      </div>
+                      <div className="tv-card-body p-2.5 space-y-0.5">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {index + 1}、{episode.title}
+                        </div>
+                        <div className="text-[10px] font-bold text-white/65 truncate tabular-nums">
+                          {season.label}
+                          {displayDateLabel ? ` · ${displayDateLabel}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </HorizontalScrollRow>
+            </section>
+          )}
+
+          {/* 🏆 我们的神回精选（家人收藏打分 ≥4星或贴标签后自动呈现） */}
+          {godEpisodes.length > 0 && (
+            <section ref={godSectionRef} className={isTv ? 'space-y-1.5' : 'space-y-3'}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-white flex items-center gap-1.5">
+                  <Award className="h-4 w-4 text-amber-300" />
+                  <span>我们的神回精选</span>
+                </h2>
+                <span className="text-[11px] font-bold text-amber-200/85 tabular-nums">
+                  共 {godEpisodes.length} 集必二刷
+                </span>
+              </div>
+
+              <HorizontalScrollRow
+                isTv={isTv}
+                className={
+                  isTv
+                    ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
+                    : 'flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar'
+                }
+              >
+                {godEpisodes.map(({ show, season, episode, index, reviews, avgRating, allTags }) => {
+                  const showName = getShowDisplayTitles(show.root.name, show.meta).primary;
+                  const moments = getEpisodeMoments(familySocial, episode.fileId);
+                  const leadReview = reviews[0];
+                  const focusKey = `god:${episode.fileId}`;
+                  const openEp = () =>
+                    openFromHome(focusKey, {
+                      name: 'player',
+                      rootId: show.root.id,
+                      seasonKey: season.key,
+                      fileId: episode.fileId,
+                    });
+                  return (
+                    <div
+                      key={episode.fileId}
+                      ref={(el) => {
+                        cardRefs.current[focusKey] = el;
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      data-tv-focusable="true"
+                      onClick={openEp}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                          e.preventDefault();
+                          openEp();
+                        }
+                      }}
+                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block transition-shadow duration-300 border-amber-300/35 ${
+                        isTv ? 'w-64' : 'w-60 sm:w-64'
+                      } ${
+                        restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
+                      }`}
+                      style={isTv ? { borderRadius: '14px' } : undefined}
+                    >
+                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                        <CloudImage
+                          fileId={episode.coverFileId}
+                          directUrl={episode.thumbUrl}
+                          fallbackUrl={show.fallbackImage}
+                          alt={episode.title}
+                          className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          placeholder={<Film className="h-6 w-6 text-white/45" />}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                        <div className="absolute left-2 top-2 flex items-center gap-1">
+                          {avgRating > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#18222F] shadow tabular-nums">
+                              <Star className="h-2.5 w-2.5 fill-current" />
+                              {avgRating.toFixed(1)}
+                            </span>
+                          )}
+                          {allTags[0] && (
+                            <span className="rounded-md bg-black/72 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200 shadow">
+                              {allTags[0]}
+                            </span>
+                          )}
+                        </div>
+                        {moments.length > 0 && (
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-0.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200 tabular-nums">
+                            <MessageSquare className="h-2.5 w-2.5" />
+                            {moments.length}
+                          </span>
+                        )}
+                        <span className="absolute left-2 bottom-2 rounded-md bg-black/68 px-1.5 py-0.5 text-[10px] font-extrabold text-white/95 max-w-[90%] truncate">
+                          {showName} · {season.label}
+                        </span>
+                      </div>
+                      <div className="tv-card-body p-2.5 space-y-0.5">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {index + 1}、{episode.title}
+                        </div>
+                        <div className="text-[10.5px] font-bold text-amber-200/85 truncate">
+                          {leadReview?.note
+                            ? `${leadReview.author}：${leadReview.note}`
+                            : `${reviews.map((r) => r.author).join(' & ')} 推荐${allTags.length > 1 ? ` · ${allTags.slice(1, 3).join(' / ')}` : ''}`}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </HorizontalScrollRow>
+            </section>
+          )}
+
           {/* 我的片库：手机版单列占满左右宽度且保持适中高度；TV 版与继续观看严格同尺寸（w-64 + 16:9） */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
@@ -1016,6 +1329,20 @@ export const HomePage: React.FC = () => {
           )}
         </>
       )}
+
+      {/* 🍚 下饭抽一集 随机盲盒弹窗 */}
+      <RandomEpisodeModal
+        open={gachaOpen}
+        onClose={() => setGachaOpen(false)}
+        onPlay={(ref) =>
+          openFromHome(`gacha:${ref.episode.fileId}`, {
+            name: 'player',
+            rootId: ref.show.root.id,
+            seasonKey: ref.season.key,
+            fileId: ref.episode.fileId,
+          })
+        }
+      />
 
       {/* 投影仪主页退出 App 确认弹窗（默认光标停在「退出」） */}
       {exitAppModalOpen && (
