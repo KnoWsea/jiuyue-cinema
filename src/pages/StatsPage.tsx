@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -19,6 +19,7 @@ import { PetMascot } from '../components/PetMascot';
 import { computeCinemaStats } from '../engine/familySocialService';
 import { isEpisodeWatched } from '../engine/library';
 import { CINEMA_APP_VERSION } from '../engine/otaService';
+import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
 
 function formatHoursLabel(seconds: number): string {
@@ -45,6 +46,33 @@ export const StatsPage: React.FC = () => {
 
   const [scope, setScope] = useState<'self' | 'family'>('self');
   const [refreshing, setRefreshing] = useState(false);
+  const topBarRef = useRef<HTMLElement | null>(null);
+  const topBackBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // 投影仪「我的」返回键逻辑（与主页/详情页一致）：
+  // 1. 光标不在顶部栏内或页面已下滑 -> 先平滑滚回最顶部并聚焦左上角返回按钮
+  // 2. 已在顶部栏 -> 再次按返回回到片库主页
+  useEffect(() => {
+    if (!isTv) return;
+    const win = window as unknown as { __jycModalBack?: () => boolean };
+    win.__jycModalBack = () => {
+      const active = document.activeElement as HTMLElement | null;
+      const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));
+      const pageTop = Math.max(
+        window.scrollY || 0,
+        document.documentElement.scrollTop || 0,
+        document.body.scrollTop || 0
+      );
+      if ((!inTopBar || pageTop > 16) && topBackBtnRef.current) {
+        focusAndSmoothScrollToTop(topBackBtnRef.current, 220);
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete win.__jycModalBack;
+    };
+  }, [isTv]);
 
   const hasFamily = familyMembers.length > 0;
   const effectiveScope = hasFamily ? scope : 'self';
@@ -135,11 +163,12 @@ export const StatsPage: React.FC = () => {
       } ${isTv ? 'space-y-3.5' : 'space-y-4'}`}
     >
       {/* 顶栏：TV 端单行宽屏高效布局，手机端舒展双行彻底不挡字 */}
-      <header className="bistro-card p-3.5 space-y-3">
+      <header ref={topBarRef} className="bistro-card p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {isTv && (
               <button
+                ref={topBackBtnRef}
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => switchTab('home')}

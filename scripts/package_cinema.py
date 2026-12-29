@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "成就徽章支持遥控点选与解锁详情查看（v2.0.4）"
+        title = "投影仪「我的」返回键优先平滑回顶（v2.0.5）"
         notes = [
-            "投影仪「我的观影报告」底部 8 枚搞搞 & 九月成就徽章升级为可遥控聚焦点选，按向下键即可顺滑滚出全部徽章，按确认键可查看每枚徽章的解锁条件与进度",
+            "投影仪在「我的观影报告」下滑浏览排行榜或成就徽章时，按返回键先平滑回到页面最顶部并聚焦顶栏，再次按返回才退出到片库主页（与主页/详情页手感完全统一）",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "成就徽章支持遥控下移与点选查看（v2.0.4）"
+        title = "投影仪「我的」返回键优先回顶（v2.0.5）"
         notes = [
-            "「我的」页面底部成就徽章升级为可聚焦交互卡片，从排行榜继续按向下键可顺滑展开全部徽章并点选查看解锁条件",
+            "在「我的」页面下方点选时按返回键先平滑回到顶栏，再次按返回才回到片库主页",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
