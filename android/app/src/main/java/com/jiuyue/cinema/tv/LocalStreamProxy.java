@@ -48,13 +48,14 @@ public final class LocalStreamProxy {
     private static final int PREFETCH_TRIGGER_AHEAD = 4;           // 前方 <= 2 MB 时触发下一 4 MB 流
     private static final int MAX_CACHED_CHUNKS = 64;               // 32 MB RAM 上限（投影仪安全不 OOM）
     private static final int MAX_HEAD_AUTO_PERSIST_CHUNKS = 20;    // 播放自动落盘前 10 MB
-    private static final int MAX_MOOV_PERSIST_CHUNKS = 32;         // 最多落盘 16 MB moov（片头或尾置通用）
-    private static final long MAX_TAIL_MOOV_DETECT_BYTES = 24L * 1024L * 1024L;
-    private static final long MAX_DISK_CACHE_BYTES = 220L * 1024L * 1024L;
-    private static final int MAX_DISK_CACHE_FILES = 600;
+    private static final int MAX_MOOV_PERSIST_CHUNKS = 48;         // 最多落盘 24 MB moov（100% 罩住全库最大 23.09 MB 超长 SP）
+    private static final long MAX_TAIL_MOOV_DETECT_BYTES = 32L * 1024L * 1024L;
+    private static final long MAX_DISK_CACHE_BYTES = 300L * 1024L * 1024L;
+    private static final int MAX_DISK_CACHE_FILES = 800;
     private static final long DISK_LRU_TOUCH_MS = 10L * 60L * 1000L;
-    private static final int[] FG_STALL_TIMEOUTS_MS = new int[] { 2200, 4500, 8500 };
+    private static final int[] FG_STALL_TIMEOUTS_MS = new int[] { 2200, 4500, 7500, 9500 };
     private static final int[] WARM_STALL_TIMEOUTS_MS = new int[] { 3200, 6000 };
+    private static final int[] HTTP_5XX_BACKOFF_MS = new int[] { 320, 750, 1400 };
 
     private static final class Mp4Layout {
         final long moovEndByte;
@@ -575,11 +576,18 @@ public final class LocalStreamProxy {
     }
 
     private ProbeInfo probeUpstream(String url) {
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 3; attempt++) {
             HttpURLConnection conn = null;
             try {
                 conn = openUpstream(url, "bytes=0-0", attempt == 0 ? 4500 : 8000);
+                if (attempt >= 1) {
+                    conn.setRequestProperty("Connection", "close");
+                }
                 int code = conn.getResponseCode();
+                if ((code >= 500 || code == 429) && attempt < 2) {
+                    Thread.sleep(350L * (attempt + 1));
+                    continue;
+                }
                 String ct = conn.getContentType();
                 if (ct == null || !ct.toLowerCase().startsWith("video/")) {
                     ct = "video/mp4";
@@ -888,6 +896,7 @@ public final class LocalStreamProxy {
             int[] timeouts = isDiskWarmup ? WARM_STALL_TIMEOUTS_MS : FG_STALL_TIMEOUTS_MS;
             int maxAttempts = timeouts.length;
             int attempt = 0;
+            boolean forceFreshConn = false;
 
             while (nextPos < list.size() && attempt < maxAttempts && running.get()) {
                 if (!isDiskWarmup && entry.activeEpoch.get() != epoch) break;
@@ -911,18 +920,22 @@ public final class LocalStreamProxy {
                             break;
                         }
                     }
-                    if (attempt >= 2) {
+                    // 正常保持 Keep-Alive 吃满吞吐；遇天翼 OBS 503/5xx 或第 2 次以上重试立刻强制换新连接绕过坏节点
+                    if (forceFreshConn || attempt >= 2) {
                         conn.setRequestProperty("Connection", "close");
                     }
                     int code = conn.getResponseCode();
                     if (code != 200 && code != 206) {
                         if (attempt < maxAttempts - 1 && (code >= 500 || code == 429)) {
+                            int delayMs = HTTP_5XX_BACKOFF_MS[Math.min(attempt, HTTP_5XX_BACKOFF_MS.length - 1)];
+                            forceFreshConn = true;
                             attempt++;
-                            Thread.sleep(180L * attempt);
+                            Thread.sleep(delayMs);
                             continue;
                         }
                         break;
                     }
+                    forceFreshConn = false;
 
                     InputStream is = conn.getInputStream();
                     byte[] ioBuf = new byte[65536];

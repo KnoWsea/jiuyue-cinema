@@ -159,12 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "非 faststart 尾置索引直达缓存 + 秒拖不卡顿（v2.1.2）"
+        title = "超大 4h SP 全索引缓存 + 天翼 503 节点自愈（v2.1.3）"
         notes = [
-            "精准识别非 faststart 老视频：从片头 mdat 盒直接算出尾置 moov 精确字节位置，单次连续流直达拉取并持久化落盘，省掉多轮试探、二次与后台预热直接秒开",
-            "修复前台开播带续播点时预热通道误礼让自身的问题，片头与续播点真正并行拉取",
-            "优化大跨度 Seek 中断机制：Windows 毫秒级取消旧流 token、Android 主动 disconnect() 断开卡死上游连接，不再干等超时堵死拖动",
-            "遥控器/键盘连按 ±15s 增加 320ms 防抖合并，连按快进只发一次 Range 请求更丝滑",
+            "双端 MP4 moov 索引落盘上限由 16 MB 提升至 24 MB（安卓磁盘热缓存上限同步扩至 300 MB / 800 片，桌面扩至 720 MB），100% 完整罩住全库 2～4 小时超长 SP（最大 23.09 MB）",
+            "强化天翼云盘 OBS 503 / 5xx 临时繁忙自愈：代理层遇 5xx 立刻强制 Connection: close 换新节点并阶梯退避重试，前端支持 2 轮换链自动续播并给出清晰提示",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -172,11 +170,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "非 faststart 尾置索引直达缓存 + 秒拖不卡顿（v2.1.2）"
+        title = "超大 4h SP 全索引缓存 + 天翼 503 节点自愈（v2.1.3）"
         notes = [
-            "精准识别非 faststart 老视频尾置 moov 位置并持久化落盘，老片二次/预热打开同样秒播",
-            "大跨度拖动主动断开旧上游连接 + 遥控器连按 ±15s 320ms 防抖合并，快进拉进度更跟手",
-            "修复开播带续播点时预热通道误礼让自身的问题，续播起播更快",
+            "MP4 moov 落盘上限提至 24 MB（磁盘热缓存扩至 300 MB），4 小时超长 SP 索引完整落盘秒开",
+            "遇天翼对象存储 503 繁忙立刻强制换新连接重试 + 前端双轮自动换链续播",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

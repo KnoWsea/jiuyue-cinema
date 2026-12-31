@@ -23,15 +23,16 @@ public sealed class LocalStreamProxy : IDisposable
     private const int PrefetchTriggerAhead = 4;          // 距离前方未缓存区 <= 2 MB 时触发下一 4 MB 流
     private const int MaxCachedChunks = 160;             // 80 MB RAM 滑动缓存
     private const int MaxHeadAutoPersistChunks = 24;     // 播放时自动落盘前 12 MB 覆盖大部分片头 + moov
-    private const int MaxMoovPersistChunks = 32;         // 单个超大 3.5h SP 最多落盘 16 MB moov（片头或尾置通用）
-    private const long MaxTailMoovDetectBytes = 24L * 1024L * 1024L; // 尾置 moov 合理最大尺寸保护（避免多 mdat 误判）
-    private const long MaxDiskCacheBytes = 600L * 1024L * 1024L; // 600 MB 磁盘热缓存上限
-    private const int MaxDiskCacheFiles = 1600;
+    private const int MaxMoovPersistChunks = 48;         // 单个超大 3.5h～4h SP 最多落盘 24 MB moov（100% 罩住全库最大 23.09 MB）
+    private const long MaxTailMoovDetectBytes = 32L * 1024L * 1024L; // 尾置 moov 合理最大尺寸保护
+    private const long MaxDiskCacheBytes = 720L * 1024L * 1024L; // 720 MB 磁盘热缓存上限
+    private const int MaxDiskCacheFiles = 1800;
     private static readonly TimeSpan DiskLruTouchInterval = TimeSpan.FromMinutes(10);
-    private static readonly int[] FgHeaderTimeoutsMs = [1800, 3500, 7500];
-    private static readonly int[] FgReadStallMs = [2600, 5000, 8500];
+    private static readonly int[] FgHeaderTimeoutsMs = [1800, 3500, 6500, 9500];
+    private static readonly int[] FgReadStallMs = [2600, 5000, 7500, 9500];
     private static readonly int[] WarmHeaderTimeoutsMs = [2800, 5500];
     private static readonly int[] WarmReadStallMs = [3500, 6500];
+    private static readonly int[] Http5xxBackoffMs = [320, 750, 1400];
 
     private readonly record struct Mp4Layout(long MoovEndByte, long TailMoovStartByte, long MdatStartByte, long MdatEndByte);
 
@@ -468,7 +469,7 @@ public sealed class LocalStreamProxy : IDisposable
 
     private async Task<(long TotalSize, string ContentType)> ProbeUpstreamAsync(string url)
     {
-        for (int attempt = 0; attempt < 2; attempt++)
+        for (int attempt = 0; attempt < 3; attempt++)
         {
             try
             {
@@ -478,10 +479,17 @@ public sealed class LocalStreamProxy : IDisposable
                 req.Headers.TryAddWithoutValidation("User-Agent", Cloud189Bridge.DesktopUserAgent);
                 req.Headers.TryAddWithoutValidation("Range", "bytes=0-0");
                 req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+                if (attempt >= 1) req.Headers.ConnectionClose = true;
                 var cookie = _vault.GetCookieHeader(uri);
                 if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
 
                 using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                int statusCode = (int)resp.StatusCode;
+                if ((statusCode >= 500 || statusCode == 429) && attempt < 2)
+                {
+                    await Task.Delay(350 * (attempt + 1), _cts.Token);
+                    continue;
+                }
                 string ct = resp.Content.Headers.ContentType?.MediaType ?? "video/mp4";
                 if (!ct.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) ct = "video/mp4";
 
@@ -501,7 +509,7 @@ public sealed class LocalStreamProxy : IDisposable
             }
             catch (Exception ex)
             {
-                if (attempt == 1) _log($"proxy probe err: {ex.Message}");
+                if (attempt == 2) _log($"proxy probe err: {ex.Message}");
             }
         }
         return (0, "video/mp4");
@@ -840,6 +848,7 @@ public sealed class LocalStreamProxy : IDisposable
             int nextPosInList = 0;
             int maxAttempts = isDiskWarmup ? WarmHeaderTimeoutsMs.Length : FgHeaderTimeoutsMs.Length;
             int attempt = 0;
+            bool forceFreshConn = false;
 
             while (nextPosInList < tcsList.Count && attempt < maxAttempts && !ct.IsCancellationRequested && !_disposed)
             {
@@ -874,8 +883,8 @@ public sealed class LocalStreamProxy : IDisposable
                     req.Headers.TryAddWithoutValidation("User-Agent", Cloud189Bridge.DesktopUserAgent);
                     req.Headers.TryAddWithoutValidation("Range", $"bytes={rangeStart}-{rangeEnd}");
                     req.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
-                    // 仅在第 2 次及以上重试时强制换新连接（实测 Keep-Alive 吞吐比 Connection:close 高 3.5 倍）
-                    if (attempt >= 2) req.Headers.ConnectionClose = true;
+                    // 正常保持 Keep-Alive 吃满吞吐；遇天翼 OBS 503/5xx 或第 2 次以上重试立刻强制换新连接绕过坏节点
+                    if (forceFreshConn || attempt >= 2) req.Headers.ConnectionClose = true;
                     var cookie = _vault.GetCookieHeader(uri);
                     if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
 
@@ -890,13 +899,20 @@ public sealed class LocalStreamProxy : IDisposable
                         int code = (int)resp.StatusCode;
                         if (attempt < maxAttempts - 1 && (code >= 500 || code == 429))
                         {
+                            int delayMs = Http5xxBackoffMs[Math.Min(attempt, Http5xxBackoffMs.Length - 1)];
+                            forceFreshConn = true;
                             attempt++;
-                            await Task.Delay(180 * attempt, ct);
+                            _log($"proxy span {segStartChunk}..{segEndChunk} HTTP {code} (fresh-conn retry#{attempt} in {delayMs}ms)");
+                            using var delayCts = isDiskWarmup
+                                ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                                : CancellationTokenSource.CreateLinkedTokenSource(ct, epochToken);
+                            await Task.Delay(delayMs, delayCts.Token);
                             continue;
                         }
                         _log($"proxy span {segStartChunk}..{segEndChunk} HTTP {code}");
                         break;
                     }
+                    forceFreshConn = false;
 
                     await using var bodyStream = await resp.Content.ReadAsStreamAsync(headerCts.Token);
                     var ioBuf = new byte[65536];

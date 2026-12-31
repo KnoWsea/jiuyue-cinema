@@ -279,7 +279,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   }, []);
 
   const resumePosRef = useRef<number>(0);
-  const retriedRef = useRef<boolean>(false);
+  const retryCountRef = useRef<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const seekHintTimerRef = useRef<number | null>(null);
   const lastSavedRef = useRef<number>(0);
@@ -896,7 +897,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     clearPendingSeek();
     scrubTimeRef.current = null;
     setScrubTime(null);
-    retriedRef.current = false;
+    retryCountRef.current = 0;
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     setSubEnabled(false);
     setSubCues([]);
     setSubLoadedFileId('');
@@ -965,6 +970,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('pagehide', flushOnPageHide);
       if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
       if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
       clearPendingSeek();
       persistProgress(true);
     };
@@ -2040,6 +2049,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           setPlaying(true);
           setFirstFrameReady(true);
           setLoading(false);
+          retryCountRef.current = 0;
           updateBufferedEnd(e.currentTarget);
         }}
         onPause={() => setPlaying(false)}
@@ -2089,14 +2099,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           }
         }}
         onError={() => {
-          if (!retriedRef.current && episode) {
-            retriedRef.current = true;
+          if (retryCountRef.current < 2 && episode) {
+            retryCountRef.current += 1;
+            const attempt = retryCountRef.current;
             const at = videoRef.current?.currentTime || resumePosRef.current || 0;
-            flashHint('播放地址已刷新，正在续播…');
-            void fetchStream(episode.fileId, at, true);
+            const targetId = episode.fileId;
+            if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+            if (attempt === 1) {
+              flashHint('播放地址已刷新，正在换节点续播…');
+              void fetchStream(targetId, at, true);
+            } else {
+              setLoading(true);
+              flashHint('云盘节点临时繁忙，正在第 2 次重试…');
+              retryTimerRef.current = window.setTimeout(() => {
+                retryTimerRef.current = null;
+                void fetchStream(targetId, at, true);
+              }, 1200);
+            }
           } else {
             setLoading(false);
-            setError('视频播放失败（可能是网络抖动或天翼登录过期）');
+            setError('视频加载失败（可能是天翼云盘节点临时繁忙 503、网络抖动或登录过期）');
           }
         }}
       />
