@@ -2,12 +2,9 @@ import React from 'react';
 import {
   Award,
   CalendarHeart,
-  ChevronRight,
   Film,
-  ListPlus,
   MessageSquare,
   Play,
-  Sparkles,
   Star,
 } from 'lucide-react';
 import { CloudImage } from './CloudImage';
@@ -15,12 +12,11 @@ import { HorizontalScrollRow } from './HorizontalScrollRow';
 import type { OnThisDayResult, UniverseCollection } from '../engine/discoveryEngine';
 import { getEpisodeMoments, type GodEpisodeItem } from '../engine/familySocialService';
 import { getShowDisplayTitles } from '../engine/library';
-import type { FamilyPlaylist, FamilySocialData, PlaylistEpisodeRef, Route } from '../types';
+import type { FamilySocialData, PlaylistEpisodeRef, Route } from '../types';
 
 interface HomeSeriesTabProps {
   isTv: boolean;
   universeCollections: UniverseCollection[];
-  activeFamilyPlaylists: FamilyPlaylist[];
   godEpisodes: GodEpisodeItem[];
   onThisDay: OnThisDayResult | null;
   familySocial: FamilySocialData;
@@ -28,14 +24,12 @@ interface HomeSeriesTabProps {
   cardRefs: React.MutableRefObject<Record<string, HTMLElement | null>>;
   onSelectUniverse: (col: UniverseCollection) => void;
   onPlayUniverse: (col: UniverseCollection, items: PlaylistEpisodeRef[]) => void;
-  onSelectPlaylist: (pl: FamilyPlaylist) => void;
   onOpenFromHome: (focusKey: string, nextRoute: Route) => void;
 }
 
 export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
   isTv,
   universeCollections,
-  activeFamilyPlaylists,
   godEpisodes,
   onThisDay,
   familySocial,
@@ -43,7 +37,6 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
   cardRefs,
   onSelectUniverse,
   onPlayUniverse,
-  onSelectPlaylist,
   onOpenFromHome,
 }) => {
   return (
@@ -173,68 +166,6 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 📂 家庭共享片单 */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-white flex items-center gap-1.5">
-            <ListPlus className="h-4 w-4 text-emerald-300" />
-            <span>家庭共享片单</span>
-          </h2>
-          <span className="text-[11px] font-bold text-white/60 tabular-nums">
-            {activeFamilyPlaylists.length > 0 ? `共 ${activeFamilyPlaylists.length} 个片单` : '多人云同步'}
-          </span>
-        </div>
-
-        {activeFamilyPlaylists.length === 0 ? (
-          <div className="bistro-card px-4 py-3.5 flex items-center gap-3 text-xs font-bold text-white/75">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/18 border border-emerald-300/35 text-emerald-200">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <span className="leading-relaxed">
-              在节目详情页或播放页点击「加入片单」，就能创建「今晚下饭待看」「全家必二刷」等共享片单并展示在这里。
-            </span>
-          </div>
-        ) : (
-          <div className={isTv ? 'grid grid-cols-3 gap-3.5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'}>
-            {activeFamilyPlaylists.map((pl) => {
-              const plFocusKey = `playlist:${pl.id}`;
-              return (
-              <button
-                key={pl.id}
-                ref={(el) => {
-                  cardRefs.current[plFocusKey] = el;
-                }}
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => onSelectPlaylist(pl)}
-                className={`family-playlist-card tv-card tv-art-card group relative overflow-hidden rounded-2xl border border-emerald-300/38 p-4 text-left cursor-pointer shadow-md transition-all hover:border-emerald-300/70 ${
-                  restoredHighlightKey === plFocusKey ? 'ring-2 ring-white/85' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-400/20 border border-emerald-300/35 text-xl">
-                    {pl.emoji}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/22 border border-emerald-300/35 px-2.5 py-0.5 text-[10.5px] font-extrabold text-emerald-100 tabular-nums">
-                    {pl.items.length} 集
-                  </span>
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-extrabold text-white truncate">{pl.name}</div>
-                    <div className="mt-0.5 text-[11px] font-bold text-white/65 truncate">
-                      {pl.createdBy} 创建 · 点击查看或连播
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-emerald-200/80 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </div>
-              </button>
               );
             })}
           </div>

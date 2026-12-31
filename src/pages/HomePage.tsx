@@ -51,7 +51,7 @@ import { formatProgressDurationPair } from '../engine/progressService';
 import { searchLibrary } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema, type HomeSubTab } from '../store/useCinemaStore';
-import type { Episode, FamilyPlaylist, PlaybackProgress, Season, ShowData } from '../types';
+import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
 
 interface ContinueItem {
   show: ShowData;
@@ -130,7 +130,6 @@ export const HomePage: React.FC = () => {
     hitKey?: string | null;
   }>({});
   const [activeUniverse, setActiveUniverse] = useState<UniverseCollection | null>(null);
-  const [activePlaylist, setActivePlaylist] = useState<FamilyPlaylist | null>(null);
   const [collectionModalRestore, setCollectionModalRestore] = useState<{
     scrollTop?: number;
     fileId?: string | null;
@@ -178,7 +177,7 @@ export const HomePage: React.FC = () => {
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (isTv || !cloudLoggedIn || searchQuery.trim() || e.touches.length !== 1) return;
-      if (gachaOpen || subSearchOpen || activeUniverse || activePlaylist) return;
+      if (gachaOpen || subSearchOpen || activeUniverse) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select')) return;
       const hscrollEl = target?.closest<HTMLElement>('[data-hscroll="true"]') || null;
@@ -195,7 +194,7 @@ export const HomePage: React.FC = () => {
         maxScrollLeft,
       };
     },
-    [activePlaylist, activeUniverse, cloudLoggedIn, gachaOpen, isTv, searchQuery, subSearchOpen]
+    [activeUniverse, cloudLoggedIn, gachaOpen, isTv, searchQuery, subSearchOpen]
   );
 
   const handleTouchMove = useCallback(
@@ -289,11 +288,6 @@ export const HomePage: React.FC = () => {
     [cloudLoggedIn, progressMap, shows]
   );
 
-  const activeFamilyPlaylists = useMemo(
-    () => (familySocial.playlists || []).filter((p) => !p.deleted),
-    [familySocial.playlists]
-  );
-
   const openFromHome = useCallback(
     (focusKey: string, nextRoute: Parameters<typeof navigate>[0]) => {
       const sy = Math.max(
@@ -322,16 +316,6 @@ export const HomePage: React.FC = () => {
           fileId: modalSnap.focusItemKey || null,
         });
         setActiveUniverse(matched);
-        restoredModal = true;
-      }
-    } else if (modalSnap?.kind === 'playlist' && modalSnap.id) {
-      const matched = activeFamilyPlaylists.find((p) => p.id === modalSnap.id);
-      if (matched) {
-        setCollectionModalRestore({
-          scrollTop: modalSnap.scrollTop,
-          fileId: modalSnap.focusItemKey || null,
-        });
-        setActivePlaylist(matched);
         restoredModal = true;
       }
     } else if (modalSnap?.kind === 'subtitle') {
@@ -398,7 +382,7 @@ export const HomePage: React.FC = () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
     };
-  }, [activeFamilyPlaylists, consumeHomeReturnState, isTv, peekHomeReturnState, universeCollections]);
+  }, [consumeHomeReturnState, isTv, peekHomeReturnState, universeCollections]);
 
   useEffect(() => {
     if (!restoredHighlightKey) return;
@@ -427,10 +411,9 @@ export const HomePage: React.FC = () => {
         window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
         return true;
       }
-      if (subSearchOpen || activeUniverse || activePlaylist || gachaOpen) {
+      if (subSearchOpen || activeUniverse || gachaOpen) {
         setSubSearchOpen(false);
         setActiveUniverse(null);
-        setActivePlaylist(null);
         setGachaOpen(false);
         return true;
       }
@@ -460,7 +443,7 @@ export const HomePage: React.FC = () => {
     return () => {
       delete win.__jycHomeBack;
     };
-  }, [activePlaylist, activeUniverse, exitAppModalOpen, gachaOpen, isTv, searchQuery, subSearchOpen, subTab, switchSubTab]);
+  }, [activeUniverse, exitAppModalOpen, gachaOpen, isTv, searchQuery, subSearchOpen, subTab, switchSubTab]);
 
   useEffect(() => {
     if (!exitAppModalOpen) return;
@@ -1557,13 +1540,12 @@ export const HomePage: React.FC = () => {
                 </div>
               )}
 
-              {/* ==================== 第 2 页：系列（15 大电影感主题宇宙海报 + 共享片单 + 神回 + 历史上的今天） ==================== */}
+              {/* ==================== 第 2 页：系列（15 大电影感主题宇宙海报 + 神回 + 历史上的今天） ==================== */}
               {subTab === 'series' && (
                 <div key="tab-series" className={tabAnimClass}>
                   <HomeSeriesTab
                     isTv={isTv}
                     universeCollections={universeCollections}
-                    activeFamilyPlaylists={activeFamilyPlaylists}
                     godEpisodes={godEpisodes}
                     onThisDay={onThisDay}
                     familySocial={familySocial}
@@ -1582,10 +1564,6 @@ export const HomePage: React.FC = () => {
                         modal: null,
                       });
                       openPlaylistPlayback(`${col.emoji} ${col.title}`, items, 0);
-                    }}
-                    onSelectPlaylist={(pl) => {
-                      setCollectionModalRestore({});
-                      setActivePlaylist(pl);
                     }}
                     onOpenFromHome={openFromHome}
                   />
@@ -1667,27 +1645,22 @@ export const HomePage: React.FC = () => {
         }}
       />
 
-      {/* 🎞️ 主题宇宙合集 / 家庭共享片单详情与一键连播 */}
+      {/* 🎞️ 主题宇宙合集详情与一键连播 */}
       <CollectionDetailModal
-        open={Boolean(activeUniverse || activePlaylist)}
+        open={Boolean(activeUniverse)}
         onClose={() => {
           setActiveUniverse(null);
-          setActivePlaylist(null);
           setCollectionModalRestore({});
         }}
         universe={activeUniverse}
-        playlist={activePlaylist}
+        playlist={null}
         initialScrollTop={collectionModalRestore.scrollTop}
         highlightFileId={collectionModalRestore.fileId}
         onBeforePlay={({ scrollTop, fileId }) => {
           saveHomeReturnState({
             scrollY: Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0),
             searchQuery,
-            focusKey: activeUniverse
-              ? `series:${activeUniverse.id}`
-              : activePlaylist
-                ? `playlist:${activePlaylist.id}`
-                : '',
+            focusKey: activeUniverse ? `series:${activeUniverse.id}` : '',
             subTab: 'series',
             modal: activeUniverse
               ? {
@@ -1696,14 +1669,7 @@ export const HomePage: React.FC = () => {
                   scrollTop,
                   focusItemKey: fileId,
                 }
-              : activePlaylist
-                ? {
-                    kind: 'playlist',
-                    id: activePlaylist.id,
-                    scrollTop,
-                    focusItemKey: fileId,
-                  }
-                : null,
+              : null,
           });
         }}
       />

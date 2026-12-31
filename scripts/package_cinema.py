@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "精简「系列」页顶部冗余标题，直出 15 大海报墙（v2.2.6）"
+        title = "精简移除「家庭共享片单」模块（v2.2.7）"
         notes = [
-            "移除「系列」Tab 顶部冗余的「精选主题系列」标题栏，与「电视台」Tab 对齐，切换后直接呈现 15 大电影感海报墙，视觉更清爽紧凑",
+            "移除「系列」页中的「家庭共享片单」区域，以及详情页与播放页的「加入片单」按钮，整体界面更纯粹干练",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "精简「系列」页顶部冗余标题（v2.2.6）"
+        title = "精简移除「家庭共享片单」模块（v2.2.7）"
         notes = [
-            "移除「系列」Tab 顶部冗余标题栏，直出 15 大主题海报墙，排版与「电视台」Tab 保持一致",
+            "移除「系列」页、详情页与播放页的「家庭共享片单」入口，投影仪界面更清爽聚焦",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

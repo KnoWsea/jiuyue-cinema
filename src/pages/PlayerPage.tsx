@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   Eye,
   FastForward,
-  ListPlus,
   ListVideo,
   Loader2,
   Lock,
@@ -34,7 +33,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
-import { PlaylistPickerModal } from '../components/CollectionsAndPlaylistsModal';
 import { EpisodeReviewModal } from '../components/EpisodeReviewModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { TvChannelModal } from '../components/TvChannelModal';
@@ -154,7 +152,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   const [queueTitle, setQueueTitle] = useState<string | undefined>(playlistTitle);
   const [queueItems, setQueueItems] = useState<PlaylistEpisodeRef[]>(playlistItems || []);
   const [tvChannelModalOpen, setTvChannelModalOpen] = useState(false);
-  const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
   const [channelOsdBanner, setChannelOsdBanner] = useState<{ badge: string; name: string; epTitle: string } | null>(null);
   const channelOsdTimerRef = useRef<number | null>(null);
 
@@ -2999,22 +2996,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                   type="button"
                   data-tv-focusable="true"
                   data-tv-hud-btn="true"
-                  data-tv-hud-role="playlist"
-                  onClick={() => {
-                    clearHudFocus();
-                    setPlaylistPickerOpen(true);
-                  }}
-                  className="flex h-7 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 border border-transparent px-2 text-[11px] font-extrabold text-white cursor-pointer whitespace-nowrap shrink-0"
-                  aria-label="加入家庭片单"
-                  title="把本集加入家庭共享片单"
-                >
-                  <ListPlus className="h-3.5 w-3.5 shrink-0" />
-                  <span>片单</span>
-                </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  data-tv-hud-btn="true"
                   data-tv-hud-role="review"
                   onClick={() => {
                     clearHudFocus();
@@ -4110,18 +4091,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         onClose={() => setTvChannelModalOpen(false)}
         activeChannelId={activeTvChannelId}
         onSelectChannel={(chId) => switchTvChannel(chId)}
-      />
-
-      {/* 📋 加入家庭共享片单弹窗 */}
-      <PlaylistPickerModal
-        open={playlistPickerOpen}
-        onClose={() => setPlaylistPickerOpen(false)}
-        target={
-          episode && loc
-            ? { rootId: curRootId, seasonKey: loc.season.key, fileId: episode.fileId }
-            : null
-        }
-        targetLabel={episode ? `${showDisplayTitle} · ${episode.title}` : undefined}
       />
 
       {/* 投影仪退出播放二次确认弹窗（默认光标停在「确定」） */}
