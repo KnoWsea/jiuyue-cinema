@@ -1,4 +1,4 @@
-import { getPlayableUrl, isNativeCloud } from './cloud189';
+import { isNativeCloud, resolvePlayMetaLight } from './cloud189';
 
 const DURATION_CACHE_KEY = 'jyc_ep_durations_v1';
 
@@ -173,7 +173,7 @@ export function probeEpisodeDuration(
 
   const p = runWithLimit(async () => {
     try {
-      const { url, kbps } = await getPlayableUrl(fileId);
+      const { url, kbps } = await resolvePlayMetaLight(fileId);
       let dur = 0;
       if (url) {
         dur = await readVideoDurationFromUrl(url);

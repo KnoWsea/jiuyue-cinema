@@ -68,7 +68,15 @@ export interface Season {
   label: string; // 第 1 季 / 2022 / 全部
   sortKey: number;
   folderId?: string;
+  folderSig?: string; // `${folderId}|${lastOpTime}|${fileCount}`，用于增量跳过未变动的历史年份目录
+  hasNestedSubfolders?: boolean; // 目录内含更深层子目录（如 1080P/）时不做浅层跳过
   episodes: Episode[];
+}
+
+export interface ShowScanSignature {
+  nfoSig?: string;
+  durationsSig?: string;
+  actorsSig?: string;
 }
 
 export interface ShowData {
@@ -81,6 +89,7 @@ export interface ShowData {
   seasons: Season[];
   episodeCount: number;
   scannedAt: number;
+  scanSig?: ShowScanSignature;
 }
 
 export interface PlaybackProgress {

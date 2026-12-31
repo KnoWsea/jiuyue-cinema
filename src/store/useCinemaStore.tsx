@@ -51,7 +51,13 @@ import {
   precacheMissingCovers,
   type CoverCacheFailure,
 } from '../engine/imageCache';
-import { discoverBackupVideoRoots, scanShow } from '../engine/library';
+import {
+  DEFAULT_BACKUP_FOLDER_NAME,
+  createCachedListFn,
+  discoverBackupVideoRoots,
+  scanShow,
+  type ListFn,
+} from '../engine/library';
 import {
   CINEMA_APP_VERSION,
   IS_TV_EDITION,
@@ -82,8 +88,10 @@ import type {
 const ROOTS_KEY = 'jyc_roots_v1';
 const SHOWS_CACHE_KEY = 'jyc_shows_cache_v1';
 const LAST_AUTO_SCAN_KEY = 'jyc_last_auto_scan_v1';
+const BACKUP_FOLDER_ID_KEY = 'jyc_backup_folder_id_v1';
 const PREFS_KEY = 'jyc_prefs_v1';
 const CLOUD_SESSION_KEY = 'jyc_cloud_session_v1';
+const CLOUD_USER_KEY = 'jyc_cloud_user_v1';
 const SHARED_CLOUD_SYNC_STATE_KEY = 'jyc_shared_cloud_sync_v1';
 const CLOUD_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 天翼云盘勾选 30 天免登录周期
 const AUTO_SCAN_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 冷启动自动全量扫描 6 小时冷却（手动点「刷新」随时立即扫描）
@@ -259,11 +267,15 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   routeStackRef.current = routeStack;
   const homeReturnRef = useRef<HomeReturnSnapshot | null>(null);
 
-  // 天翼云盘状态 + 30天有效期元数据
-  const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>('checking');
+  // 天翼云盘状态 + 30天有效期元数据（本地已有未过期 30 天会话时乐观秒显缓存片库，后台静默校验）
+  const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>(() => {
+    if (!isNativeCloud()) return 'logged_out';
+    const sess = loadJson<CloudSessionMeta | null>(CLOUD_SESSION_KEY, null);
+    return sess && sess.expiresAt > Date.now() ? 'logged_in' : 'checking';
+  });
   const authStatusRef = useRef(authStatus);
   authStatusRef.current = authStatus;
-  const [user, setUser] = useState<CloudUser | null>(null);
+  const [user, setUser] = useState<CloudUser | null>(() => loadJson<CloudUser | null>(CLOUD_USER_KEY, null));
   const userRef = useRef(user);
   userRef.current = user;
   const [cloudSession, setCloudSession] = useState<CloudSessionMeta | null>(() =>
@@ -302,6 +314,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [discoveringRoots, setDiscoveringRoots] = useState(false);
   const rootsRef = useRef(roots);
   rootsRef.current = roots;
+  const discoverInFlightRef = useRef<Promise<void> | null>(null);
+  const showsPersistTimerRef = useRef<number | null>(null);
 
   const [coverCacheState, setCoverCacheState] = useState<CoverCacheJobState>({
     running: false,
@@ -473,6 +487,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const now = Date.now();
           manualLogoutThisSessionRef.current = false;
           setUser(info);
+          saveJson(CLOUD_USER_KEY, info);
           setAuthStatus('logged_in');
           updateCloudSession({
             loggedInAt: remote.loggedInAt || now,
@@ -663,11 +678,35 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // ---------------- 天翼云盘认证、30天有效期维护与片库扫描 ----------------
 
+  const flushShowsPersist = useCallback(() => {
+    if (showsPersistTimerRef.current !== null) {
+      window.clearTimeout(showsPersistTimerRef.current);
+      showsPersistTimerRef.current = null;
+    }
+    saveJson(SHOWS_CACHE_KEY, showsRef.current);
+  }, []);
+
+  const scheduleShowsPersist = useCallback(() => {
+    if (showsPersistTimerRef.current !== null) return;
+    showsPersistTimerRef.current = window.setTimeout(() => {
+      showsPersistTimerRef.current = null;
+      saveJson(SHOWS_CACHE_KEY, showsRef.current);
+    }, 350);
+  }, []);
+
   const scanRootInternal = useCallback(
-    async (root: LibraryRoot, silent = false) => {
+    async (
+      root: LibraryRoot,
+      silent = false,
+      opts?: { listFn?: ListFn; forceFull?: boolean; deferPersist?: boolean }
+    ) => {
       setScanningIds((prev) => ({ ...prev, [root.id]: true }));
       try {
-        const data = await scanShow(root, listFolder, getFileText);
+        const listFn = opts?.listFn || listFolder;
+        const data = await scanShow(root, listFn, getFileText, {
+          previous: showsRef.current[root.id],
+          forceFull: Boolean(opts?.forceFull),
+        });
         // 把云盘 durations.json 读到的时长同步写入本地时长缓存
         const knownEntries: Array<[string, number]> = [];
         for (const s of data.seasons) {
@@ -700,10 +739,14 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           // 合并已缓存/旧扫描/已播进度的视频时长，防止重扫丢失已探测的时长
           const oldDurById = new Map<string, number>();
+          const oldDurByName = new Map<string, number>();
           if (old) {
             for (const s of old.seasons) {
               for (const ep of s.episodes) {
-                if (ep.duration && ep.duration > 0) oldDurById.set(ep.fileId, ep.duration);
+                if (ep.duration && ep.duration > 0) {
+                  oldDurById.set(ep.fileId, ep.duration);
+                  oldDurByName.set(ep.fileName, ep.duration);
+                }
               }
             }
           }
@@ -715,6 +758,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 const dur =
                   ep.duration ||
                   oldDurById.get(ep.fileId) ||
+                  oldDurByName.get(ep.fileName) ||
                   progressRef.current[ep.fileId]?.duration ||
                   getCachedEpisodeDuration(ep.fileId) ||
                   0;
@@ -747,7 +791,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             };
           }
           const next = { ...prev, [root.id]: mergedData };
-          saveJson(SHOWS_CACHE_KEY, next);
+          showsRef.current = next;
+          if (opts?.deferPersist) scheduleShowsPersist();
+          else saveJson(SHOWS_CACHE_KEY, next);
           return next;
         });
         if (cloudSessionRef.current) {
@@ -782,6 +828,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                     })),
                   };
                   const next = { ...prev, [root.id]: updatedShow };
+                  showsRef.current = next;
                   saveJson(SHOWS_CACHE_KEY, next);
                   return next;
                 });
@@ -802,6 +849,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             if (!healed) {
               setAuthStatus('logged_out');
               setUser(null);
+              saveJson(CLOUD_USER_KEY, null);
               updateCloudSession(null);
               void cloudLogout().catch(() => {});
               if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
@@ -816,7 +864,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setScanningIds((prev) => ({ ...prev, [root.id]: false }));
       }
     },
-    [showToast, tryAdoptSharedCloudSession, updateCloudSession]
+    [scheduleShowsPersist, showToast, tryAdoptSharedCloudSession, updateCloudSession]
   );
 
   const scanRoot = useCallback(
@@ -825,73 +873,123 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         void syncAccountNowRef.current(true);
       }
       const target = rootsRef.current.find((r) => r.id === rootId);
-      if (target) await scanRootInternal(target, silent);
+      if (target) {
+        // 详情页/目录页手动点「重新扫描」时执行单部完整深度重扫；后台静默补扫走增量加速
+        await scanRootInternal(target, silent, { forceFull: !silent });
+      }
     },
     [scanRootInternal]
   );
 
-  const scanAllRoots = useCallback(
-    async (silent = false) => {
-      for (const r of rootsRef.current) {
-        await scanRootInternal(r, silent);
+  const scanRootsBatch = useCallback(
+    async (targets: LibraryRoot[], listFn: ListFn, silent = false) => {
+      if (!targets.length) return;
+      const queue = [...targets];
+      const concurrency = Math.min(4, queue.length);
+      await Promise.all(
+        Array.from({ length: concurrency }, async () => {
+          while (queue.length) {
+            const r = queue.shift()!;
+            // 批量刷新时单部不逐条弹 Toast，统一在全部完成后提示一次，并合并落盘减少主线程阻塞
+            await scanRootInternal(r, true, { listFn, forceFull: false, deferPersist: true });
+          }
+        })
+      );
+      flushShowsPersist();
+      if (!silent) {
+        showToast(`已刷新 ${targets.length} 个影视目录`);
       }
     },
-    [scanRootInternal]
+    [flushShowsPersist, scanRootInternal, showToast]
+  );
+
+  const scanAllRoots = useCallback(
+    async (silent = false) => {
+      const { list: sharedList } = createCachedListFn(listFolder, 6);
+      await scanRootsBatch(rootsRef.current, sharedList, silent);
+    },
+    [scanRootsBatch]
   );
 
   const discoverAndScanBackupRoots = useCallback(
     async (silent = false) => {
       if (!isNativeCloud()) return;
+      if (discoverInFlightRef.current) {
+        await discoverInFlightRef.current;
+        return;
+      }
       if (accountSessionRef.current && syncCfgRef.current) {
         void syncAccountNowRef.current(true);
       }
-      setDiscoveringRoots(true);
-      try {
-        const discovered = await discoverBackupVideoRoots(listFolder);
-        if (discovered.length > 0) {
-          setRoots(discovered);
-          rootsRef.current = discovered;
-          saveJson(ROOTS_KEY, discovered);
-          for (const r of discovered) {
-            await scanRootInternal(r, silent);
-          }
-          saveJson(LAST_AUTO_SCAN_KEY, Date.now());
-          if (!silent) {
-            showToast(`已从 /我的备份 扫描到 ${discovered.length} 个影视目录`);
-          }
-        } else if (rootsRef.current.length > 0) {
-          for (const r of rootsRef.current) {
-            await scanRootInternal(r, silent);
-          }
-          saveJson(LAST_AUTO_SCAN_KEY, Date.now());
-        } else if (!silent) {
-          showToast('未在 /我的备份 下发现包含视频的文件夹');
-        }
-      } catch (err) {
-        if (err instanceof SessionExpiredError) {
-          const stillValid = await getUserInfo().then(() => true).catch(() => false);
-          if (!stillValid) {
-            const healed = syncCfgRef.current
-              ? await tryAdoptSharedCloudSession(syncCfgRef.current, { manual: false })
-              : false;
-            if (!healed) {
-              setAuthStatus('logged_out');
-              setUser(null);
-              updateCloudSession(null);
-              void cloudLogout().catch(() => {});
-              if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+      const run = (async () => {
+        setDiscoveringRoots(true);
+        const startedAt = Date.now();
+        try {
+          // 整个刷新周期共享「6 路并发限流 + 列表内存缓存」，发现阶段读过的目录直接复用给扫描阶段
+          const { list: sharedList } = createCachedListFn(listFolder, 6);
+          const knownBackupFolderId = loadJson<string>(BACKUP_FOLDER_ID_KEY, '');
+          const discovered = await discoverBackupVideoRoots(
+            sharedList,
+            '-11',
+            DEFAULT_BACKUP_FOLDER_NAME,
+            {
+              knownBackupFolderId,
+              onBackupFolderId: (id) => {
+                if (id && id !== knownBackupFolderId) saveJson(BACKUP_FOLDER_ID_KEY, id);
+              },
+              previousShows: showsRef.current,
+            }
+          );
+          if (discovered.length > 0) {
+            setRoots(discovered);
+            rootsRef.current = discovered;
+            saveJson(ROOTS_KEY, discovered);
+            await scanRootsBatch(discovered, sharedList, true);
+            saveJson(LAST_AUTO_SCAN_KEY, Date.now());
+            if (!silent) {
+              const sec = Math.max(0.1, (Date.now() - startedAt) / 1000).toFixed(1);
+              showToast(`已刷新 ${discovered.length} 个影视目录（${sec} 秒）`);
+            }
+          } else if (rootsRef.current.length > 0) {
+            await scanRootsBatch(rootsRef.current, sharedList, true);
+            saveJson(LAST_AUTO_SCAN_KEY, Date.now());
+            if (!silent) {
+              const sec = Math.max(0.1, (Date.now() - startedAt) / 1000).toFixed(1);
+              showToast(`已刷新 ${rootsRef.current.length} 个影视目录（${sec} 秒）`);
             }
           } else if (!silent) {
-            showToast('目录扫描波动，请稍后重试');
+            showToast('未在 /我的备份 下发现包含视频的文件夹');
           }
-        } else if (!silent) {
-          showToast(err instanceof Error ? err.message : '扫描 /我的备份 失败');
+        } catch (err) {
+          if (err instanceof SessionExpiredError) {
+            const stillValid = await getUserInfo().then(() => true).catch(() => false);
+            if (!stillValid) {
+              const healed = syncCfgRef.current
+                ? await tryAdoptSharedCloudSession(syncCfgRef.current, { manual: false })
+                : false;
+              if (!healed) {
+                setAuthStatus('logged_out');
+                setUser(null);
+                saveJson(CLOUD_USER_KEY, null);
+                updateCloudSession(null);
+                void cloudLogout().catch(() => {});
+                if (!silent) showToast('天翼云盘登录已失效（可能因网络/IP切换），请重新登录');
+              }
+            } else if (!silent) {
+              showToast('目录扫描波动，请稍后重试');
+            }
+          } else if (!silent) {
+            showToast(err instanceof Error ? err.message : '扫描 /我的备份 失败');
+          }
+        } finally {
+          setDiscoveringRoots(false);
+          discoverInFlightRef.current = null;
         }
-      } finally {
-        setDiscoveringRoots(false);
-      }
+      })();
+      discoverInFlightRef.current = run;
+      await run;
     },
-    [scanRootInternal, showToast, tryAdoptSharedCloudSession, updateCloudSession]
+    [scanRootsBatch, showToast, tryAdoptSharedCloudSession, updateCloudSession]
   );
 
   const refreshAuth = useCallback(
@@ -901,11 +999,15 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setUser(null);
         return false;
       }
-      setAuthStatus('checking');
+      // 本地已有未过期会话时保持已登录界面不闪烁，仅在未登录状态时显示检查中
+      if (authStatusRef.current !== 'logged_in') {
+        setAuthStatus('checking');
+      }
       try {
         const info = await getUserInfo();
         const now = Date.now();
         setUser(info);
+        saveJson(CLOUD_USER_KEY, info);
         setAuthStatus('logged_in');
         const cur = cloudSessionRef.current;
         if (cur && cur.loggedInAt > 0) {
@@ -943,6 +1045,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (adopted) return true;
         }
         setUser(null);
+        saveJson(CLOUD_USER_KEY, null);
         setAuthStatus('logged_out');
         if (expired) {
           updateCloudSession(null);
@@ -1046,6 +1149,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
     await cloudLogout();
     setUser(null);
+    saveJson(CLOUD_USER_KEY, null);
+    saveJson(BACKUP_FOLDER_ID_KEY, null);
     setAuthStatus('logged_out');
     updateCloudSession(null);
     showToast('已退出本机天翼云盘登录');
@@ -1740,7 +1845,8 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [checkForUpdate, discoverAndScanBackupRoots, syncAccountNow, tryAdoptSharedCloudSession]);
 
-  // 片库变更或登录成功后，纯本地静默校验封面缓存命中状态（零网络请求，即时更新「已经缓存所有封面」提示）
+  // 片库变更或登录成功后，纯本地静默校验封面缓存命中状态（零网络请求，扫描期间暂停以免重复触发桥接 IPC）
+  const anyScanningNow = discoveringRoots || Object.values(scanningIds).some(Boolean);
   useEffect(() => {
     if (authStatus !== 'logged_in') {
       setCoverCacheState({
@@ -1755,7 +1861,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       return;
     }
-    if (coverCacheRunningRef.current) return;
+    if (coverCacheRunningRef.current || anyScanningNow) return;
     const targets = collectAllLibraryCovers(shows);
     if (targets.length === 0) {
       setCoverCacheState((prev) =>
@@ -1793,12 +1899,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           allCached: res.total > 0 && res.missing.length === 0,
         }));
       });
-    }, 350);
+    }, 450);
     return () => {
       window.clearTimeout(timer);
       signal.cancelled = true;
     };
-  }, [authStatus, shows]);
+  }, [anyScanningNow, authStatus, shows]);
 
   const dismissCoverCacheFailures = useCallback(() => {
     setCoverCacheState((prev) => ({ ...prev, failed: 0, failedItems: [] }));

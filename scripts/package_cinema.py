@@ -159,10 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "桌面端智能滚轮锁：仅在存在横向滚动条时拦截（v2.0.8）"
+        title = "启动与片库刷新全面提速：增量秒刷 + 并行扫描（v2.0.9）"
         notes = [
-            "修复无横向滚动条的区域（如少数演职员、季次标签栏）因 overscroll-contain 误拦截页面上下滚轮的问题",
-            "仅在横向内容实际超出并出现进度条时锁定滚轮防穿透，未超出区域完全放行页面自然上下滚动",
+            "增量智能刷新：按云盘目录修改时间与校验和自动跳过未变动的历史年份与 NFO/演员/时长缓存，仅扫活跃年份与变动目录，单次刷新请求从 ~185 次降至 ~17 次",
+            "全链路并行加速：目录发现与多部片库改为共享 6 路并发扫描，并复用目录列表缓存零重复拉取",
+            "秒开片库界面：冷启动直接秒显本地缓存片库并在后台静默校验会话；Windows 端界面与云盘 API 改为并行预热",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "智能滚轮边界锁优化（v2.0.8）"
+        title = "启动与片库刷新全面提速：增量秒刷 + 并行扫描（v2.0.9）"
         notes = [
-            "仅在横向行实际存在滚动条时拦截滚轮，无滚动条区域正常放行页面上下滚动",
+            "增量智能刷新：自动跳过未变动的历史年份与已缓存刮削信息，日常刷新从 ~30 秒缩短至 1～3 秒",
+            "多片库并行扫描 + 冷启动秒显已缓存片库，无需等待云盘校验完成再进入首页",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

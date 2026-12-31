@@ -202,9 +202,6 @@ public sealed class MainForm : Form
             _vault.RestoreToWebView(core.CookieManager);
             await _vault.MergeFromWebViewAsync(core.CookieManager);
 
-            // 初始化隐藏的同源天翼云盘 API WebView2（复用 Chromium HTTP/2 单连接）
-            await InitCloudApiWebViewAsync();
-
             // 映射本地静态前端与封面磁盘缓存目录到离线 HTTPS 虚拟域
             core.SetVirtualHostNameToFolderMapping(
                 "app.sibaocinema.local",
@@ -257,7 +254,9 @@ public sealed class MainForm : Form
                 catch { }
             };
 
+            // 先立刻渲染本地前端界面（零白屏秒开已缓存片库），同时后台并行预热隐藏天翼 API WebView2
             core.Navigate("https://app.sibaocinema.local/index.html");
+            _ = InitCloudApiWebViewAsync();
         }
         catch (Exception ex)
         {
@@ -412,41 +411,52 @@ public sealed class MainForm : Form
 
     private async Task InitCloudApiWebViewAsync()
     {
-        if (_env == null) return;
-        await _apiWebView.EnsureCoreWebView2Async(_env);
-        var apiCore = _apiWebView.CoreWebView2;
-        apiCore.Settings.UserAgent = Cloud189Bridge.DesktopUserAgent;
-        apiCore.Settings.AreDefaultContextMenusEnabled = false;
-        apiCore.Settings.IsStatusBarEnabled = false;
-        apiCore.IsMuted = true;
-
-        apiCore.WebMessageReceived += (_, args) =>
+        if (_env == null)
         {
-            try
-            {
-                var raw = args.TryGetWebMessageAsString();
-                if (string.IsNullOrEmpty(raw)) return;
-                using var doc = JsonDocument.Parse(raw);
-                var root = doc.RootElement;
-                int id = root.GetProperty("id").GetInt32();
-                if (_apiPending.TryRemove(id, out var tcs))
-                {
-                    var resp = new WebFetchResponse
-                    {
-                        status = root.TryGetProperty("status", out var st) ? st.GetInt32() : 0,
-                        url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "",
-                        location = root.TryGetProperty("location", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null,
-                        contentType = root.TryGetProperty("contentType", out var ct) && ct.ValueKind == JsonValueKind.String ? ct.GetString() : null,
-                        body = root.TryGetProperty("body", out var b) ? (b.GetString() ?? "") : "",
-                        error = root.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.String ? er.GetString() : null,
-                    };
-                    tcs.TrySetResult(resp);
-                }
-            }
-            catch { }
-        };
+            _apiReadyTcs.TrySetResult(false);
+            return;
+        }
+        try
+        {
+            await _apiWebView.EnsureCoreWebView2Async(_env);
+            var apiCore = _apiWebView.CoreWebView2;
+            apiCore.Settings.UserAgent = Cloud189Bridge.DesktopUserAgent;
+            apiCore.Settings.AreDefaultContextMenusEnabled = false;
+            apiCore.Settings.IsStatusBarEnabled = false;
+            apiCore.IsMuted = true;
 
-        await ReloadCloudApiPageAsync();
+            apiCore.WebMessageReceived += (_, args) =>
+            {
+                try
+                {
+                    var raw = args.TryGetWebMessageAsString();
+                    if (string.IsNullOrEmpty(raw)) return;
+                    using var doc = JsonDocument.Parse(raw);
+                    var root = doc.RootElement;
+                    int id = root.GetProperty("id").GetInt32();
+                    if (_apiPending.TryRemove(id, out var tcs))
+                    {
+                        var resp = new WebFetchResponse
+                        {
+                            status = root.TryGetProperty("status", out var st) ? st.GetInt32() : 0,
+                            url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "",
+                            location = root.TryGetProperty("location", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null,
+                            contentType = root.TryGetProperty("contentType", out var ct) && ct.ValueKind == JsonValueKind.String ? ct.GetString() : null,
+                            body = root.TryGetProperty("body", out var b) ? (b.GetString() ?? "") : "",
+                            error = root.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.String ? er.GetString() : null,
+                        };
+                        tcs.TrySetResult(resp);
+                    }
+                }
+                catch { }
+            };
+
+            await ReloadCloudApiPageAsync();
+        }
+        catch
+        {
+            _apiReadyTcs.TrySetResult(false);
+        }
     }
 
     public async Task ReloadCloudApiPageAsync(string targetUrl = "https://cloud.189.cn/web/main/")
@@ -473,9 +483,9 @@ public sealed class MainForm : Form
                 return Task.CompletedTask;
             });
 
-            await Task.WhenAny(navDone.Task, Task.Delay(5000));
-            // 留 400ms 让官方页面可能发生的 SSO/Cookie 写入落地，并实时持久化到 cookies.json
-            await Task.Delay(400);
+            var winner = await Task.WhenAny(navDone.Task, Task.Delay(5000));
+            // 留短暂停顿让官方页面可能发生的 SSO/Cookie 写入落地，并实时持久化到 cookies.json
+            await Task.Delay(winner == navDone.Task ? 120 : 300);
             await RunOnUiAsync(async () =>
             {
                 if (_apiWebView.CoreWebView2 != null)
@@ -582,7 +592,7 @@ public sealed class MainForm : Form
         string? body,
         int timeoutMs = 20000)
     {
-        await Task.WhenAny(_apiReadyTcs.Task, Task.Delay(5000));
+        await Task.WhenAny(_apiReadyTcs.Task, Task.Delay(8000));
 
         int id = Interlocked.Increment(ref _apiSeq);
         var tcs = new TaskCompletionSource<WebFetchResponse>(TaskCreationOptions.RunContinuationsAsynchronously);

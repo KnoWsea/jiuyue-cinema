@@ -620,3 +620,13 @@ export async function getDirectPlayableUrl(fileId: string, forceRefresh = false)
   const entry = await resolvePlayEntry(fileId, forceRefresh);
   return entry.directUrl;
 }
+
+/**
+ * 轻量解析直链与码率（不启动 6 线程预读代理），专供后台时长元数据探测使用，避免抢占带宽。
+ */
+export async function resolvePlayMetaLight(
+  fileId: string
+): Promise<{ url: string; kbps?: number }> {
+  const entry = await resolvePlayEntry(fileId, false);
+  return { url: entry.directUrl, kbps: entry.kbps };
+}

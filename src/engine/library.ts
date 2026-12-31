@@ -418,31 +418,115 @@ function parseDurationsJson(raw: string): { byId: Record<string, number>; byName
 
 export const LOOSE_ROOT_SUFFIX = '::loose';
 
+export type ListResult = { folders: CloudFolder[]; files: CloudFile[] };
+
+/**
+ * 为一次片库刷新周期创建「全局限流 + 内存去重缓存」的列目录包装函数：
+ * - discoverBackupVideoRoots 与各剧集 scanShow 共享同一缓存，彻底消除对同一目录的重复请求；
+ * - 全局并发上限（默认 6 路，匹配 Android 原生线程池与 Windows HTTP/2 连接池）防止触发云盘风控。
+ */
+export function createCachedListFn(
+  rawList: ListFn,
+  maxConcurrency = 6,
+  seedCache?: Map<string, ListResult>
+): { list: ListFn; cache: Map<string, ListResult> } {
+  const cache = seedCache || new Map<string, ListResult>();
+  const inFlight = new Map<string, Promise<ListResult>>();
+  const limit = Math.max(1, maxConcurrency);
+  let active = 0;
+  const waitQueue: Array<() => void> = [];
+
+  const runLimited = <T,>(fn: () => Promise<T>): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const start = () => {
+        active++;
+        fn()
+          .then(resolve, reject)
+          .finally(() => {
+            active--;
+            const next = waitQueue.shift();
+            if (next) next();
+          });
+      };
+      if (active < limit) start();
+      else waitQueue.push(start);
+    });
+
+  const list: ListFn = (folderId: string) => {
+    const hit = cache.get(folderId);
+    if (hit) return Promise.resolve(hit);
+    const pending = inFlight.get(folderId);
+    if (pending) return pending;
+    const p = runLimited(() => rawList(folderId))
+      .then((res) => {
+        cache.set(folderId, res);
+        return res;
+      })
+      .finally(() => {
+        if (inFlight.get(folderId) === p) inFlight.delete(folderId);
+      });
+    inFlight.set(folderId, p);
+    return p;
+  };
+
+  return { list, cache };
+}
+
+function makeFileSig(f?: CloudFile): string | undefined {
+  if (!f) return undefined;
+  if (!f.md5 && !f.lastOpTime && !f.size) return undefined;
+  return `${f.id}|${f.md5 || ''}|${f.size || 0}|${f.lastOpTime || ''}`;
+}
+
+function makeFolderSig(f?: CloudFolder): string | undefined {
+  if (!f || !f.lastOpTime) return undefined;
+  return `${f.id}|${f.lastOpTime}|${f.fileCount ?? ''}`;
+}
+
 /** 收集一个季/分组目录下的视频文件（若该目录内直接无视频但包含下一层子目录如 1080P/正片，自动再下探 1 层） */
 async function collectSeasonEpisodes(
   folderId: string,
   list: ListFn,
   isAuthErr: (e: unknown) => boolean
-): Promise<Episode[]> {
+): Promise<{ episodes: Episode[]; hasNestedSubfolders: boolean }> {
   const r = await list(folderId);
   const direct = buildEpisodes(r.files);
-  if (direct.length > 0) return sortEpisodes(direct);
-
   const subFolders = r.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
-  if (subFolders.length === 0) return [];
-  const collected: Episode[] = [];
-  for (const sf of subFolders) {
-    try {
-      const sr = await list(sf.id);
-      collected.push(...buildEpisodes(sr.files));
-    } catch (e) {
-      if (isAuthErr(e)) throw e;
-    }
+  if (direct.length > 0) {
+    return { episodes: sortEpisodes(direct), hasNestedSubfolders: subFolders.length > 0 };
   }
-  return sortEpisodes(collected);
+  if (subFolders.length === 0) return { episodes: [], hasNestedSubfolders: false };
+
+  const collected: Episode[] = [];
+  await Promise.all(
+    subFolders.map(async (sf) => {
+      try {
+        const sr = await list(sf.id);
+        collected.push(...buildEpisodes(sr.files));
+      } catch (e) {
+        if (isAuthErr(e)) throw e;
+      }
+    })
+  );
+  return { episodes: sortEpisodes(collected), hasNestedSubfolders: true };
 }
 
-export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn): Promise<ShowData> {
+export interface ScanShowOptions {
+  /** 上一次扫描的缓存结果：传入后对未变动的历史年份目录、tvshow.nfo、durations.json、.actors 自动增量跳过 */
+  previous?: ShowData;
+  /** 手动强制全量重扫（忽略增量签名，全部重新拉取） */
+  forceFull?: boolean;
+  /** 单部片库内分季扫描并发度（配合共享限流器默认 6） */
+  maxConcurrency?: number;
+}
+
+export async function scanShow(
+  root: LibraryRoot,
+  list: ListFn,
+  readText: TextFn,
+  options: ScanShowOptions = {}
+): Promise<ShowData> {
+  const { previous, forceFull = false, maxConcurrency = 6 } = options;
   const isLooseRoot = root.id.endsWith(LOOSE_ROOT_SUFFIX);
   const actualFolderId = isLooseRoot ? root.id.slice(0, -LOOSE_ROOT_SUFFIX.length) : root.id;
   const top = await list(actualFolderId);
@@ -468,36 +552,69 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
   const posterFile = top.files.find((f) => META_NAMES.poster.test(f.name));
   const fanartFile = top.files.find((f) => META_NAMES.fanart.test(f.name));
   const logoFile = top.files.find((f) => META_NAMES.logo.test(f.name));
+  const actorFolder = top.folders.find((f) => /^\.?actors$/i.test(f.name) || f.name === '演员');
+
+  const nfoSig = makeFileSig(nfoFile);
+  const durationsSig = makeFileSig(durationsFile);
+  const actorsSig = makeFolderSig(actorFolder);
+
+  const canReuseNfo =
+    !forceFull &&
+    Boolean(previous) &&
+    (nfoFile
+      ? Boolean(nfoSig) &&
+        previous!.scanSig?.nfoSig === nfoSig &&
+        Boolean(previous!.meta.title || previous!.meta.plot || previous!.meta.actors.length > 0)
+      : !previous!.scanSig?.nfoSig);
+
+  const canReuseDurations =
+    !forceFull &&
+    Boolean(previous) &&
+    (durationsFile
+      ? Boolean(durationsSig) && previous!.scanSig?.durationsSig === durationsSig
+      : !previous!.scanSig?.durationsSig);
+
+  const canReuseActors =
+    !forceFull &&
+    Boolean(previous) &&
+    canReuseNfo &&
+    (actorFolder
+      ? Boolean(actorsSig) &&
+        previous!.scanSig?.actorsSig === actorsSig &&
+        (previous!.meta.actors.length === 0 || previous!.meta.actors.some((a) => Boolean(a.thumbFileId)))
+      : !previous!.scanSig?.actorsSig);
 
   const isAuthErr = (e: unknown) => e instanceof Error && e.name === 'SessionExpiredError';
 
-  const nfoPromise = nfoFile
-    ? readText(nfoFile.id)
-        .then(parseShowNfo)
-        .catch((e) => {
-          if (isAuthErr(e)) throw e;
-          return null;
-        })
-    : Promise.resolve(null);
+  const nfoPromise =
+    !canReuseNfo && nfoFile
+      ? readText(nfoFile.id)
+          .then(parseShowNfo)
+          .catch((e) => {
+            if (isAuthErr(e)) throw e;
+            return null;
+          })
+      : Promise.resolve(null);
 
-  const durationsPromise = durationsFile
-    ? readText(durationsFile.id)
-        .then(parseDurationsJson)
-        .catch((e) => {
-          if (isAuthErr(e)) throw e;
-          return { byId: {} as Record<string, number>, byName: {} as Record<string, number> };
-        })
-    : Promise.resolve({ byId: {} as Record<string, number>, byName: {} as Record<string, number> });
+  const durationsPromise =
+    !canReuseDurations && durationsFile
+      ? readText(durationsFile.id)
+          .then(parseDurationsJson)
+          .catch((e) => {
+            if (isAuthErr(e)) throw e;
+            return { byId: {} as Record<string, number>, byName: {} as Record<string, number> };
+          })
+      : Promise.resolve(null);
 
-  const actorFolder = top.folders.find((f) => /^\.?actors$/i.test(f.name) || f.name === '演员');
-  const actorFilesPromise = actorFolder
-    ? list(actorFolder.id)
-        .then((r) => r.files)
-        .catch((e) => {
-          if (isAuthErr(e)) throw e;
-          return [] as CloudFile[];
-        })
-    : Promise.resolve([] as CloudFile[]);
+  const actorFilesPromise =
+    !canReuseActors && actorFolder
+      ? list(actorFolder.id)
+          .then((r) => r.files)
+          .catch((e) => {
+            if (isAuthErr(e)) throw e;
+            return [] as CloudFile[];
+          })
+      : Promise.resolve(null);
 
   // 扫描全部非隐藏子目录：优先识别标准季名，其余含视频的普通子目录也自动保留为分组（不再静音丢弃）
   const childFolders = top.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
@@ -508,25 +625,68 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
       isDetectedSeason: Boolean(det),
       label: det ? det.label : f.name,
       sortKey: det ? det.sortKey : 5000 + idx,
+      folderSig: makeFolderSig(f),
     };
   });
 
+  const prevSeasonByFolderId = new Map<string, Season>();
+  if (previous) {
+    for (const s of previous.seasons) {
+      if (s.folderId) prevSeasonByFolderId.set(s.folderId, s);
+    }
+  }
+
+  let newestSortKey = -1;
+  for (const t of seasonTargets) {
+    if (t.isDetectedSeason && t.sortKey > newestSortKey) newestSortKey = t.sortKey;
+  }
+  const currentYear = new Date().getFullYear();
+
   const seasons: Season[] = [];
+  const toFetch: typeof seasonTargets = [];
+
+  for (const item of seasonTargets) {
+    const isActiveSeason =
+      item.isDetectedSeason && (item.sortKey === newestSortKey || item.sortKey >= currentYear);
+    const prevSeason = prevSeasonByFolderId.get(item.f.id);
+    const canReuseSeason =
+      !forceFull &&
+      !isActiveSeason &&
+      Boolean(item.folderSig) &&
+      Boolean(prevSeason) &&
+      prevSeason!.folderSig === item.folderSig &&
+      !prevSeason!.hasNestedSubfolders &&
+      prevSeason!.episodes.length > 0;
+
+    if (canReuseSeason && prevSeason) {
+      seasons.push({
+        ...prevSeason,
+        label: item.label,
+        sortKey: item.sortKey,
+        folderSig: item.folderSig,
+      });
+    } else {
+      toFetch.push(item);
+    }
+  }
+
   let firstFatalErr: unknown = null;
   let seasonFailCount = 0;
-  // 季文件夹并发扫描（限 3 个并发，避免触发风控）
-  const queue = [...seasonTargets];
-  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+  // 仅对有变动或最新活跃年份的季目录发起网络请求（共享限流器统一控制并发）
+  const queue = [...toFetch];
+  const workers = Array.from({ length: Math.min(maxConcurrency, queue.length) }, async () => {
     while (queue.length) {
       if (firstFatalErr) return;
       const item = queue.shift()!;
       try {
-        const eps = await collectSeasonEpisodes(item.f.id, list, isAuthErr);
+        const { episodes: eps, hasNestedSubfolders } = await collectSeasonEpisodes(item.f.id, list, isAuthErr);
         // 标准季目录即使暂空也保留；普通子目录仅在确实包含视频时加入，避免杂项资料目录混入
         if (eps.length > 0 || item.isDetectedSeason) {
           seasons.push({
             key: item.f.id,
             folderId: item.f.id,
+            folderSig: item.folderSig,
+            hasNestedSubfolders,
             label: item.label,
             sortKey: item.sortKey,
             episodes: eps,
@@ -538,7 +698,10 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
           return;
         }
         seasonFailCount++;
-        if (item.isDetectedSeason) {
+        const fallbackPrev = prevSeasonByFolderId.get(item.f.id);
+        if (fallbackPrev && fallbackPrev.episodes.length > 0) {
+          seasons.push(fallbackPrev);
+        } else if (item.isDetectedSeason) {
           seasons.push({
             key: item.f.id,
             folderId: item.f.id,
@@ -552,7 +715,7 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
   });
   await Promise.all(workers);
   if (firstFatalErr) throw firstFatalErr;
-  if (seasonTargets.length > 0 && seasonFailCount === seasonTargets.length) {
+  if (toFetch.length > 0 && seasons.every((s) => s.episodes.length === 0) && seasonFailCount === toFetch.length) {
     throw new Error('分季目录拉取失败，请检查网络或重新登录天翼云盘');
   }
 
@@ -568,11 +731,19 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
   }
   seasons.sort((a, b) => a.sortKey - b.sortKey);
 
-  const parsed = await nfoPromise;
-  if (parsed) Object.assign(meta, parsed);
+  if (canReuseNfo && previous) {
+    Object.assign(meta, {
+      ...previous.meta,
+      genres: [...(previous.meta.genres || [])],
+      actors: (previous.meta.actors || []).map((a) => ({ ...a })),
+    });
+  } else {
+    const parsed = await nfoPromise;
+    if (parsed) Object.assign(meta, parsed);
+  }
 
   const durMap = await durationsPromise;
-  if (Object.keys(durMap.byId).length > 0 || Object.keys(durMap.byName).length > 0) {
+  if (durMap && (Object.keys(durMap.byId).length > 0 || Object.keys(durMap.byName).length > 0)) {
     for (const s of seasons) {
       for (const ep of s.episodes) {
         const d = durMap.byId[ep.fileId] || durMap.byName[ep.fileName];
@@ -582,7 +753,7 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
   }
 
   const actorFiles = await actorFilesPromise;
-  if (actorFiles.length) {
+  if (actorFiles && actorFiles.length) {
     const imgFiles = actorFiles.filter((f) => IMAGE_EXT.test(f.name));
     const byName = new Map(imgFiles.map((f) => [baseName(f.name).replace(/_/g, ' '), f]));
     const byFileNameLower = new Map(imgFiles.map((f) => [f.name.toLowerCase(), f]));
@@ -615,10 +786,15 @@ export async function scanShow(root: LibraryRoot, list: ListFn, readText: TextFn
     posterFileId: posterFile?.id,
     fanartFileId: fanartFile?.id,
     logoFileId: logoFile?.id,
-    fallbackImage: all.find((e) => e.thumbUrl)?.thumbUrl,
+    fallbackImage: all.find((e) => e.thumbUrl)?.thumbUrl || previous?.fallbackImage,
     seasons,
     episodeCount: all.length,
     scannedAt: Date.now(),
+    scanSig: {
+      nfoSig,
+      durationsSig,
+      actorsSig,
+    },
   };
 }
 
@@ -638,8 +814,17 @@ export function isEpisodeWatched(prog?: { finished?: boolean; position: number; 
 
 export const DEFAULT_BACKUP_FOLDER_NAME = '我的备份';
 
+export interface DiscoverRootsOptions {
+  /** 已缓存的「/我的备份」文件夹 ID：直接列目录，省去一次顶层 -11 往返 */
+  knownBackupFolderId?: string;
+  /** 回调保存发现到的「/我的备份」文件夹 ID */
+  onBackupFolderId?: (id: string) => void;
+  /** 已有片库缓存：已确认有视频的影视目录免再探子目录 */
+  previousShows?: Record<string, ShowData>;
+}
+
 /**
- * 自动发现天翼云盘「/我的备份」下所有影视资源（免手选，最多向下递归 4 层）：
+ * 自动发现天翼云盘「/我的备份」下所有影视资源（并发探测 + 缓存复用，最多向下递归 4 层）：
  * 1. 直接放视频的文件夹（/我的备份/片名/xxx.mp4）→ 独立影视
  * 2. 含季目录或刮削元数据（tvshow.nfo / poster.jpg）的文件夹 → 独立多季影视
  * 3. 多层分类目录（如 /我的备份/电影/片名/xxx.mp4 或 /我的备份/日剧/剧名/第1季/xxx.mp4）→ 自动穿透拆出里面的每部影视
@@ -648,45 +833,54 @@ export const DEFAULT_BACKUP_FOLDER_NAME = '我的备份';
 export async function discoverBackupVideoRoots(
   list: ListFn,
   rootFolderId = '-11',
-  backupFolderName = DEFAULT_BACKUP_FOLDER_NAME
+  backupFolderName = DEFAULT_BACKUP_FOLDER_NAME,
+  options: DiscoverRootsOptions = {}
 ): Promise<LibraryRoot[]> {
-  const top = await list(rootFolderId);
-  const backup = top.folders.find((f) => f.name.trim() === backupFolderName);
-  if (!backup) return [];
+  let backupId = options.knownBackupFolderId?.trim() || '';
+  let children: ListResult | null = null;
 
-  const children = await list(backup.id);
-  const found: LibraryRoot[] = [];
-  const seenIds = new Set<string>();
+  if (backupId) {
+    try {
+      const direct = await list(backupId);
+      if (direct.folders.length > 0 || direct.files.length > 0) {
+        children = direct;
+      }
+    } catch (e) {
+      if (e instanceof Error && e.name === 'SessionExpiredError') throw e;
+      backupId = '';
+    }
+  }
 
-  const listCache = new Map<string, { folders: CloudFolder[]; files: CloudFile[] }>();
-  const cachedList = async (id: string) => {
-    const hit = listCache.get(id);
-    if (hit) return hit;
-    const res = await list(id);
-    listCache.set(id, res);
-    return res;
-  };
+  if (!children) {
+    const top = await list(rootFolderId);
+    const backup = top.folders.find((f) => f.name.trim() === backupFolderName);
+    if (!backup) return [];
+    backupId = backup.id;
+    children = await list(backup.id);
+  }
+  if (backupId) options.onBackupFolderId?.(backupId);
 
-  // 递归判断目录树内（最多再探 maxDepth 层）是否包含至少一个视频文件
+  const prevShows = options.previousShows || {};
+
+  // 递归判断目录树内（最多再探 maxDepth 层）是否包含至少一个视频文件；优先探测最新年份以最大化缓存复用
   const subtreeHasVideo = async (folderId: string, maxDepth: number): Promise<boolean> => {
     try {
-      const c = await cachedList(folderId);
+      const c = await list(folderId);
       if (c.files.some((f) => VIDEO_EXT.test(f.name))) return true;
       if (maxDepth <= 0) return false;
-      for (const sf of c.folders) {
-        if (IGNORED_SUBFOLDER_RE.test(sf.name)) continue;
-        if (await subtreeHasVideo(sf.id, maxDepth - 1)) return true;
+      const validSubs = c.folders.filter((sf) => !IGNORED_SUBFOLDER_RE.test(sf.name));
+      for (let i = validSubs.length - 1; i >= 0; i--) {
+        if (await subtreeHasVideo(validSubs[i].id, maxDepth - 1)) return true;
       }
-    } catch {
-      // ignore unreadable folder
+    } catch (e) {
+      if (e instanceof Error && e.name === 'SessionExpiredError') throw e;
     }
     return false;
   };
 
-  const inspectFolder = async (folder: CloudFolder, parentPath: string, depth: number): Promise<void> => {
-    if (seenIds.has(folder.id)) return;
+  const inspectFolder = async (folder: CloudFolder, parentPath: string, depth: number): Promise<LibraryRoot[]> => {
     try {
-      const content = await cachedList(folder.id);
+      const content = await list(folder.id);
       const curPath = `${parentPath}/${folder.name}`;
       const hasDirectVideo = content.files.some((f) => VIDEO_EXT.test(f.name));
       const hasShowMeta = content.files.some(
@@ -697,35 +891,45 @@ export async function discoverBackupVideoRoots(
 
       // 当前目录本身就是一部影视（直接有视频 / 有剧集元数据 / 下层是季目录）
       if (hasDirectVideo || hasShowMeta || hasSeasonSub) {
-        if (hasDirectVideo || (await subtreeHasVideo(folder.id, 3))) {
-          seenIds.add(folder.id);
-          found.push({ id: folder.id, name: folder.name, path: curPath });
+        const knownHasVideo = (prevShows[folder.id]?.episodeCount || 0) > 0;
+        if (hasDirectVideo || knownHasVideo || (await subtreeHasVideo(folder.id, 3))) {
+          return [{ id: folder.id, name: folder.name, path: curPath }];
         }
-        return;
+        return [];
       }
 
-      // 否则视为分类父目录（例如「电影」「日剧」「综艺」等），向下穿透发现内部各部影视
+      // 否则视为分类父目录（例如「电影」「日剧」「综艺」等），并发向下穿透发现内部各部影视
       if (subFolders.length > 0 && depth < 3) {
-        for (const sub of subFolders) {
-          await inspectFolder(sub, curPath, depth + 1);
-        }
+        const nested = await Promise.all(subFolders.map((sub) => inspectFolder(sub, curPath, depth + 1)));
+        return nested.flat();
       } else if (subFolders.length > 0 && (await subtreeHasVideo(folder.id, 2))) {
-        seenIds.add(folder.id);
-        found.push({ id: folder.id, name: folder.name, path: curPath });
+        return [{ id: folder.id, name: folder.name, path: curPath }];
       }
-    } catch {
-      // ignore unreadable folder
+    } catch (e) {
+      if (e instanceof Error && e.name === 'SessionExpiredError') throw e;
     }
+    return [];
   };
 
   const candidates = children.folders.filter((f) => !IGNORED_SUBFOLDER_RE.test(f.name));
-  for (const folder of candidates) {
-    await inspectFolder(folder, `/${backupFolderName}`, 0);
+  const perCandidate = await Promise.all(
+    candidates.map((folder) => inspectFolder(folder, `/${backupFolderName}`, 0))
+  );
+
+  const found: LibraryRoot[] = [];
+  const seenIds = new Set<string>();
+  for (const listRes of perCandidate) {
+    for (const item of listRes) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        found.push(item);
+      }
+    }
   }
 
   // 若 /我的备份 根目录直接散放了视频文件（未建子文件夹），单独归集展示，避免遗漏
   if (children.files.some((f) => VIDEO_EXT.test(f.name))) {
-    const looseId = `${backup.id}${LOOSE_ROOT_SUFFIX}`;
+    const looseId = `${backupId}${LOOSE_ROOT_SUFFIX}`;
     if (!seenIds.has(looseId)) {
       seenIds.add(looseId);
       found.push({
