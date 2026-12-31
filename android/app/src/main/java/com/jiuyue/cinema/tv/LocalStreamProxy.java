@@ -33,10 +33,12 @@ import java.util.regex.Pattern;
 
 /**
  * Android 端本机 4 MB 连续流式 Range 加速代理（127.0.0.1 随机端口，兼容 API 23+ 投影仪与手机）：
- * - 核心升级（v2.1.1）：上游每次连续流式拉取 4 MB（8 × 512 KB 边下边吐），相比 512 KB 碎请求减少 8 倍 HTTP 请求，
- *   显著提升天翼 CDN 吞吐并消除碎片请求触发的限流与超时
- * - 智能解析 MP4 moov 原子大小（兼容 2.5h～3.5h 超大 SP 的 8～16 MB moov）并按 moovEnd + (size - moovEnd) * ratio 精准缓存续播点
- * - 3.2s -> 5.5s -> 9.0s 读流停滞快检 + 220 MB 本地持久化磁盘热缓存（LRU 自动淘汰，安全适配投影仪闪存）
+ * - 核心升级（v2.1.2）：
+ *   1) 上游 4 MB 连续流式拉取（8 × 512 KB 边下边吐），减少 8 倍 HTTP 请求并消除碎片限流卡顿
+ *   2) 智能 MP4 盒布局解析：片头 moov 自动落盘（兼容 3.5h 大 SP 16 MB）；非 faststart（mdat 在前）从 mdat 头精确算出
+ *      尾置 moov 起始字节，单次连续流直达拉取并持久化落盘，二次/预热打开 < 1ms 秒播
+ *   3) 前台开播续播点并行预热不误礼让自身；大跨度 Seek（> 3 MB）主动 disconnect() 中断旧 HttpURLConnection，
+ *      不再干等 readTimeout 堵死前台线程池
  */
 public final class LocalStreamProxy {
 
@@ -46,12 +48,27 @@ public final class LocalStreamProxy {
     private static final int PREFETCH_TRIGGER_AHEAD = 4;           // 前方 <= 2 MB 时触发下一 4 MB 流
     private static final int MAX_CACHED_CHUNKS = 64;               // 32 MB RAM 上限（投影仪安全不 OOM）
     private static final int MAX_HEAD_AUTO_PERSIST_CHUNKS = 20;    // 播放自动落盘前 10 MB
-    private static final int MAX_MOOV_PERSIST_CHUNKS = 32;         // 最多落盘 16 MB moov
+    private static final int MAX_MOOV_PERSIST_CHUNKS = 32;         // 最多落盘 16 MB moov（片头或尾置通用）
+    private static final long MAX_TAIL_MOOV_DETECT_BYTES = 24L * 1024L * 1024L;
     private static final long MAX_DISK_CACHE_BYTES = 220L * 1024L * 1024L;
     private static final int MAX_DISK_CACHE_FILES = 600;
     private static final long DISK_LRU_TOUCH_MS = 10L * 60L * 1000L;
     private static final int[] FG_STALL_TIMEOUTS_MS = new int[] { 2200, 4500, 8500 };
     private static final int[] WARM_STALL_TIMEOUTS_MS = new int[] { 3200, 6000 };
+
+    private static final class Mp4Layout {
+        final long moovEndByte;
+        final long tailMoovStartByte;
+        final long mdatStartByte;
+        final long mdatEndByte;
+
+        Mp4Layout(long moovEndByte, long tailMoovStartByte, long mdatStartByte, long mdatEndByte) {
+            this.moovEndByte = moovEndByte;
+            this.tailMoovStartByte = tailMoovStartByte;
+            this.mdatStartByte = mdatStartByte;
+            this.mdatEndByte = mdatEndByte;
+        }
+    }
 
     private static final Pattern RANGE_PATTERN = Pattern.compile("bytes=(\\d*)-(\\d*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTENT_RANGE_TOTAL = Pattern.compile("/(\\d+)\\s*$");
@@ -90,8 +107,12 @@ public final class LocalStreamProxy {
         volatile String contentType;
         volatile long updatedAtMs;
         volatile long moovEndByte = 0L;
+        volatile long tailMoovStartByte = 0L;
+        volatile long mdatStartByte = 0L;
+        volatile long mdatEndByte = 0L;
         final AtomicLong activeEpoch = new AtomicLong(0);
         final AtomicLong lastChunkIndex = new AtomicLong(-1);
+        final ConcurrentHashMap<HttpURLConnection, Long> activeFgConns = new ConcurrentHashMap<>();
 
         StreamEntry(String key, String upstreamUrl, long totalSize, String contentType, long updatedAtMs) {
             this.key = key;
@@ -150,8 +171,8 @@ public final class LocalStreamProxy {
     private final String lanToken = UUID.randomUUID().toString().replace("-", "");
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final ExecutorService clientPool = Executors.newCachedThreadPool();
-    // 2 路前台连续 4 MB 流 + 1 路串行后台磁盘热缓存
-    private final ExecutorService fgPool = Executors.newFixedThreadPool(2);
+    // 3 路前台连续 4 MB 流（预留 1 路给快速 Seek/尾置 moov 切换，避免旧连接收尾阻塞）+ 1 路串行后台磁盘热缓存
+    private final ExecutorService fgPool = Executors.newFixedThreadPool(3);
     private final ExecutorService warmPool = Executors.newSingleThreadExecutor();
     private final ExecutorService evictPool = Executors.newSingleThreadExecutor();
 
@@ -184,8 +205,8 @@ public final class LocalStreamProxy {
         return port;
     }
 
-    private static long detectMoovEndByte(byte[] chunk0) {
-        if (chunk0 == null || chunk0.length < 16) return 0L;
+    private static Mp4Layout detectMp4Layout(byte[] chunk0, long totalSize) {
+        if (chunk0 == null || chunk0.length < 16) return new Mp4Layout(0L, 0L, 0L, 0L);
         int pos = 0;
         while (pos + 8 <= chunk0.length) {
             long sz32 = ((chunk0[pos] & 0xFFL) << 24)
@@ -193,20 +214,83 @@ public final class LocalStreamProxy {
                 | ((chunk0[pos + 2] & 0xFFL) << 8)
                 | (chunk0[pos + 3] & 0xFFL);
             String tag = new String(chunk0, pos + 4, 4, StandardCharsets.US_ASCII);
+            if (sz32 == 0L) break;
             long boxSize = sz32;
-            if (sz32 == 1L && pos + 16 <= chunk0.length) {
+            if (sz32 == 1L) {
+                if (pos + 16 > chunk0.length) break;
                 boxSize = 0L;
                 for (int i = 0; i < 8; i++) {
                     boxSize = (boxSize << 8) | (chunk0[pos + 8 + i] & 0xFFL);
                 }
             }
             if (boxSize < 8L) break;
-            if ("moov".equals(tag)) return pos + boxSize;
-            if ("mdat".equals(tag)) return 0L;
+            if ("moov".equals(tag)) {
+                long end = pos + boxSize;
+                return new Mp4Layout(end, 0L, end, totalSize);
+            }
+            if ("mdat".equals(tag)) {
+                long mdatStart = pos;
+                long mdatEnd = pos + boxSize;
+                long tailMoovStart = 0L;
+                if (totalSize > 0L && mdatEnd > mdatStart && mdatEnd < totalSize) {
+                    long tailLen = totalSize - mdatEnd;
+                    if (tailLen > 0L && tailLen <= MAX_TAIL_MOOV_DETECT_BYTES) {
+                        tailMoovStart = mdatEnd;
+                    }
+                }
+                return new Mp4Layout(0L, tailMoovStart, mdatStart, mdatEnd);
+            }
             if (pos + boxSize > chunk0.length) break;
             pos += (int) boxSize;
         }
-        return 0L;
+        return new Mp4Layout(0L, 0L, 0L, 0L);
+    }
+
+    private static void applyMp4Layout(StreamEntry entry, byte[] chunk0) {
+        if (entry.moovEndByte > 0L || entry.tailMoovStartByte > 0L) return;
+        Mp4Layout layout = detectMp4Layout(chunk0, entry.totalSize);
+        if (layout.moovEndByte > 0L) {
+            entry.moovEndByte = layout.moovEndByte;
+        } else if (layout.tailMoovStartByte > 0L) {
+            entry.tailMoovStartByte = layout.tailMoovStartByte;
+            entry.mdatStartByte = layout.mdatStartByte;
+            entry.mdatEndByte = layout.mdatEndByte;
+        } else if (layout.mdatEndByte > 0L) {
+            entry.mdatStartByte = layout.mdatStartByte;
+            entry.mdatEndByte = layout.mdatEndByte;
+        }
+    }
+
+    private static boolean isTailMoovChunk(StreamEntry entry, long chunkIdx, long totalChunks) {
+        long tailStart = entry.tailMoovStartByte;
+        if (tailStart <= 0L) return false;
+        long tailStartChunk = tailStart / CHUNK_SIZE;
+        long tailEndExcl = Math.min(totalChunks, tailStartChunk + MAX_MOOV_PERSIST_CHUNKS);
+        return chunkIdx >= tailStartChunk && chunkIdx < tailEndExcl;
+    }
+
+    private static boolean shouldAutoPersistChunk(StreamEntry entry, long chunkIdx, long totalChunks) {
+        long moovChunks = entry.moovEndByte > 0L
+            ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (entry.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
+            : MAX_HEAD_AUTO_PERSIST_CHUNKS;
+        if (chunkIdx < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks)) return true;
+        return isTailMoovChunk(entry, chunkIdx, totalChunks);
+    }
+
+    private void abortStaleForegroundConnections(final StreamEntry entry, final long newEpoch) {
+        if (entry.activeFgConns.isEmpty()) return;
+        clientPool.execute(() -> {
+            for (java.util.Map.Entry<HttpURLConnection, Long> kv : entry.activeFgConns.entrySet()) {
+                Long connEpoch = kv.getValue();
+                if (connEpoch != null && connEpoch != newEpoch) {
+                    HttpURLConnection c = kv.getKey();
+                    entry.activeFgConns.remove(c);
+                    try {
+                        c.disconnect();
+                    } catch (Exception ignored) {}
+                }
+            }
+        });
     }
 
     public ChunkCheckResult checkCachedChunks(String key, List<Long> chunkIndices) {
@@ -216,12 +300,24 @@ public final class LocalStreamProxy {
         List<Long> checkList = new ArrayList<>(chunkIndices);
         byte[] c0 = tryReadDiskChunk(key, 0L);
         if (c0 != null) {
-            long moovEnd = detectMoovEndByte(c0);
-            if (moovEnd > 0L) {
-                long moovChunks = Math.min(MAX_MOOV_PERSIST_CHUNKS, (moovEnd + CHUNK_SIZE - 1) / CHUNK_SIZE);
+            StreamEntry existing = streams.get(key);
+            long knownSize = existing != null ? existing.totalSize : 0L;
+            Mp4Layout layout = detectMp4Layout(c0, knownSize);
+            if (layout.moovEndByte > 0L) {
+                long moovChunks = Math.min(MAX_MOOV_PERSIST_CHUNKS, (layout.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE);
                 for (long i = 0; i < moovChunks; i++) {
                     if (!checkList.contains(i)) checkList.add(i);
                 }
+            } else if (layout.tailMoovStartByte > 0L && knownSize > 0L) {
+                long totalChunks = (knownSize + CHUNK_SIZE - 1) / CHUNK_SIZE;
+                long tailStart = layout.tailMoovStartByte / CHUNK_SIZE;
+                long tailEnd = Math.min(totalChunks, tailStart + MAX_MOOV_PERSIST_CHUNKS);
+                for (long i = tailStart; i < tailEnd; i++) {
+                    if (!checkList.contains(i)) checkList.add(i);
+                }
+            } else if (layout.mdatEndByte > 0L) {
+                long tailStart = layout.mdatEndByte / CHUNK_SIZE;
+                if (tailStart > 0L && !checkList.contains(tailStart)) checkList.add(tailStart);
             }
         }
         int hits = 0;
@@ -305,9 +401,9 @@ public final class LocalStreamProxy {
             entry.updatedAtMs = now;
         }
 
-        if (entry.moovEndByte <= 0L) {
+        if (entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
             byte[] c0 = tryReadDiskChunk(key, 0L);
-            if (c0 != null) entry.moovEndByte = detectMoovEndByte(c0);
+            if (c0 != null) applyMp4Layout(entry, c0);
         }
 
         final long totalChunks = (totalSize + CHUNK_SIZE - 1) / CHUNK_SIZE;
@@ -321,8 +417,10 @@ public final class LocalStreamProxy {
         if (wantWarm) {
             final StreamEntry targetEntry = entry;
             final long epoch = targetEntry.activeEpoch.get();
-            final boolean useDiskWarmLane = backgroundPriority || warmupHeadChunks > 2 || warmupResumeChunks > 0 || warmupResumeRatio > 0.0;
-            ExecutorService warmExec = useDiskWarmLane ? warmPool : fgPool;
+            // 仅真正的后台调度走礼让通道；用户主动点播（backgroundPriority=false）走前台通道，避免续播点预热礼让自身
+            // 前台编排放在 clientPool（仅调度与等待，实际拉流仍受 fgPool(3) 严格限流），彻底杜绝线程池等待死锁
+            final boolean useDiskWarmLane = backgroundPriority;
+            ExecutorService warmExec = useDiskWarmLane ? warmPool : clientPool;
             warmExec.execute(() -> runSmartWarmupPlan(
                 targetEntry,
                 totalChunks,
@@ -345,6 +443,13 @@ public final class LocalStreamProxy {
         return new PreparedResult(proxyUrl, totalSize, contentType, cachedHead);
     }
 
+    private boolean shouldYieldWarmup(StreamEntry entry, long epoch, boolean diskWarmLane) {
+        if (diskWarmLane) {
+            return System.currentTimeMillis() - lastActivePlaybackMs.get() < 5000L;
+        }
+        return entry.activeEpoch.get() != epoch;
+    }
+
     private boolean shouldYieldWarmup(boolean diskWarmLane) {
         return diskWarmLane && (System.currentTimeMillis() - lastActivePlaybackMs.get() < 5000L);
     }
@@ -359,23 +464,27 @@ public final class LocalStreamProxy {
         double warmupResumeRatio,
         boolean diskWarmLane
     ) {
-        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+        if (!running.get() || shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
 
         int initialHeadSpan = warmupHeadChunks > 0
             ? Math.min(WARM_SPAN_CHUNKS, warmupHeadChunks)
             : FETCH_SPAN_CHUNKS;
         ensureRangeCachedSync(entry, 0L, Math.min(totalChunks, initialHeadSpan), epoch, diskWarmLane);
-        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+        if (!running.get() || shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
+
+        if (entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
+            byte[] c0 = tryReadDiskChunk(entry.key, 0L);
+            if (c0 == null) {
+                PendingChunk c0Slot = inFlight.get(entry.key + ":0");
+                if (c0Slot != null) {
+                    c0 = c0Slot.awaitResult();
+                }
+            }
+            if (c0 != null) applyMp4Layout(entry, c0);
+        }
+        if (!running.get() || shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
 
         long moovEnd = entry.moovEndByte;
-        if (moovEnd <= 0L) {
-            byte[] c0 = tryReadDiskChunk(entry.key, 0L);
-            if (c0 != null) {
-                moovEnd = detectMoovEndByte(c0);
-                entry.moovEndByte = moovEnd;
-            }
-        }
-
         long moovNeedChunks = moovEnd > 0L
             ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (moovEnd + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
             : 4L;
@@ -383,13 +492,29 @@ public final class LocalStreamProxy {
         if (targetHeadChunks > initialHeadSpan) {
             ensureRangeCachedSync(entry, initialHeadSpan, targetHeadChunks, epoch, diskWarmLane);
         }
-        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+        if (!running.get() || shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
+
+        // 非 faststart（mdat 在前）：按精确偏移一次性连续拉取并落盘尾置 moov
+        if (entry.tailMoovStartByte > 0L) {
+            long tailStartChunk = Math.max(0L, Math.min(totalChunks - 1, entry.tailMoovStartByte / CHUNK_SIZE));
+            long tailEndExcl = Math.min(totalChunks, tailStartChunk + MAX_MOOV_PERSIST_CHUNKS);
+            ensureRangeCachedSync(entry, tailStartChunk, tailEndExcl, epoch, diskWarmLane);
+            if (!running.get() || shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
+        }
 
         long resumeByte = 0L;
-        if (warmupResumeRatio > 0.0001 && warmupResumeRatio < 0.99 && entry.totalSize > moovEnd) {
-            resumeByte = moovEnd + (long) ((entry.totalSize - moovEnd) * warmupResumeRatio);
+        if (warmupResumeRatio > 0.0001 && warmupResumeRatio < 0.99) {
+            if (entry.tailMoovStartByte > 0L && entry.mdatEndByte > entry.mdatStartByte) {
+                resumeByte = entry.mdatStartByte + (long) ((entry.mdatEndByte - entry.mdatStartByte) * warmupResumeRatio);
+            } else if (entry.totalSize > moovEnd) {
+                resumeByte = moovEnd + (long) ((entry.totalSize - moovEnd) * warmupResumeRatio);
+            }
         } else if (warmupOffsetBytes > 0L) {
-            resumeByte = Math.max(moovEnd, warmupOffsetBytes + moovEnd);
+            if (entry.tailMoovStartByte > 0L && entry.mdatEndByte > entry.mdatStartByte) {
+                resumeByte = Math.min(entry.mdatEndByte - 1, entry.mdatStartByte + warmupOffsetBytes);
+            } else {
+                resumeByte = Math.max(moovEnd, warmupOffsetBytes + moovEnd);
+            }
         }
 
         if (resumeByte > 0L && warmupResumeChunks > 0) {
@@ -412,7 +537,7 @@ public final class LocalStreamProxy {
     ) {
         long cur = startChunk;
         while (cur < endChunkExcl && running.get()) {
-            if (shouldYieldWarmup(diskWarmLane)) return;
+            if (shouldYieldWarmup(entry, epoch, diskWarmLane)) return;
             if (cache.containsKey(entry.key + ":" + cur) || hasDiskChunk(entry.key, cur)) {
                 cur++;
                 continue;
@@ -427,7 +552,13 @@ public final class LocalStreamProxy {
             int count = (int) (spanEnd - cur);
             List<PendingChunk> pending = registerSpan(entry, cur, count);
             if (!pending.isEmpty()) {
-                runRegisteredSpan(entry, pending, epoch, diskWarmLane, true);
+                if (diskWarmLane) {
+                    runRegisteredSpan(entry, pending, epoch, true, true);
+                } else {
+                    final List<PendingChunk> batch = pending;
+                    fgPool.execute(() -> runRegisteredSpan(entry, batch, epoch, false, true));
+                    batch.get(batch.size() - 1).awaitResult();
+                }
             }
             cur = spanEnd;
         }
@@ -612,21 +743,26 @@ public final class LocalStreamProxy {
             long totalChunks = (total + CHUNK_SIZE - 1) / CHUNK_SIZE;
 
             long prevChunk = entry.lastChunkIndex.getAndSet(firstChunk);
+            boolean isTailMoovRead = isTailMoovChunk(entry, firstChunk, totalChunks);
             boolean isLargeSeek = prevChunk >= 0
-                && Math.abs(firstChunk - prevChunk) > 10
+                && Math.abs(firstChunk - prevChunk) > 6
                 && firstChunk > 1
-                && firstChunk < totalChunks - 2;
-            long epoch = isLargeSeek ? entry.activeEpoch.incrementAndGet() : entry.activeEpoch.get();
+                && firstChunk < totalChunks - 2
+                && !isTailMoovRead;
+            long epoch;
+            if (isLargeSeek) {
+                epoch = entry.activeEpoch.incrementAndGet();
+                abortStaleForegroundConnections(entry, epoch);
+            } else {
+                epoch = entry.activeEpoch.get();
+            }
 
             long pos = start;
             while (pos <= end && running.get()) {
                 lastActivePlaybackMs.set(System.currentTimeMillis());
                 long chunkIdx = pos / CHUNK_SIZE;
-                boolean pin = (chunkIdx < 2) || (chunkIdx >= totalChunks - 2);
-                long moovChunks = entry.moovEndByte > 0L
-                    ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (entry.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
-                    : MAX_HEAD_AUTO_PERSIST_CHUNKS;
-                boolean persistHead = chunkIdx < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
+                boolean pin = (chunkIdx < 2) || (chunkIdx >= totalChunks - 2) || isTailMoovChunk(entry, chunkIdx, totalChunks);
+                boolean persistHead = shouldAutoPersistChunk(entry, chunkIdx, totalChunks);
 
                 // 距离未缓存区 <= 2 MB 时触发下一段 4 MB 连续预读流
                 long lookAhead = chunkIdx + PREFETCH_TRIGGER_AHEAD;
@@ -634,7 +770,7 @@ public final class LocalStreamProxy {
                     String aheadKey = entry.key + ":" + lookAhead;
                     if (!cache.containsKey(aheadKey) && !inFlight.containsKey(aheadKey) && !hasDiskChunk(entry.key, lookAhead)) {
                         int aheadSpan = (int) Math.min(FETCH_SPAN_CHUNKS, totalChunks - lookAhead);
-                        boolean aheadPersist = lookAhead < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
+                        boolean aheadPersist = shouldAutoPersistChunk(entry, lookAhead, totalChunks);
                         startStreamingSpan(entry, lookAhead, aheadSpan, epoch, false, aheadPersist);
                     }
                 }
@@ -677,8 +813,8 @@ public final class LocalStreamProxy {
 
         byte[] diskBytes = tryReadDiskChunk(entry.key, chunkIdx);
         if (diskBytes != null && diskBytes.length > 0) {
-            if (chunkIdx == 0L && entry.moovEndByte <= 0L) {
-                entry.moovEndByte = detectMoovEndByte(diskBytes);
+            if (chunkIdx == 0L && entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
+                applyMp4Layout(entry, diskBytes);
             }
             cache.put(cacheKey, new CachedChunk(cacheKey, diskBytes, pin));
             evictIfNeeded();
@@ -769,6 +905,12 @@ public final class LocalStreamProxy {
 
                 try {
                     conn = openUpstream(entry.upstreamUrl, "bytes=" + rangeStart + "-" + rangeEnd, stallMs);
+                    if (!isDiskWarmup) {
+                        entry.activeFgConns.put(conn, epoch);
+                        if (entry.activeEpoch.get() != epoch) {
+                            break;
+                        }
+                    }
                     if (attempt >= 2) {
                         conn.setRequestProperty("Connection", "close");
                     }
@@ -831,12 +973,18 @@ public final class LocalStreamProxy {
                         attempt++;
                     }
                 } catch (Exception e) {
+                    if (!isDiskWarmup && entry.activeEpoch.get() != epoch) {
+                        break;
+                    }
                     attempt++;
                     if (attempt < maxAttempts && running.get()) {
                         try { Thread.sleep(100L * attempt); } catch (InterruptedException ignored) { break; }
                     }
                 } finally {
-                    if (conn != null) conn.disconnect();
+                    if (conn != null) {
+                        entry.activeFgConns.remove(conn);
+                        conn.disconnect();
+                    }
                 }
             }
         } finally {
@@ -848,27 +996,39 @@ public final class LocalStreamProxy {
     }
 
     private void completeChunk(
-        StreamEntry entry,
+        final StreamEntry entry,
         PendingChunk pc,
         byte[] data,
         boolean isDiskWarmup,
         boolean persistToDisk
     ) {
-        if (pc.idx == 0L && entry.moovEndByte <= 0L) {
-            entry.moovEndByte = detectMoovEndByte(data);
+        final long totalChunks = entry.totalSize > 0L ? (entry.totalSize + CHUNK_SIZE - 1) / CHUNK_SIZE : 0L;
+        boolean newlyDetectedTailMoov = false;
+        if (pc.idx == 0L && entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
+            applyMp4Layout(entry, data);
+            newlyDetectedTailMoov = entry.tailMoovStartByte > 0L;
         }
-        long moovChunks = entry.moovEndByte > 0L
-            ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (entry.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
-            : 4L;
-        boolean shouldPersist = persistToDisk || pc.idx < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
+        boolean shouldPersist = persistToDisk || (totalChunks > 0L && shouldAutoPersistChunk(entry, pc.idx, totalChunks));
         if (shouldPersist) {
             writeDiskChunkSafe(entry.key, pc.idx, data);
         }
-        if (!isDiskWarmup || pc.idx < 4) {
-            cache.put(pc.cacheKey, new CachedChunk(pc.cacheKey, data, pc.idx < 2));
+        boolean isTailMoov = totalChunks > 0L && isTailMoovChunk(entry, pc.idx, totalChunks);
+        if (!isDiskWarmup || pc.idx < 4 || isTailMoov) {
+            cache.put(pc.cacheKey, new CachedChunk(pc.cacheKey, data, pc.idx < 2 || isTailMoov));
             evictIfNeeded();
         }
         pc.complete(data);
+
+        // 冷打开非 faststart 老视频时，收到第 0 片的瞬间即并行按精确偏移预拉尾置 moov 并落盘，省掉播放器多轮片尾试探
+        if (!isDiskWarmup && newlyDetectedTailMoov && totalChunks > 0L) {
+            final long tailStartChunk = Math.max(0L, Math.min(totalChunks - 1, entry.tailMoovStartByte / CHUNK_SIZE));
+            final long tailEndExcl = Math.min(totalChunks, tailStartChunk + MAX_MOOV_PERSIST_CHUNKS);
+            String firstTailKey = entry.key + ":" + tailStartChunk;
+            if (!cache.containsKey(firstTailKey) && !inFlight.containsKey(firstTailKey) && !hasDiskChunk(entry.key, tailStartChunk)) {
+                final long capturedEpoch = entry.activeEpoch.get();
+                clientPool.execute(() -> ensureRangeCachedSync(entry, tailStartChunk, tailEndExcl, capturedEpoch, false));
+            }
+        }
     }
 
     private HttpURLConnection openUpstream(String url, String rangeHeader, int timeoutMs) throws IOException {

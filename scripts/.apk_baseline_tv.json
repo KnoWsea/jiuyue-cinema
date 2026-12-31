@@ -1,16 +1,16 @@
 {
-  "apkVersion": "2.1.1",
-  "apkVersionCode": 211,
+  "apkVersion": "2.1.2",
+  "apkVersionCode": 212,
   "files": {
-    "index.html": "f47f10fce5d002f540d69520e1b0d45f6231187c5fa8fb769bdf6c9623d4245a",
+    "index.html": "6fb11f12aaeafda5dbc5b405956afd06f2043fbb7d1b9d93deaa16070be2584c",
     "manifest.webmanifest": "f52237c60df8379e1fb608fca296f1598ce166ac1953ac214397f136cec07c14",
     "sw.js": "3b6cd7b8718786f3b90197d9d801d682581192a5c4b411b528708bb60469af01",
-    "assets/index-BbcCR4vq.js": "41b3356db91bb37f47f0befd51cb72819ce8b3f269d88952a34e17495b6114b7",
     "assets/index-C17aHJao.css": "74a9c70bf043ef1b2012035c6aceb5b7c8092a4c82030974c9994865726cf42a",
-    "assets/index-legacy-SB1BI-6P.js": "56d9c612a562cf2a33e6a24da7c8676d799d033214e449840658627e5b13b555",
+    "assets/index-JNk9EE2M.js": "3abe8241d5548456a47f6b479b0f95bd4649c2244bd6669c33b0c48d499c9a13",
+    "assets/index-legacy-DkvbwJBx.js": "703e21052937c61c2e5a0fa067d2a73b67cbb617aae4cb20fe566c48ec04aa20",
     "assets/polyfills-DyirRsKd.js": "ba134c3f670ad96e96de4d81b440b588c22f8b22e313b6e35ad8c9b32716d061",
     "assets/polyfills-legacy-BpilucVP.js": "f80ef8c081f111d9bdafb9b4348efccc6013469df906727577dd333a1c95c9a9",
-    "assets/web--KgKmBbX.js": "3aeab88f0c0a08dac54baf8e517f6e34bf91971f0cdc630cad2958047cf64c0f",
-    "assets/web-legacy-CWtoI623.js": "093cfe74ad70ea7a7c214008279f7ea8ba9063abe89d19541577fd2d0bb9a76f"
+    "assets/web-legacy-DanX_K1N.js": "0dd5bd68b9b42037b981b3f9f9974feee65609968edab92d134b5537edac181a",
+    "assets/web-yG1Jmu9b.js": "6baf38f43d245295bdce38f2cb34ab9f21bcbca0763cc7e8417c05b67b8baadd"
   }
 }

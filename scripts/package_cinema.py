@@ -159,11 +159,12 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "4 MB 流式大段加速 + 智能解析大 SP 索引（v2.1.1）"
+        title = "非 faststart 尾置索引直达缓存 + 秒拖不卡顿（v2.1.2）"
         notes = [
-            "上游流媒体代理改为 4 MB 连续流式拉取（8 × 512 KB 边下边吐），减少 8 倍 HTTP 请求数，实测天翼 CDN 吞吐提升至 6.7～12 MB/s 并大幅消除碎片限流卡顿",
-            "智能识别 MP4 moov 原子大小（自动覆盖 2.5h～3.5h 超大 SP 的 8～16 MB 索引），续播位置按 moovEnd + 比例精准落盘，大 SP 点开同样秒出画面",
-            "3.2s 读流停滞快检 + 4.5s 直链跳转快重试，弱网或冷节点卡顿毫秒级自愈",
+            "精准识别非 faststart 老视频：从片头 mdat 盒直接算出尾置 moov 精确字节位置，单次连续流直达拉取并持久化落盘，省掉多轮试探、二次与后台预热直接秒开",
+            "修复前台开播带续播点时预热通道误礼让自身的问题，片头与续播点真正并行拉取",
+            "优化大跨度 Seek 中断机制：Windows 毫秒级取消旧流 token、Android 主动 disconnect() 断开卡死上游连接，不再干等超时堵死拖动",
+            "遥控器/键盘连按 ±15s 增加 320ms 防抖合并，连按快进只发一次 Range 请求更丝滑",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +172,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "4 MB 流式大段加速 + 智能解析大 SP 索引（v2.1.1）"
+        title = "非 faststart 尾置索引直达缓存 + 秒拖不卡顿（v2.1.2）"
         notes = [
-            "4 MB 连续流式拉取减少 8 倍 CDN 请求，吞吐大幅提升、基本消除碎片限流卡顿",
-            "自动识别 2.5h～3.5h 大 SP 的完整 moov 索引并精准缓存续播点，冷片与大 SP 起播更快更稳",
+            "精准识别非 faststart 老视频尾置 moov 位置并持久化落盘，老片二次/预热打开同样秒播",
+            "大跨度拖动主动断开旧上游连接 + 遥控器连按 ±15s 320ms 防抖合并，快进拉进度更跟手",
+            "修复开播带续播点时预热通道误礼让自身的问题，续播起播更快",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

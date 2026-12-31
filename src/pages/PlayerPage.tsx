@@ -202,6 +202,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const scrubTimeRef = useRef<number | null>(null);
+  const pendingSeekTimerRef = useRef<number | null>(null);
+  const pendingSeekTargetRef = useRef<number | null>(null);
+  const pendingSeekDeltaRef = useRef<number>(0);
   const [duration, setDuration] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [hudVisible, setHudVisible] = useState(true);
@@ -633,7 +636,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     }
   }, []);
 
+  const clearPendingSeek = useCallback(() => {
+    if (pendingSeekTimerRef.current !== null) {
+      window.clearTimeout(pendingSeekTimerRef.current);
+      pendingSeekTimerRef.current = null;
+    }
+    pendingSeekTargetRef.current = null;
+    pendingSeekDeltaRef.current = 0;
+  }, []);
+
   const commitScrub = useCallback(() => {
+    clearPendingSeek();
     const t = scrubTimeRef.current;
     if (t === null) return;
     scrubTimeRef.current = null;
@@ -647,7 +660,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       persistProgress(true, t);
     }
     bumpHud();
-  }, [bumpHud, persistProgress]);
+  }, [bumpHud, clearPendingSeek, persistProgress]);
 
   const scanCastDevices = useCallback(async () => {
     setCastScanning(true);
@@ -880,6 +893,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   useEffect(() => {
     if (!episode) return;
     let cancelled = false;
+    clearPendingSeek();
+    scrubTimeRef.current = null;
+    setScrubTime(null);
     retriedRef.current = false;
     setSubEnabled(false);
     setSubCues([]);
@@ -949,9 +965,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       window.removeEventListener('pagehide', flushOnPageHide);
       if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
       if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+      clearPendingSeek();
       persistProgress(true);
     };
-  }, [persistProgress]);
+  }, [clearPendingSeek, persistProgress]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
@@ -974,14 +991,38 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
   const seekBy = useCallback(
     (delta: number) => {
       const v = videoRef.current;
-      if (!v || !Number.isFinite(v.duration)) return;
-      const next = Math.max(0, Math.min(v.duration - 1, v.currentTime + delta));
-      v.currentTime = next;
+      if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+      const base = pendingSeekTargetRef.current ?? v.currentTime;
+      const next = Math.max(0, Math.min(v.duration - 1, base + delta));
+      pendingSeekTargetRef.current = next;
+      pendingSeekDeltaRef.current += delta;
+      scrubTimeRef.current = next;
+      setScrubTime(next);
       setCurrentTime(next);
-      flashHint(`${delta > 0 ? '+' : ''}${delta}秒 · ${formatDuration(next)}`);
+      const totalDelta = pendingSeekDeltaRef.current;
+      flashHint(`${totalDelta > 0 ? '+' : ''}${totalDelta}秒 · ${formatDuration(next)}`);
       bumpHud();
+
+      if (pendingSeekTimerRef.current !== null) {
+        window.clearTimeout(pendingSeekTimerRef.current);
+      }
+      // 320ms 防抖合并：遥控器/键盘连按多次 ±15s 只向本地代理与天翼 CDN 发 1 次 Range Seek 请求
+      pendingSeekTimerRef.current = window.setTimeout(() => {
+        pendingSeekTimerRef.current = null;
+        const target = pendingSeekTargetRef.current;
+        pendingSeekTargetRef.current = null;
+        pendingSeekDeltaRef.current = 0;
+        scrubTimeRef.current = null;
+        setScrubTime(null);
+        const curV = videoRef.current;
+        if (curV && target !== null && Number.isFinite(target)) {
+          curV.currentTime = target;
+          setCurrentTime(target);
+          persistProgress(false, target);
+        }
+      }, 320);
     },
-    [bumpHud, flashHint]
+    [bumpHud, flashHint, persistProgress]
   );
 
   const toggleSubtitle = useCallback(async () => {

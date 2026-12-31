@@ -8,12 +8,12 @@ namespace SibaoCinema.Windows;
 
 /// <summary>
 /// 本机流式大段并发 Range 加速代理（127.0.0.1 随机空闲端口）：
-/// - 核心升级（v2.1.1）：上游改用 4 MB 连续流式 Range 拉取（8 × 512 KB 边下边吐），相比 512 KB 碎请求减少 8 倍 HTTP 请求数，
-///   将天翼 CDN 实测吞吐从 2.4 MB/s 提升至 6.7～12 MB/s，并基本消除碎片请求触发的限流卡死
-/// - 智能 MP4 moov 原子解析：收到第 0 片瞬间读取实际 moov 结束位置（兼容 45 分钟 2.9 MB 至 3.5 小时 SP 15.8 MB），
-///   自动落盘完整 moov 与精准续播点（moovEnd + (size - moovEnd) * ratio），点开 2.5h/3.5h 大 SP 同样秒出画面
-/// - 3.2s 读流停滞快检：使用 ResponseHeadersRead + 每 64 KB 读取 3.2s 无数据超时，卡死连接 3 秒即自愈且保留已到达分片
-/// - 600 MB 持久化本地磁盘热缓存（stream_cache/，LRU 自动淘汰）+ 前台优先闸门（后台热缓存遇播放立即礼让）
+/// - 核心升级（v2.1.2）：
+///   1) 上游 4 MB 连续流式 Range 拉取（8 × 512 KB 边下边吐），减少 8 倍 HTTP 请求数，消除碎片限流卡顿
+///   2) 智能 MP4 盒布局解析：片头 moov 自动落盘（兼容 3.5h 大 SP 16 MB）；非 faststart（mdat 在前）从 mdat 头精确算出
+///      尾置 moov 起始字节，单次连续流直达拉取并同样持久化落盘，二次/预热打开 < 1ms 秒播
+///   3) 前台开播续播点并行预热不误礼让自身；大跨度 Seek（> 3 MB）立即取消旧流 CancellationToken 毫秒级释放通道
+///   4) 600 MB 本地磁盘热缓存（LRU 自动淘汰）+ 读流停滞快检
 /// </summary>
 public sealed class LocalStreamProxy : IDisposable
 {
@@ -23,7 +23,8 @@ public sealed class LocalStreamProxy : IDisposable
     private const int PrefetchTriggerAhead = 4;          // 距离前方未缓存区 <= 2 MB 时触发下一 4 MB 流
     private const int MaxCachedChunks = 160;             // 80 MB RAM 滑动缓存
     private const int MaxHeadAutoPersistChunks = 24;     // 播放时自动落盘前 12 MB 覆盖大部分片头 + moov
-    private const int MaxMoovPersistChunks = 32;         // 单个超大 3.5h SP 最多落盘 16 MB moov
+    private const int MaxMoovPersistChunks = 32;         // 单个超大 3.5h SP 最多落盘 16 MB moov（片头或尾置通用）
+    private const long MaxTailMoovDetectBytes = 24L * 1024L * 1024L; // 尾置 moov 合理最大尺寸保护（避免多 mdat 误判）
     private const long MaxDiskCacheBytes = 600L * 1024L * 1024L; // 600 MB 磁盘热缓存上限
     private const int MaxDiskCacheFiles = 1600;
     private static readonly TimeSpan DiskLruTouchInterval = TimeSpan.FromMinutes(10);
@@ -31,6 +32,8 @@ public sealed class LocalStreamProxy : IDisposable
     private static readonly int[] FgReadStallMs = [2600, 5000, 8500];
     private static readonly int[] WarmHeaderTimeoutsMs = [2800, 5500];
     private static readonly int[] WarmReadStallMs = [3500, 6500];
+
+    private readonly record struct Mp4Layout(long MoovEndByte, long TailMoovStartByte, long MdatStartByte, long MdatEndByte);
 
     private sealed class StreamEntry
     {
@@ -41,7 +44,21 @@ public sealed class LocalStreamProxy : IDisposable
         public long UpdatedAtMs { get; set; }
         public long ActiveEpoch;
         public long LastChunkIndex = -1;
-        public long MoovEndByte; // 从 chunk 0 实时解析出的精确 moov 结束字节（0 = 未知）
+        public long MoovEndByte;       // faststart: 从 chunk 0 解析出的片头 moov 结束字节（0 = 非片头 moov 或未知）
+        public long TailMoovStartByte; // 非 faststart: 从 mdat 头精确算出的尾置 moov 起始字节（0 = 无尾置 moov）
+        public long MdatStartByte;     // 非 faststart: mdat 起始偏移（用于精准续播估算）
+        public long MdatEndByte;       // 非 faststart: mdat 结束偏移
+        private CancellationTokenSource _epochCts = new();
+
+        public CancellationToken GetEpochToken() => Volatile.Read(ref _epochCts).Token;
+
+        public long BumpEpoch()
+        {
+            long next = Interlocked.Increment(ref ActiveEpoch);
+            var prev = Interlocked.Exchange(ref _epochCts, new CancellationTokenSource());
+            try { prev.Cancel(); } catch { }
+            return next;
+        }
     }
 
     private sealed class CachedChunk
@@ -61,8 +78,8 @@ public sealed class LocalStreamProxy : IDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
 
-    // 2 路前台连续流（2 × 4MB 流即可跑满 10-13 MB/s 且不触发 CDN 连接限流）+ 1 路串行后台磁盘热缓存
-    private readonly SemaphoreSlim _fgGate = new(2, 2);
+    // 3 路前台连续流（预留 1 路给快速 Seek/尾置 moov 切换，避免旧流收尾时阻塞新进度）+ 1 路串行后台磁盘热缓存
+    private readonly SemaphoreSlim _fgGate = new(3, 3);
     private readonly SemaphoreSlim _warmGate = new(1, 1);
 
     private readonly ConcurrentDictionary<string, StreamEntry> _streams = new(StringComparer.Ordinal);
@@ -97,55 +114,124 @@ public sealed class LocalStreamProxy : IDisposable
     }
 
     /// <summary>
-    /// 从 MP4 第 0 片（512 KB）前部快速解析 top-level box（ftyp + moov），返回 moov 结束字节位置；
-    /// 若 moov 不在开头（旧版非 faststart 文件）返回 0。
+    /// 从 MP4 第 0 片（512 KB）解析顶层 box 布局：
+    /// - 正常 faststart（moov 在 mdat 之前）：返回精确 MoovEndByte；
+    /// - 非 faststart（mdat 在前）：读取 mdat 的 32/64 位精确长度，直接算出尾置 moov 起始位置 TailMoovStartByte。
     /// </summary>
-    private static long DetectMoovEndByte(byte[] chunk0)
+    private static Mp4Layout DetectMp4Layout(byte[] chunk0, long totalSize)
     {
-        if (chunk0 == null || chunk0.Length < 16) return 0;
+        if (chunk0 == null || chunk0.Length < 16) return default;
         long pos = 0;
         while (pos + 8 <= chunk0.Length)
         {
             uint sz32 = ((uint)chunk0[pos] << 24) | ((uint)chunk0[pos + 1] << 16) | ((uint)chunk0[pos + 2] << 8) | chunk0[pos + 3];
             string tag = Encoding.ASCII.GetString(chunk0, (int)pos + 4, 4);
+            if (sz32 == 0) break; // box 延伸至 EOF，无法定位后续 moov
             long boxSize = sz32;
-            if (sz32 == 1 && pos + 16 <= chunk0.Length)
+            if (sz32 == 1)
             {
+                if (pos + 16 > chunk0.Length) break;
                 boxSize = 0;
                 for (int i = 0; i < 8; i++) boxSize = (boxSize << 8) | chunk0[pos + 8 + i];
             }
             if (boxSize < 8) break;
             if (tag == "moov")
             {
-                return pos + boxSize;
+                long end = pos + boxSize;
+                return new Mp4Layout(end, 0, end, totalSize);
             }
             if (tag == "mdat")
             {
-                // mdat 出现在 moov 之前，说明 moov 在文件末尾
-                return 0;
+                long mdatStart = pos;
+                long mdatEnd = pos + boxSize;
+                long tailMoovStart = 0;
+                if (totalSize > 0 && mdatEnd > mdatStart && mdatEnd < totalSize)
+                {
+                    long tailLen = totalSize - mdatEnd;
+                    if (tailLen > 0 && tailLen <= MaxTailMoovDetectBytes)
+                    {
+                        tailMoovStart = mdatEnd;
+                    }
+                }
+                return new Mp4Layout(0, tailMoovStart, mdatStart, mdatEnd);
             }
             if (pos + boxSize > chunk0.Length) break;
             pos += boxSize;
         }
-        return 0;
+        return default;
+    }
+
+    private static void ApplyMp4Layout(StreamEntry entry, byte[] chunk0)
+    {
+        if (entry.MoovEndByte > 0 || entry.TailMoovStartByte > 0) return;
+        var layout = DetectMp4Layout(chunk0, entry.TotalSize);
+        if (layout.MoovEndByte > 0)
+        {
+            entry.MoovEndByte = layout.MoovEndByte;
+        }
+        else if (layout.TailMoovStartByte > 0)
+        {
+            entry.TailMoovStartByte = layout.TailMoovStartByte;
+            entry.MdatStartByte = layout.MdatStartByte;
+            entry.MdatEndByte = layout.MdatEndByte;
+        }
+        else if (layout.MdatEndByte > 0)
+        {
+            entry.MdatStartByte = layout.MdatStartByte;
+            entry.MdatEndByte = layout.MdatEndByte;
+        }
+    }
+
+    private static bool IsTailMoovChunk(StreamEntry entry, long chunkIdx, long totalChunks)
+    {
+        long tailStart = entry.TailMoovStartByte;
+        if (tailStart <= 0) return false;
+        long tailStartChunk = tailStart / ChunkSize;
+        long tailEndExcl = Math.Min(totalChunks, tailStartChunk + MaxMoovPersistChunks);
+        return chunkIdx >= tailStartChunk && chunkIdx < tailEndExcl;
+    }
+
+    private static bool ShouldAutoPersistChunk(StreamEntry entry, long chunkIdx, long totalChunks)
+    {
+        long moovChunks = entry.MoovEndByte > 0
+            ? Math.Min(MaxMoovPersistChunks, (entry.MoovEndByte + ChunkSize - 1) / ChunkSize + 1)
+            : MaxHeadAutoPersistChunks;
+        if (chunkIdx < Math.Max(MaxHeadAutoPersistChunks, moovChunks)) return true;
+        return IsTailMoovChunk(entry, chunkIdx, totalChunks);
     }
 
     public (bool AllHit, int HitCount, int Total) CheckCachedChunks(string key, IReadOnlyList<long> chunkIndices)
     {
         if (string.IsNullOrWhiteSpace(key) || chunkIndices.Count == 0) return (false, 0, 0);
-        // 若 chunk 0 已在盘，顺便检查完整 moov 是否全部落盘，避免 2.5h 大 SP 漏掉 moov 后半段误判命中
+        // 若 chunk 0 已在盘，顺便检查完整片头 moov 或尾置 moov 是否全部落盘，避免大 SP / 非 faststart 误判命中
         var checkSet = new List<long>(chunkIndices);
         var chunk0 = TryReadDiskChunk(key, 0);
         if (chunk0 != null)
         {
-            long moovEnd = DetectMoovEndByte(chunk0);
-            if (moovEnd > 0)
+            long knownSize = _streams.TryGetValue(key, out var e) ? e.TotalSize : 0;
+            var layout = DetectMp4Layout(chunk0, knownSize);
+            if (layout.MoovEndByte > 0)
             {
-                long moovChunks = Math.Min(MaxMoovPersistChunks, (moovEnd + ChunkSize - 1) / ChunkSize);
+                long moovChunks = Math.Min(MaxMoovPersistChunks, (layout.MoovEndByte + ChunkSize - 1) / ChunkSize);
                 for (long i = 0; i < moovChunks; i++)
                 {
                     if (!checkSet.Contains(i)) checkSet.Add(i);
                 }
+            }
+            else if (layout.TailMoovStartByte > 0 && knownSize > 0)
+            {
+                long totalChunks = (knownSize + ChunkSize - 1) / ChunkSize;
+                long tailStart = layout.TailMoovStartByte / ChunkSize;
+                long tailEnd = Math.Min(totalChunks, tailStart + MaxMoovPersistChunks);
+                for (long i = tailStart; i < tailEnd; i++)
+                {
+                    if (!checkSet.Contains(i)) checkSet.Add(i);
+                }
+            }
+            else if (layout.MdatEndByte > 0)
+            {
+                long tailStart = layout.MdatEndByte / ChunkSize;
+                if (tailStart > 0 && !checkSet.Contains(tailStart)) checkSet.Add(tailStart);
             }
         }
         int hits = 0;
@@ -207,11 +293,11 @@ public sealed class LocalStreamProxy : IDisposable
             _streams[key] = existing;
         }
 
-        // 若本地磁盘已有 chunk 0，立即恢复精确 moovEndByte
-        if (existing.MoovEndByte <= 0)
+        // 若本地磁盘已有 chunk 0，立即恢复精确 MP4 布局（片头或尾置 moov）
+        if (existing.MoovEndByte <= 0 && existing.TailMoovStartByte <= 0)
         {
             var c0 = TryReadDiskChunk(key, 0);
-            if (c0 != null) existing.MoovEndByte = DetectMoovEndByte(c0);
+            if (c0 != null) ApplyMp4Layout(existing, c0);
         }
 
         long totalChunks = (totalSize + ChunkSize - 1) / ChunkSize;
@@ -226,7 +312,8 @@ public sealed class LocalStreamProxy : IDisposable
         {
             var entry = existing;
             var epoch = Volatile.Read(ref entry.ActiveEpoch);
-            bool useDiskWarmLane = backgroundPriority || warmupHeadChunks > 2 || warmupResumeChunks > 0 || warmupResumeRatio > 0;
+            // 仅真正的后台调度走礼让通道；用户主动点播（backgroundPriority=false）走前台通道，避免续播点预热礼让自身
+            bool useDiskWarmLane = backgroundPriority;
             _ = Task.Run(() => RunSmartWarmupPlanAsync(
                 entry,
                 totalChunks,
@@ -256,9 +343,11 @@ public sealed class LocalStreamProxy : IDisposable
         {
             if (_cts.IsCancellationRequested || _disposed) return;
 
-            // 后台热缓存若遇到正在播放的视频，立刻礼让退出，绝不抢前台带宽
+            // 后台热缓存若遇到正在播放的视频立刻礼让退出；前台开播预热若用户已手动拖动（epoch 变更）也立即退出
             bool ShouldYield() =>
-                diskWarmLane && (Environment.TickCount64 - Volatile.Read(ref _lastActivePlaybackTick) < 5000);
+                diskWarmLane
+                    ? (Environment.TickCount64 - Volatile.Read(ref _lastActivePlaybackTick) < 5000)
+                    : (Volatile.Read(ref entry.ActiveEpoch) != epoch);
 
             if (ShouldYield()) return;
 
@@ -269,18 +358,19 @@ public sealed class LocalStreamProxy : IDisposable
             await EnsureRangeCachedAsync(entry, 0, Math.Min(totalChunks, initialHeadSpan), epoch, diskWarmLane, ShouldYield);
             if (_cts.IsCancellationRequested || ShouldYield()) return;
 
-            long moovEnd = entry.MoovEndByte;
-            if (moovEnd <= 0)
+            if (entry.MoovEndByte <= 0 && entry.TailMoovStartByte <= 0)
             {
                 var c0 = TryReadDiskChunk(entry.Key, 0);
-                if (c0 != null)
+                if (c0 == null && _inFlight.TryGetValue($"{entry.Key}:0", out var c0Task))
                 {
-                    moovEnd = DetectMoovEndByte(c0);
-                    entry.MoovEndByte = moovEnd;
+                    c0 = await c0Task;
                 }
+                if (c0 != null) ApplyMp4Layout(entry, c0);
             }
+            if (_cts.IsCancellationRequested || ShouldYield()) return;
 
-            // 第 2 步：自动补齐完整 moov 原子（例如 2.5h SP 8.4MB / 3.5h SP 15.8MB）+ 要求的片头分片
+            // 第 2 步：片头 faststart 自动补齐完整 moov；非 faststart（mdat 在前）直接按精确偏移拉取并落盘尾置 moov
+            long moovEnd = entry.MoovEndByte;
             long moovNeedChunks = moovEnd > 0
                 ? Math.Min(MaxMoovPersistChunks, (moovEnd + ChunkSize - 1) / ChunkSize + 1)
                 : 4;
@@ -291,15 +381,37 @@ public sealed class LocalStreamProxy : IDisposable
             }
             if (_cts.IsCancellationRequested || ShouldYield()) return;
 
-            // 第 3 步：若有续播点，按精确公式 moovEnd + (totalSize - moovEnd) * ratio 落盘续播点后 8 MB（16 片）
-            long resumeByte = 0;
-            if (warmupResumeRatio > 0.0001 && warmupResumeRatio < 0.99 && entry.TotalSize > moovEnd)
+            if (entry.TailMoovStartByte > 0)
             {
-                resumeByte = moovEnd + (long)((entry.TotalSize - moovEnd) * warmupResumeRatio);
+                long tailStartChunk = Math.Clamp(entry.TailMoovStartByte / ChunkSize, 0, Math.Max(0, totalChunks - 1));
+                long tailEndExcl = Math.Min(totalChunks, tailStartChunk + MaxMoovPersistChunks);
+                await EnsureRangeCachedAsync(entry, tailStartChunk, tailEndExcl, epoch, diskWarmLane, ShouldYield);
+                if (_cts.IsCancellationRequested || ShouldYield()) return;
+            }
+
+            // 第 3 步：若有续播点，按精确公式落盘续播点后 8 MB（同时适配片头 moov 与尾置 moov 布局）
+            long resumeByte = 0;
+            if (warmupResumeRatio > 0.0001 && warmupResumeRatio < 0.99)
+            {
+                if (entry.TailMoovStartByte > 0 && entry.MdatEndByte > entry.MdatStartByte)
+                {
+                    resumeByte = entry.MdatStartByte + (long)((entry.MdatEndByte - entry.MdatStartByte) * warmupResumeRatio);
+                }
+                else if (entry.TotalSize > moovEnd)
+                {
+                    resumeByte = moovEnd + (long)((entry.TotalSize - moovEnd) * warmupResumeRatio);
+                }
             }
             else if (warmupOffsetBytes > 0)
             {
-                resumeByte = Math.Max(moovEnd, warmupOffsetBytes + moovEnd);
+                if (entry.TailMoovStartByte > 0 && entry.MdatEndByte > entry.MdatStartByte)
+                {
+                    resumeByte = Math.Min(entry.MdatEndByte - 1, entry.MdatStartByte + warmupOffsetBytes);
+                }
+                else
+                {
+                    resumeByte = Math.Max(moovEnd, warmupOffsetBytes + moovEnd);
+                }
             }
 
             if (resumeByte > 0 && warmupResumeChunks > 0)
@@ -516,11 +628,16 @@ public sealed class LocalStreamProxy : IDisposable
                 long firstChunk = start / ChunkSize;
                 long totalChunks = (total + ChunkSize - 1) / ChunkSize;
 
-                // 识别大跨度 Seek：递增 epoch 立即中断旧位置的 4 MB 后台拉流，把通道瞬间切给新进度
+                // 识别 Seek（> 3 MB 且非尾置 moov 读取）：立即递增 epoch 并取消旧流 token，毫秒级把通道切给新进度
                 long prevChunk = Interlocked.Exchange(ref entry.LastChunkIndex, firstChunk);
-                bool isLargeSeek = prevChunk >= 0 && Math.Abs(firstChunk - prevChunk) > 10 && firstChunk > 1 && firstChunk < totalChunks - 2;
+                bool isTailMoovRead = IsTailMoovChunk(entry, firstChunk, totalChunks);
+                bool isLargeSeek = prevChunk >= 0
+                    && Math.Abs(firstChunk - prevChunk) > 6
+                    && firstChunk > 1
+                    && firstChunk < totalChunks - 2
+                    && !isTailMoovRead;
                 long epoch = isLargeSeek
-                    ? Interlocked.Increment(ref entry.ActiveEpoch)
+                    ? entry.BumpEpoch()
                     : Volatile.Read(ref entry.ActiveEpoch);
 
                 long pos = start;
@@ -528,9 +645,8 @@ public sealed class LocalStreamProxy : IDisposable
                 {
                     Volatile.Write(ref _lastActivePlaybackTick, Environment.TickCount64);
                     long chunkIdx = pos / ChunkSize;
-                    bool pin = chunkIdx < 2 || chunkIdx >= totalChunks - 2;
-                    long moovChunks = entry.MoovEndByte > 0 ? Math.Min(MaxMoovPersistChunks, (entry.MoovEndByte + ChunkSize - 1) / ChunkSize + 1) : MaxHeadAutoPersistChunks;
-                    bool persistHead = chunkIdx < Math.Max(MaxHeadAutoPersistChunks, moovChunks);
+                    bool pin = chunkIdx < 2 || chunkIdx >= totalChunks - 2 || IsTailMoovChunk(entry, chunkIdx, totalChunks);
+                    bool persistHead = ShouldAutoPersistChunk(entry, chunkIdx, totalChunks);
 
                     // 提前 2 MB 触发下一段 4 MB 连续预读流（全程仅维持 1～2 条长流，不发碎片 Range 请求）
                     long lookAhead = chunkIdx + PrefetchTriggerAhead;
@@ -541,7 +657,7 @@ public sealed class LocalStreamProxy : IDisposable
                         {
                             long capturedStart = lookAhead;
                             int aheadSpan = (int)Math.Min(FetchSpanChunks, totalChunks - capturedStart);
-                            bool aheadPersist = capturedStart < Math.Max(MaxHeadAutoPersistChunks, moovChunks);
+                            bool aheadPersist = ShouldAutoPersistChunk(entry, capturedStart, totalChunks);
                             _ = Task.Run(() => FetchStreamingSpanAsync(entry, capturedStart, aheadSpan, epoch, isDiskWarmup: false, persistToDisk: aheadPersist, _cts.Token));
                         }
                     }
@@ -592,9 +708,9 @@ public sealed class LocalStreamProxy : IDisposable
         var diskBytes = TryReadDiskChunk(entry.Key, chunkIdx);
         if (diskBytes != null && diskBytes.Length > 0)
         {
-            if (chunkIdx == 0 && entry.MoovEndByte <= 0)
+            if (chunkIdx == 0 && entry.MoovEndByte <= 0 && entry.TailMoovStartByte <= 0)
             {
-                entry.MoovEndByte = DetectMoovEndByte(diskBytes);
+                ApplyMp4Layout(entry, diskBytes);
             }
             _cache[cacheKey] = new CachedChunk
             {
@@ -711,10 +827,14 @@ public sealed class LocalStreamProxy : IDisposable
     {
 
         var gate = isDiskWarmup ? _warmGate : _fgGate;
+        var epochToken = isDiskWarmup ? CancellationToken.None : entry.GetEpochToken();
         bool acquired = false;
         try
         {
-            await gate.WaitAsync(ct);
+            using var waitCts = isDiskWarmup
+                ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                : CancellationTokenSource.CreateLinkedTokenSource(ct, epochToken);
+            await gate.WaitAsync(waitCts.Token);
             acquired = true;
 
             int nextPosInList = 0;
@@ -723,7 +843,7 @@ public sealed class LocalStreamProxy : IDisposable
 
             while (nextPosInList < tcsList.Count && attempt < maxAttempts && !ct.IsCancellationRequested && !_disposed)
             {
-                if (!isDiskWarmup && Volatile.Read(ref entry.ActiveEpoch) != epoch)
+                if (!isDiskWarmup && (epochToken.IsCancellationRequested || Volatile.Read(ref entry.ActiveEpoch) != epoch))
                 {
                     break;
                 }
@@ -759,7 +879,9 @@ public sealed class LocalStreamProxy : IDisposable
                     var cookie = _vault.GetCookieHeader(uri);
                     if (!string.IsNullOrEmpty(cookie)) req.Headers.TryAddWithoutValidation("Cookie", cookie);
 
-                    using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    using var headerCts = isDiskWarmup
+                        ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                        : CancellationTokenSource.CreateLinkedTokenSource(ct, epochToken);
                     headerCts.CancelAfter(TimeSpan.FromMilliseconds(headerMs));
                     using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token);
                     gotHeaders = true;
@@ -785,11 +907,13 @@ public sealed class LocalStreamProxy : IDisposable
 
                     while (nextPosInList < tcsList.Count && !ct.IsCancellationRequested && !_disposed)
                     {
-                        if (!isDiskWarmup && Volatile.Read(ref entry.ActiveEpoch) != epoch)
+                        if (!isDiskWarmup && (epochToken.IsCancellationRequested || Volatile.Read(ref entry.ActiveEpoch) != epoch))
                         {
                             break;
                         }
-                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        using var readCts = isDiskWarmup
+                            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                            : CancellationTokenSource.CreateLinkedTokenSource(ct, epochToken);
                         readCts.CancelAfter(TimeSpan.FromMilliseconds(readMs));
                         int n = await bodyStream.ReadAsync(ioBuf.AsMemory(0, ioBuf.Length), readCts.Token);
                         if (n <= 0) break;
@@ -837,12 +961,20 @@ public sealed class LocalStreamProxy : IDisposable
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_disposed)
                 {
+                    if (!isDiskWarmup && (epochToken.IsCancellationRequested || Volatile.Read(ref entry.ActiveEpoch) != epoch))
+                    {
+                        break;
+                    }
                     attempt++;
                     _log($"proxy span chunk {tcsList[nextPosInList].Idx} {(gotHeaders ? "read" : "hdr")} stall retry#{attempt} ({(gotHeaders ? readMs : headerMs)}ms)");
                     if (attempt < maxAttempts) await Task.Delay(60 * attempt, ct);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested && !_disposed)
                 {
+                    if (!isDiskWarmup && (epochToken.IsCancellationRequested || Volatile.Read(ref entry.ActiveEpoch) != epoch))
+                    {
+                        break;
+                    }
                     attempt++;
                     _log($"proxy span chunk {tcsList[nextPosInList].Idx} err retry#{attempt}: {ex.Message}");
                     if (attempt < maxAttempts) await Task.Delay(120 * attempt, ct);
@@ -874,19 +1006,22 @@ public sealed class LocalStreamProxy : IDisposable
         bool persistToDisk,
         TaskCompletionSource<byte[]?> tcs)
     {
-        if (chunkIdx == 0 && entry.MoovEndByte <= 0)
+        long totalChunks = entry.TotalSize > 0 ? (entry.TotalSize + ChunkSize - 1) / ChunkSize : 0;
+        bool newlyDetectedTailMoov = false;
+        if (chunkIdx == 0 && entry.MoovEndByte <= 0 && entry.TailMoovStartByte <= 0)
         {
-            entry.MoovEndByte = DetectMoovEndByte(data);
+            ApplyMp4Layout(entry, data);
+            newlyDetectedTailMoov = entry.TailMoovStartByte > 0;
         }
 
-        long moovChunks = entry.MoovEndByte > 0 ? Math.Min(MaxMoovPersistChunks, (entry.MoovEndByte + ChunkSize - 1) / ChunkSize + 1) : 4;
-        bool shouldPersist = persistToDisk || chunkIdx < Math.Max(MaxHeadAutoPersistChunks, moovChunks);
+        bool shouldPersist = persistToDisk || (totalChunks > 0 && ShouldAutoPersistChunk(entry, chunkIdx, totalChunks));
         if (shouldPersist)
         {
             WriteDiskChunkSafe(entry.Key, chunkIdx, data);
         }
 
-        if (!isDiskWarmup || chunkIdx < 4)
+        bool isTailMoov = totalChunks > 0 && IsTailMoovChunk(entry, chunkIdx, totalChunks);
+        if (!isDiskWarmup || chunkIdx < 4 || isTailMoov)
         {
             _cache[cacheKey] = new CachedChunk
             {
@@ -895,11 +1030,30 @@ public sealed class LocalStreamProxy : IDisposable
                 ChunkIndex = chunkIdx,
                 Data = data,
                 LastAccessTick = Environment.TickCount64,
-                Pinned = chunkIdx < 2,
+                Pinned = chunkIdx < 2 || isTailMoov,
             };
             EvictIfNeeded();
         }
         tcs.TrySetResult(data);
+
+        // 冷打开非 faststart 老视频时，收到第 0 片的瞬间即并行按精确偏移预拉尾置 moov 并落盘，省掉浏览器 2～3 轮片尾试探
+        if (!isDiskWarmup && newlyDetectedTailMoov && totalChunks > 0)
+        {
+            long tailStartChunk = Math.Clamp(entry.TailMoovStartByte / ChunkSize, 0, Math.Max(0, totalChunks - 1));
+            long tailEndExcl = Math.Min(totalChunks, tailStartChunk + MaxMoovPersistChunks);
+            var firstTailKey = $"{entry.Key}:{tailStartChunk}";
+            if (!_cache.ContainsKey(firstTailKey) && !_inFlight.ContainsKey(firstTailKey) && !HasDiskChunk(entry.Key, tailStartChunk))
+            {
+                long capturedEpoch = Volatile.Read(ref entry.ActiveEpoch);
+                _ = Task.Run(() => EnsureRangeCachedAsync(
+                    entry,
+                    tailStartChunk,
+                    tailEndExcl,
+                    capturedEpoch,
+                    diskWarmLane: false,
+                    () => Volatile.Read(ref entry.ActiveEpoch) != capturedEpoch));
+            }
+        }
     }
 
     private string GetDiskChunkPath(string key, long chunkIdx)
