@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "移除电视台播放页左侧浮窗，观影视野更纯净（v2.2.8）"
+        title = "播放页左上角新增向左退出箭头按钮（v2.2.9）"
         notes = [
-            "移除四宝电视台播放页左上角遮挡画面的「正在播出」大浮窗，保留右上角轻量半透明台标角标，画面零遮挡",
+            "播放页控制栏左上角新增半透明圆底向左退出箭头（←），点击即可快速退出并返回原位置，手机横屏与桌面端操作更顺手",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "移除电视台播放页左侧浮窗（v2.2.8）"
+        title = "播放页左上角新增向左退出箭头（v2.2.9）"
         notes = [
-            "移除四宝电视台播放页左侧遮挡画面的浮窗，保留右上角轻量台标，大屏观影更纯净",
+            "播放页控制栏左上角新增向左退出箭头（←），与顶部右侧控制条风格统一",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

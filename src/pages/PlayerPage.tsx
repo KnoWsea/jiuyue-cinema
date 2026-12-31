@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Cast,
   ChevronLeft,
@@ -2692,21 +2693,23 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       {/* 顶底控制层：上侧栏展示标题 + 右上角「投屏 / 小窗」，下侧栏精简为清爽单行控制条 */}
       {!inPipMode && hudVisible && !locked && !error && (
         <div className="absolute inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-black/60 via-transparent to-black/80 pointer-events-none">
-          {/* 上侧栏：左侧剧集标题，右上角放置「投屏」与「小窗」（Windows 端同步带返回与全屏） */}
+          {/* 上侧栏：左上角向左退出箭头 + 剧集标题，右上角放置「投屏」与「小窗」（Windows 端同步带全屏） */}
           <div className="pointer-events-none flex items-start justify-between gap-3 px-3 md:px-6 pt-2.5 pb-1 safe-top text-white">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              {isDesktop && (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={forceExitPlayer}
-                  className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 cursor-pointer shrink-0"
-                  aria-label="返回"
-                  title="返回 (Esc)"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-              )}
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  forceExitPlayer();
+                }}
+                className="pointer-events-auto flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-full bg-black/45 hover:bg-black/65 active:scale-95 border border-white/20 text-white backdrop-blur-xs cursor-pointer shrink-0 transition-transform"
+                aria-label="退出播放"
+                title={isDesktop ? '退出播放 (Esc)' : '退出播放'}
+              >
+                <ArrowLeft className="h-4.5 w-4.5 md:h-4 md:w-4" />
+              </button>
               <div className="min-w-0">
                 <div className="text-xs md:text-sm font-extrabold truncate drop-shadow">
                   {loc.index + 1}、{episode.title}
