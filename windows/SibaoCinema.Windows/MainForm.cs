@@ -566,7 +566,7 @@ public sealed class MainForm : Form
 
             var winner = await Task.WhenAny(settled.Task, Task.Delay(7500));
             bool ok = winner == settled.Task && settled.Task.Result;
-            await Task.Delay(400);
+            await Task.Delay(ok ? 120 : 300);
             await RunOnUiAsync(async () =>
             {
                 var apiCore = _apiWebView.CoreWebView2;

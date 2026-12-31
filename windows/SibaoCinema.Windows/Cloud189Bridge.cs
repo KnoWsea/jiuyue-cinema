@@ -304,12 +304,15 @@ public sealed class Cloud189Bridge
 
         long totalSize = 0;
         long warmupOffsetBytes = 0;
+        double warmupResumeRatio = 0;
         if (payload.ValueKind == JsonValueKind.Object)
         {
             if (payload.TryGetProperty("totalSize", out var tsEl) && tsEl.ValueKind == JsonValueKind.Number && tsEl.TryGetInt64(out var v))
                 totalSize = v;
             if (payload.TryGetProperty("warmupOffsetBytes", out var offEl) && offEl.ValueKind == JsonValueKind.Number && offEl.TryGetInt64(out var ov))
                 warmupOffsetBytes = ov;
+            if (payload.TryGetProperty("warmupResumeRatio", out var ratEl) && ratEl.ValueKind == JsonValueKind.Number && ratEl.TryGetDouble(out var rv))
+                warmupResumeRatio = rv;
         }
         bool warmup = GetBool(payload, "warmup", false);
         int warmupHeadChunks = GetInt(payload, "warmupHeadChunks", 0);
@@ -324,7 +327,8 @@ public sealed class Cloud189Bridge
             warmupHeadChunks,
             warmupOffsetBytes,
             warmupResumeChunks,
-            backgroundPriority);
+            backgroundPriority,
+            warmupResumeRatio);
         return new { proxyUrl, totalSize = resolvedSize, contentType = ct, cachedHeadChunks };
     }
 
@@ -474,45 +478,59 @@ public sealed class Cloud189Bridge
         var url = GetString(payload, "url");
         if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("缺少 url");
 
-        var current = url!;
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(18));
-
-        for (int i = 0; i < 6; i++)
+        // 快速重试机制：4.5s -> 7.5s -> 12s，避免单次天翼 CDN 跳转卡顿白等 18 秒直接报错
+        int[] timeouts = [4500, 7500, 12000];
+        Exception? lastEx = null;
+        for (int attempt = 0; attempt < timeouts.Length; attempt++)
         {
-            var uri = new Uri(current);
-            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            try
             {
-                ["Range"] = "bytes=0-0",
-            };
-            using var req = BuildRequest(HttpMethod.Get, uri, headers, null);
-            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-            IngestCookiesToAll(uri, resp);
-
-            int code = (int)resp.StatusCode;
-            string? loc = resp.Headers.Location != null
-                ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
-                : null;
-
-            if (code >= 300 && code < 400 && loc != null)
-            {
-                current = loc;
-                continue;
-            }
-
-            string? cr = resp.Content.Headers.ContentRange?.ToString();
-            if (code == 200 || code == 206)
-            {
-                return new
+                var current = url!;
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(timeouts[attempt]));
+                for (int i = 0; i < 6; i++)
                 {
-                    status = code,
-                    url = current,
-                    contentRange = cr,
-                };
-            }
-            throw new InvalidOperationException($"播放地址不可用（HTTP {code}）");
-        }
+                    var uri = new Uri(current);
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["Range"] = "bytes=0-0",
+                    };
+                    using var req = BuildRequest(HttpMethod.Get, uri, headers, null);
+                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                    IngestCookiesToAll(uri, resp);
 
-        throw new InvalidOperationException("跳转次数过多");
+                    int code = (int)resp.StatusCode;
+                    string? loc = resp.Headers.Location != null
+                        ? (resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString())
+                        : null;
+
+                    if (code >= 300 && code < 400 && loc != null)
+                    {
+                        current = loc;
+                        continue;
+                    }
+
+                    string? cr = resp.Content.Headers.ContentRange?.ToString();
+                    if (code == 200 || code == 206)
+                    {
+                        return new
+                        {
+                            status = code,
+                            url = current,
+                            contentRange = cr,
+                        };
+                    }
+                    throw new InvalidOperationException($"播放地址不可用（HTTP {code}）");
+                }
+                throw new InvalidOperationException("跳转次数过多");
+            }
+            catch (Exception ex) when (attempt < timeouts.Length - 1)
+            {
+                lastEx = ex;
+                Log($"resolveRedirect retry#{attempt + 1}: {ex.Message}");
+                await Task.Delay(120 * (attempt + 1));
+            }
+        }
+        throw lastEx ?? new InvalidOperationException("解析播放地址失败");
     }
 
     private object HandleGetCachedImagePath(JsonElement payload)

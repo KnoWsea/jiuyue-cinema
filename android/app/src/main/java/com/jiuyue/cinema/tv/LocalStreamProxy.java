@@ -19,39 +19,39 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Android 端本机多线程并发 Range 流媒体加速代理（127.0.0.1 随机端口，兼容 API 23+ 投影仪与手机）：
- * - 512 KB 固定分片 + 前台播放专享 3 路与后台预读 3 路严格隔离，前台分片绝不被后台预读堵死
- * - 去掉盲目拉取文件末尾 2 片（消除冷 CDN 回源卡死）；非 faststart 老片由播放器按需实时拉取
- * - 快速故障恢复：单片超时从 18s 优化为 5.5s -> 9s -> 14s 三次渐进重试
- * - 持久化本地磁盘热缓存（stream_cache/，220 MB LRU）：支持落盘热门剧集开头/续播点 15～20 秒，重启秒开
+ * Android 端本机 4 MB 连续流式 Range 加速代理（127.0.0.1 随机端口，兼容 API 23+ 投影仪与手机）：
+ * - 核心升级（v2.1.1）：上游每次连续流式拉取 4 MB（8 × 512 KB 边下边吐），相比 512 KB 碎请求减少 8 倍 HTTP 请求，
+ *   显著提升天翼 CDN 吞吐并消除碎片请求触发的限流与超时
+ * - 智能解析 MP4 moov 原子大小（兼容 2.5h～3.5h 超大 SP 的 8～16 MB moov）并按 moovEnd + (size - moovEnd) * ratio 精准缓存续播点
+ * - 3.2s -> 5.5s -> 9.0s 读流停滞快检 + 220 MB 本地持久化磁盘热缓存（LRU 自动淘汰，安全适配投影仪闪存）
  */
 public final class LocalStreamProxy {
 
-    public static final int CHUNK_SIZE = 512 * 1024;             // 512 KB
-    private static final int PREFETCH_AHEAD_STARTUP = 2;         // 起播温和并发
-    private static final int PREFETCH_AHEAD_STEADY = 4;          // 稳态 4 路并发
-    private static final int MAX_CACHED_CHUNKS = 64;             // 32 MB RAM 上限（投影仪安全不 OOM）
-    private static final int MAX_HEAD_AUTO_PERSIST_CHUNKS = 16;  // 播放自动落盘前 8 MB
-    private static final long MAX_DISK_CACHE_BYTES = 220L * 1024L * 1024L; // 220 MB 磁盘热缓存（适配投影仪闪存）
-    private static final int MAX_DISK_CACHE_FILES = 550;
+    public static final int CHUNK_SIZE = 512 * 1024;               // 512 KB
+    private static final int FETCH_SPAN_CHUNKS = 8;                // 每次上游流式拉取 4 MB（8 片）
+    private static final int WARM_SPAN_CHUNKS = 8;
+    private static final int PREFETCH_TRIGGER_AHEAD = 4;           // 前方 <= 2 MB 时触发下一 4 MB 流
+    private static final int MAX_CACHED_CHUNKS = 64;               // 32 MB RAM 上限（投影仪安全不 OOM）
+    private static final int MAX_HEAD_AUTO_PERSIST_CHUNKS = 20;    // 播放自动落盘前 10 MB
+    private static final int MAX_MOOV_PERSIST_CHUNKS = 32;         // 最多落盘 16 MB moov
+    private static final long MAX_DISK_CACHE_BYTES = 220L * 1024L * 1024L;
+    private static final int MAX_DISK_CACHE_FILES = 600;
     private static final long DISK_LRU_TOUCH_MS = 10L * 60L * 1000L;
-    private static final int[] ATTEMPT_TIMEOUTS_MS = new int[] { 5500, 9000, 14000 };
+    private static final int[] FG_STALL_TIMEOUTS_MS = new int[] { 2200, 4500, 8500 };
+    private static final int[] WARM_STALL_TIMEOUTS_MS = new int[] { 3200, 6000 };
 
     private static final Pattern RANGE_PATTERN = Pattern.compile("bytes=(\\d*)-(\\d*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTENT_RANGE_TOTAL = Pattern.compile("/(\\d+)\\s*$");
@@ -89,6 +89,7 @@ public final class LocalStreamProxy {
         volatile long totalSize;
         volatile String contentType;
         volatile long updatedAtMs;
+        volatile long moovEndByte = 0L;
         final AtomicLong activeEpoch = new AtomicLong(0);
         final AtomicLong lastChunkIndex = new AtomicLong(-1);
 
@@ -115,19 +116,48 @@ public final class LocalStreamProxy {
         }
     }
 
+    private static final class PendingChunk {
+        final long idx;
+        final String cacheKey;
+        private final CountDownLatch latch = new CountDownLatch(1);
+        private volatile byte[] result;
+
+        PendingChunk(long idx, String cacheKey) {
+            this.idx = idx;
+            this.cacheKey = cacheKey;
+        }
+
+        void complete(byte[] data) {
+            if (latch.getCount() > 0) {
+                this.result = data;
+                latch.countDown();
+            }
+        }
+
+        byte[] awaitResult() {
+            try {
+                latch.await(25, TimeUnit.SECONDS);
+                return result;
+            } catch (InterruptedException e) {
+                return null;
+            }
+        }
+    }
+
     private final ServerSocket serverSocket;
     private final int port;
     private final File diskCacheDir;
     private final String lanToken = UUID.randomUUID().toString().replace("-", "");
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final ExecutorService clientPool = Executors.newCachedThreadPool();
-    private final ExecutorService fgPool = Executors.newFixedThreadPool(3);
-    private final ExecutorService bgPool = Executors.newFixedThreadPool(3);
-    private final ExecutorService warmPool = Executors.newFixedThreadPool(2);
+    // 2 路前台连续 4 MB 流 + 1 路串行后台磁盘热缓存
+    private final ExecutorService fgPool = Executors.newFixedThreadPool(2);
+    private final ExecutorService warmPool = Executors.newSingleThreadExecutor();
+    private final ExecutorService evictPool = Executors.newSingleThreadExecutor();
 
     private final ConcurrentHashMap<String, StreamEntry> streams = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedChunk> cache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, FutureTask<byte[]>> inFlight = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, PendingChunk> inFlight = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, byte[]> subtitles = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> streamSubtitleUrls = new ConcurrentHashMap<>();
 
@@ -154,20 +184,55 @@ public final class LocalStreamProxy {
         return port;
     }
 
+    private static long detectMoovEndByte(byte[] chunk0) {
+        if (chunk0 == null || chunk0.length < 16) return 0L;
+        int pos = 0;
+        while (pos + 8 <= chunk0.length) {
+            long sz32 = ((chunk0[pos] & 0xFFL) << 24)
+                | ((chunk0[pos + 1] & 0xFFL) << 16)
+                | ((chunk0[pos + 2] & 0xFFL) << 8)
+                | (chunk0[pos + 3] & 0xFFL);
+            String tag = new String(chunk0, pos + 4, 4, StandardCharsets.US_ASCII);
+            long boxSize = sz32;
+            if (sz32 == 1L && pos + 16 <= chunk0.length) {
+                boxSize = 0L;
+                for (int i = 0; i < 8; i++) {
+                    boxSize = (boxSize << 8) | (chunk0[pos + 8 + i] & 0xFFL);
+                }
+            }
+            if (boxSize < 8L) break;
+            if ("moov".equals(tag)) return pos + boxSize;
+            if ("mdat".equals(tag)) return 0L;
+            if (pos + boxSize > chunk0.length) break;
+            pos += (int) boxSize;
+        }
+        return 0L;
+    }
+
     public ChunkCheckResult checkCachedChunks(String key, List<Long> chunkIndices) {
         if (key == null || key.trim().isEmpty() || chunkIndices == null || chunkIndices.isEmpty()) {
             return new ChunkCheckResult(false, 0, 0);
         }
+        List<Long> checkList = new ArrayList<>(chunkIndices);
+        byte[] c0 = tryReadDiskChunk(key, 0L);
+        if (c0 != null) {
+            long moovEnd = detectMoovEndByte(c0);
+            if (moovEnd > 0L) {
+                long moovChunks = Math.min(MAX_MOOV_PERSIST_CHUNKS, (moovEnd + CHUNK_SIZE - 1) / CHUNK_SIZE);
+                for (long i = 0; i < moovChunks; i++) {
+                    if (!checkList.contains(i)) checkList.add(i);
+                }
+            }
+        }
         int hits = 0;
-        for (Long idxObj : chunkIndices) {
+        for (Long idxObj : checkList) {
             if (idxObj == null || idxObj < 0) continue;
             long idx = idxObj;
-            String cacheKey = key + ":" + idx;
-            if (cache.containsKey(cacheKey) || hasDiskChunk(key, idx)) {
+            if (cache.containsKey(key + ":" + idx) || hasDiskChunk(key, idx)) {
                 hits++;
             }
         }
-        return new ChunkCheckResult(hits == chunkIndices.size(), hits, chunkIndices.size());
+        return new ChunkCheckResult(hits == checkList.size(), hits, checkList.size());
     }
 
     public String getLanStreamUrl(String key, String lanIp) {
@@ -213,7 +278,8 @@ public final class LocalStreamProxy {
         int warmupHeadChunks,
         long warmupOffsetBytes,
         int warmupResumeChunks,
-        boolean backgroundPriority
+        boolean backgroundPriority,
+        double warmupResumeRatio
     ) {
         long totalSize = knownTotalSize;
         String contentType = "video/mp4";
@@ -239,32 +305,34 @@ public final class LocalStreamProxy {
             entry.updatedAtMs = now;
         }
 
+        if (entry.moovEndByte <= 0L) {
+            byte[] c0 = tryReadDiskChunk(key, 0L);
+            if (c0 != null) entry.moovEndByte = detectMoovEndByte(c0);
+        }
+
         final long totalChunks = (totalSize + CHUNK_SIZE - 1) / CHUNK_SIZE;
         int cachedHead = 0;
-        long checkMax = Math.min(4L, totalChunks);
+        long checkMax = Math.min(6L, totalChunks);
         for (long i = 0; i < checkMax; i++) {
             if (cache.containsKey(key + ":" + i) || hasDiskChunk(key, i)) cachedHead++;
         }
 
-        final List<Long> targets = new ArrayList<>();
-        final Set<Long> seen = new HashSet<>();
-        if (warmupHeadChunks > 0) {
-            addChunkRange(targets, seen, 0L, warmupHeadChunks, totalChunks);
-        } else if (warmup) {
-            // 仅温和预热片头前 2 片，彻底移除盲目拉取末尾 2 片导致的冷 CDN 卡死
-            addChunkRange(targets, seen, 0L, 2, totalChunks);
-        }
-        if (warmupOffsetBytes > 0 && warmupResumeChunks > 0) {
-            addChunkRange(targets, seen, 0L, 4, totalChunks);
-            long offsetChunk = Math.max(0L, Math.min(totalChunks - 1, warmupOffsetBytes / CHUNK_SIZE));
-            addChunkRange(targets, seen, offsetChunk, warmupResumeChunks, totalChunks);
-        }
-
-        if (!targets.isEmpty()) {
+        boolean wantWarm = warmup || warmupHeadChunks > 0 || warmupResumeChunks > 0 || warmupResumeRatio > 0.0;
+        if (wantWarm) {
             final StreamEntry targetEntry = entry;
             final long epoch = targetEntry.activeEpoch.get();
-            final boolean useDiskWarmLane = backgroundPriority || warmupHeadChunks > 2 || warmupResumeChunks > 0;
-            warmPool.execute(() -> runWarmupPlan(targetEntry, targets, epoch, useDiskWarmLane));
+            final boolean useDiskWarmLane = backgroundPriority || warmupHeadChunks > 2 || warmupResumeChunks > 0 || warmupResumeRatio > 0.0;
+            ExecutorService warmExec = useDiskWarmLane ? warmPool : fgPool;
+            warmExec.execute(() -> runSmartWarmupPlan(
+                targetEntry,
+                totalChunks,
+                epoch,
+                warmupHeadChunks,
+                warmupOffsetBytes,
+                warmupResumeChunks,
+                warmupResumeRatio,
+                useDiskWarmLane
+            ));
         }
 
         String encodedKey;
@@ -277,39 +345,91 @@ public final class LocalStreamProxy {
         return new PreparedResult(proxyUrl, totalSize, contentType, cachedHead);
     }
 
-    private static void addChunkRange(List<Long> out, Set<Long> seen, long startChunk, int count, long totalChunks) {
-        int safe = Math.max(0, Math.min(count, 32));
-        for (int i = 0; i < safe; i++) {
-            long c = startChunk + i;
-            if (c >= 0 && c < totalChunks && seen.add(c)) {
-                out.add(c);
+    private boolean shouldYieldWarmup(boolean diskWarmLane) {
+        return diskWarmLane && (System.currentTimeMillis() - lastActivePlaybackMs.get() < 5000L);
+    }
+
+    private void runSmartWarmupPlan(
+        StreamEntry entry,
+        long totalChunks,
+        long epoch,
+        int warmupHeadChunks,
+        long warmupOffsetBytes,
+        int warmupResumeChunks,
+        double warmupResumeRatio,
+        boolean diskWarmLane
+    ) {
+        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+
+        int initialHeadSpan = warmupHeadChunks > 0
+            ? Math.min(WARM_SPAN_CHUNKS, warmupHeadChunks)
+            : FETCH_SPAN_CHUNKS;
+        ensureRangeCachedSync(entry, 0L, Math.min(totalChunks, initialHeadSpan), epoch, diskWarmLane);
+        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+
+        long moovEnd = entry.moovEndByte;
+        if (moovEnd <= 0L) {
+            byte[] c0 = tryReadDiskChunk(entry.key, 0L);
+            if (c0 != null) {
+                moovEnd = detectMoovEndByte(c0);
+                entry.moovEndByte = moovEnd;
             }
+        }
+
+        long moovNeedChunks = moovEnd > 0L
+            ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (moovEnd + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
+            : 4L;
+        long targetHeadChunks = Math.min(totalChunks, Math.max(moovNeedChunks, warmupHeadChunks));
+        if (targetHeadChunks > initialHeadSpan) {
+            ensureRangeCachedSync(entry, initialHeadSpan, targetHeadChunks, epoch, diskWarmLane);
+        }
+        if (!running.get() || shouldYieldWarmup(diskWarmLane)) return;
+
+        long resumeByte = 0L;
+        if (warmupResumeRatio > 0.0001 && warmupResumeRatio < 0.99 && entry.totalSize > moovEnd) {
+            resumeByte = moovEnd + (long) ((entry.totalSize - moovEnd) * warmupResumeRatio);
+        } else if (warmupOffsetBytes > 0L) {
+            resumeByte = Math.max(moovEnd, warmupOffsetBytes + moovEnd);
+        }
+
+        if (resumeByte > 0L && warmupResumeChunks > 0) {
+            long startChunk = Math.max(0L, Math.min(totalChunks - 1, resumeByte / CHUNK_SIZE));
+            int span = Math.max(4, Math.min(20, warmupResumeChunks));
+            long endChunkExcl = Math.min(totalChunks, startChunk + span);
+            if (startChunk > targetHeadChunks && startChunk - targetHeadChunks <= 10) {
+                startChunk = targetHeadChunks;
+            }
+            ensureRangeCachedSync(entry, startChunk, endChunkExcl, epoch, diskWarmLane);
         }
     }
 
-    private void runWarmupPlan(StreamEntry entry, List<Long> targets, long epoch, boolean diskWarmLane) {
-        for (Long idxObj : targets) {
-            if (!running.get()) return;
-            long chunkIdx = idxObj;
-            String cacheKey = entry.key + ":" + chunkIdx;
-            if (cache.containsKey(cacheKey) || hasDiskChunk(entry.key, chunkIdx)) {
+    private void ensureRangeCachedSync(
+        StreamEntry entry,
+        long startChunk,
+        long endChunkExcl,
+        long epoch,
+        boolean diskWarmLane
+    ) {
+        long cur = startChunk;
+        while (cur < endChunkExcl && running.get()) {
+            if (shouldYieldWarmup(diskWarmLane)) return;
+            if (cache.containsKey(entry.key + ":" + cur) || hasDiskChunk(entry.key, cur)) {
+                cur++;
                 continue;
             }
-            if (diskWarmLane) {
-                if (System.currentTimeMillis() - lastActivePlaybackMs.get() < 5000L) {
-                    try {
-                        Thread.sleep(1500L);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-                    if (System.currentTimeMillis() - lastActivePlaybackMs.get() < 5000L) {
-                        return;
-                    }
+            long spanEnd = Math.min(endChunkExcl, cur + WARM_SPAN_CHUNKS);
+            for (long k = cur + 1; k < spanEnd; k++) {
+                if (cache.containsKey(entry.key + ":" + k) || hasDiskChunk(entry.key, k)) {
+                    spanEnd = k;
+                    break;
                 }
-                getChunk(entry, chunkIdx, epoch, chunkIdx < 2, true, true, true);
-            } else {
-                triggerPrefetchChunk(entry, chunkIdx, epoch, chunkIdx < 2, true);
             }
+            int count = (int) (spanEnd - cur);
+            List<PendingChunk> pending = registerSpan(entry, cur, count);
+            if (!pending.isEmpty()) {
+                runRegisteredSpan(entry, pending, epoch, diskWarmLane, true);
+            }
+            cur = spanEnd;
         }
     }
 
@@ -324,29 +444,31 @@ public final class LocalStreamProxy {
     }
 
     private ProbeInfo probeUpstream(String url) {
-        HttpURLConnection conn = null;
-        try {
-            conn = openUpstream(url, "bytes=0-0", 10000);
-            int code = conn.getResponseCode();
-            String ct = conn.getContentType();
-            if (ct == null || !ct.toLowerCase().startsWith("video/")) {
-                ct = "video/mp4";
-            }
-            String cr = conn.getHeaderField("Content-Range");
-            if (cr != null) {
-                Matcher m = CONTENT_RANGE_TOTAL.matcher(cr);
-                if (m.find()) {
-                    long total = Long.parseLong(m.group(1));
-                    if (total > 0) return new ProbeInfo(total, ct);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = openUpstream(url, "bytes=0-0", attempt == 0 ? 4500 : 8000);
+                int code = conn.getResponseCode();
+                String ct = conn.getContentType();
+                if (ct == null || !ct.toLowerCase().startsWith("video/")) {
+                    ct = "video/mp4";
                 }
+                String cr = conn.getHeaderField("Content-Range");
+                if (cr != null) {
+                    Matcher m = CONTENT_RANGE_TOTAL.matcher(cr);
+                    if (m.find()) {
+                        long total = Long.parseLong(m.group(1));
+                        if (total > 0) return new ProbeInfo(total, ct);
+                    }
+                }
+                if (code == 200) {
+                    long cl = conn.getContentLengthLong();
+                    if (cl > 0) return new ProbeInfo(cl, ct);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
             }
-            if (code == 200) {
-                long cl = conn.getContentLengthLong();
-                if (cl > 0) return new ProbeInfo(cl, ct);
-            }
-        } catch (Exception ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
         }
         return new ProbeInfo(0, "video/mp4");
     }
@@ -491,7 +613,7 @@ public final class LocalStreamProxy {
 
             long prevChunk = entry.lastChunkIndex.getAndSet(firstChunk);
             boolean isLargeSeek = prevChunk >= 0
-                && Math.abs(firstChunk - prevChunk) > 6
+                && Math.abs(firstChunk - prevChunk) > 10
                 && firstChunk > 1
                 && firstChunk < totalChunks - 2;
             long epoch = isLargeSeek ? entry.activeEpoch.incrementAndGet() : entry.activeEpoch.get();
@@ -501,23 +623,23 @@ public final class LocalStreamProxy {
                 lastActivePlaybackMs.set(System.currentTimeMillis());
                 long chunkIdx = pos / CHUNK_SIZE;
                 boolean pin = (chunkIdx < 2) || (chunkIdx >= totalChunks - 2);
-                boolean persistHead = chunkIdx < MAX_HEAD_AUTO_PERSIST_CHUNKS;
+                long moovChunks = entry.moovEndByte > 0L
+                    ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (entry.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
+                    : MAX_HEAD_AUTO_PERSIST_CHUNKS;
+                boolean persistHead = chunkIdx < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
 
-                int aheadLimit = chunkIdx <= 1 ? PREFETCH_AHEAD_STARTUP : PREFETCH_AHEAD_STEADY;
-                for (int ahead = 1; ahead <= aheadLimit; ahead++) {
-                    long targetIdx = chunkIdx + ahead;
-                    if (targetIdx < totalChunks && targetIdx * CHUNK_SIZE <= end + (long) aheadLimit * CHUNK_SIZE) {
-                        triggerPrefetchChunk(
-                            entry,
-                            targetIdx,
-                            epoch,
-                            targetIdx >= totalChunks - 2,
-                            targetIdx < MAX_HEAD_AUTO_PERSIST_CHUNKS
-                        );
+                // 距离未缓存区 <= 2 MB 时触发下一段 4 MB 连续预读流
+                long lookAhead = chunkIdx + PREFETCH_TRIGGER_AHEAD;
+                if (lookAhead < totalChunks && lookAhead * CHUNK_SIZE <= end) {
+                    String aheadKey = entry.key + ":" + lookAhead;
+                    if (!cache.containsKey(aheadKey) && !inFlight.containsKey(aheadKey) && !hasDiskChunk(entry.key, lookAhead)) {
+                        int aheadSpan = (int) Math.min(FETCH_SPAN_CHUNKS, totalChunks - lookAhead);
+                        boolean aheadPersist = lookAhead < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
+                        startStreamingSpan(entry, lookAhead, aheadSpan, epoch, false, aheadPersist);
                     }
                 }
 
-                byte[] chunkData = getChunk(entry, chunkIdx, epoch, pin, false, false, persistHead);
+                byte[] chunkData = getChunkForeground(entry, chunkIdx, totalChunks, epoch, pin, persistHead);
                 if (chunkData == null || chunkData.length == 0) {
                     break;
                 }
@@ -533,32 +655,16 @@ public final class LocalStreamProxy {
         } catch (IOException ignored) {
         } catch (Exception ignored) {
         } finally {
-            try {
-                client.close();
-            } catch (IOException ignored) {}
+            try { client.close(); } catch (IOException ignored) {}
         }
     }
 
-    private void triggerPrefetchChunk(
-        final StreamEntry entry,
-        final long chunkIdx,
-        final long epoch,
-        final boolean pin,
-        final boolean persistToDisk
-    ) {
-        final String cacheKey = entry.key + ":" + chunkIdx;
-        if (cache.containsKey(cacheKey) || inFlight.containsKey(cacheKey)) return;
-        if (!pin && entry.activeEpoch.get() != epoch) return;
-        getOrStartChunkTask(entry, chunkIdx, cacheKey, epoch, pin, true, false, persistToDisk);
-    }
-
-    private byte[] getChunk(
+    private byte[] getChunkForeground(
         StreamEntry entry,
         long chunkIdx,
+        long totalChunks,
         long epoch,
         boolean pin,
-        boolean isPrefetch,
-        boolean isDiskWarmup,
         boolean persistToDisk
     ) {
         String cacheKey = entry.key + ":" + chunkIdx;
@@ -571,132 +677,205 @@ public final class LocalStreamProxy {
 
         byte[] diskBytes = tryReadDiskChunk(entry.key, chunkIdx);
         if (diskBytes != null && diskBytes.length > 0) {
-            if (!isDiskWarmup) {
-                cache.put(cacheKey, new CachedChunk(cacheKey, diskBytes, pin));
-                evictIfNeeded();
+            if (chunkIdx == 0L && entry.moovEndByte <= 0L) {
+                entry.moovEndByte = detectMoovEndByte(diskBytes);
             }
+            cache.put(cacheKey, new CachedChunk(cacheKey, diskBytes, pin));
+            evictIfNeeded();
             return diskBytes;
         }
 
-        Future<byte[]> task = getOrStartChunkTask(entry, chunkIdx, cacheKey, epoch, pin, isPrefetch, isDiskWarmup, persistToDisk);
-        try {
-            return task.get();
-        } catch (Exception e) {
-            return null;
+        PendingChunk slot = inFlight.get(cacheKey);
+        if (slot == null) {
+            int maxSpan = (int) Math.min(FETCH_SPAN_CHUNKS, totalChunks - chunkIdx);
+            int span = 1;
+            for (int i = 1; i < maxSpan; i++) {
+                long c = chunkIdx + i;
+                String ck = entry.key + ":" + c;
+                if (cache.containsKey(ck) || inFlight.containsKey(ck) || hasDiskChunk(entry.key, c)) break;
+                span++;
+            }
+            slot = startStreamingSpan(entry, chunkIdx, span, epoch, false, persistToDisk);
+            if (slot == null) {
+                slot = inFlight.get(cacheKey);
+            }
         }
+        if (slot != null) {
+            return slot.awaitResult();
+        }
+        CachedChunk hitNow = cache.get(cacheKey);
+        return hitNow != null ? hitNow.data : tryReadDiskChunk(entry.key, chunkIdx);
     }
 
-    private Future<byte[]> getOrStartChunkTask(
+    private List<PendingChunk> registerSpan(StreamEntry entry, long startChunk, int spanCount) {
+        List<PendingChunk> list = new ArrayList<>(Math.max(1, spanCount));
+        for (int i = 0; i < spanCount; i++) {
+            long idx = startChunk + i;
+            String ck = entry.key + ":" + idx;
+            if (cache.containsKey(ck) || hasDiskChunk(entry.key, idx)) continue;
+            PendingChunk pc = new PendingChunk(idx, ck);
+            if (inFlight.putIfAbsent(ck, pc) == null) {
+                list.add(pc);
+            } else if (!list.isEmpty()) {
+                break;
+            }
+        }
+        return list;
+    }
+
+    private PendingChunk startStreamingSpan(
         final StreamEntry entry,
-        final long chunkIdx,
-        final String cacheKey,
+        final long startChunk,
+        final int spanCount,
         final long epoch,
-        final boolean pin,
-        final boolean isPrefetch,
         final boolean isDiskWarmup,
         final boolean persistToDisk
     ) {
-        FutureTask<byte[]> existing = inFlight.get(cacheKey);
-        if (existing != null) return existing;
-
-        Callable<byte[]> job = new Callable<byte[]>() {
-            @Override
-            public byte[] call() {
-                try {
-                    CachedChunk hit = cache.get(cacheKey);
-                    if (hit != null) {
-                        hit.lastAccessMs = System.currentTimeMillis();
-                        return hit.data;
-                    }
-                    byte[] diskHit = tryReadDiskChunk(entry.key, chunkIdx);
-                    if (diskHit != null && diskHit.length > 0) {
-                        return diskHit;
-                    }
-                    if (isPrefetch && !isDiskWarmup && !pin && entry.activeEpoch.get() != epoch) {
-                        return null;
-                    }
-                    byte[] data = downloadChunkFromUpstream(entry, chunkIdx, isDiskWarmup);
-                    if (data != null && data.length > 0) {
-                        if (persistToDisk) {
-                            writeDiskChunkSafe(entry.key, chunkIdx, data);
-                        }
-                        if (!isDiskWarmup || chunkIdx < 2) {
-                            cache.put(cacheKey, new CachedChunk(cacheKey, data, pin));
-                            evictIfNeeded();
-                        }
-                    }
-                    return data;
-                } finally {
-                    inFlight.remove(cacheKey);
-                }
-            }
-        };
-
-        FutureTask<byte[]> created = new FutureTask<>(job);
-        FutureTask<byte[]> prev = inFlight.putIfAbsent(cacheKey, created);
-        if (prev != null) return prev;
-        ExecutorService pool = isDiskWarmup ? warmPool : (isPrefetch ? bgPool : fgPool);
-        pool.execute(created);
-        return created;
+        if (spanCount <= 0 || !running.get()) return null;
+        final List<PendingChunk> list = registerSpan(entry, startChunk, spanCount);
+        if (list.isEmpty()) return null;
+        PendingChunk first = (list.get(0).idx == startChunk) ? list.get(0) : null;
+        ExecutorService pool = isDiskWarmup ? warmPool : fgPool;
+        pool.execute(() -> runRegisteredSpan(entry, list, epoch, isDiskWarmup, persistToDisk));
+        return first;
     }
 
-    private byte[] downloadChunkFromUpstream(StreamEntry entry, long chunkIdx, boolean isDiskWarmup) {
-        long start = chunkIdx * CHUNK_SIZE;
-        long end = Math.min(entry.totalSize - 1, start + CHUNK_SIZE - 1);
-        if (start > end) return null;
-        String rangeVal = "bytes=" + start + "-" + end;
-        int maxAttempts = isDiskWarmup ? 2 : ATTEMPT_TIMEOUTS_MS.length;
+    private void runRegisteredSpan(
+        StreamEntry entry,
+        List<PendingChunk> list,
+        long epoch,
+        boolean isDiskWarmup,
+        boolean persistToDisk
+    ) {
+        try {
+            int nextPos = 0;
+            int[] timeouts = isDiskWarmup ? WARM_STALL_TIMEOUTS_MS : FG_STALL_TIMEOUTS_MS;
+            int maxAttempts = timeouts.length;
+            int attempt = 0;
 
-        for (int attempt = 0; attempt < maxAttempts; attempt++) {
-            HttpURLConnection conn = null;
-            try {
-                int timeoutMs = ATTEMPT_TIMEOUTS_MS[Math.min(attempt, ATTEMPT_TIMEOUTS_MS.length - 1)];
-                conn = openUpstream(entry.upstreamUrl, rangeVal, timeoutMs);
-                if (attempt > 0) {
-                    conn.setRequestProperty("Connection", "close");
-                }
-                int code = conn.getResponseCode();
-                if (code != 200 && code != 206) {
-                    if (attempt < maxAttempts - 1 && (code >= 500 || code == 429)) {
-                        Thread.sleep(180L * (attempt + 1));
-                        continue;
-                    }
-                    return null;
-                }
-                int expected = (int) (end - start + 1);
-                ByteArrayOutputStream bos = new ByteArrayOutputStream(Math.max(16384, expected));
-                InputStream is = conn.getInputStream();
-                byte[] buf = new byte[32768];
-                int n;
+            while (nextPos < list.size() && attempt < maxAttempts && running.get()) {
+                if (!isDiskWarmup && entry.activeEpoch.get() != epoch) break;
+                if (shouldYieldWarmup(isDiskWarmup)) break;
+
+                long segStartChunk = list.get(nextPos).idx;
+                long segEndChunk = list.get(list.size() - 1).idx;
+                long rangeStart = segStartChunk * CHUNK_SIZE;
+                long rangeEnd = Math.min(entry.totalSize - 1, (segEndChunk + 1) * CHUNK_SIZE - 1);
+                if (rangeStart > rangeEnd) break;
+
+                int stallMs = timeouts[Math.min(attempt, timeouts.length - 1)];
+                boolean progressed = false;
+                HttpURLConnection conn = null;
+
                 try {
-                    while ((n = is.read(buf)) != -1) {
-                        bos.write(buf, 0, n);
+                    conn = openUpstream(entry.upstreamUrl, "bytes=" + rangeStart + "-" + rangeEnd, stallMs);
+                    if (attempt >= 2) {
+                        conn.setRequestProperty("Connection", "close");
+                    }
+                    int code = conn.getResponseCode();
+                    if (code != 200 && code != 206) {
+                        if (attempt < maxAttempts - 1 && (code >= 500 || code == 429)) {
+                            attempt++;
+                            Thread.sleep(180L * attempt);
+                            continue;
+                        }
+                        break;
+                    }
+
+                    InputStream is = conn.getInputStream();
+                    byte[] ioBuf = new byte[65536];
+                    long curChunk = segStartChunk;
+                    int expectedLen = (int) Math.min(CHUNK_SIZE, entry.totalSize - curChunk * CHUNK_SIZE);
+                    byte[] chunkBuf = new byte[expectedLen];
+                    int filled = 0;
+
+                    try {
+                        while (nextPos < list.size() && running.get()) {
+                            if (!isDiskWarmup && entry.activeEpoch.get() != epoch) break;
+                            int n = is.read(ioBuf);
+                            if (n <= 0) break;
+
+                            int off = 0;
+                            while (off < n && nextPos < list.size()) {
+                                int need = expectedLen - filled;
+                                int take = Math.min(need, n - off);
+                                System.arraycopy(ioBuf, off, chunkBuf, filled, take);
+                                filled += take;
+                                off += take;
+
+                                if (filled == expectedLen) {
+                                    PendingChunk pc = list.get(nextPos);
+                                    completeChunk(entry, pc, chunkBuf, isDiskWarmup, persistToDisk);
+                                    nextPos++;
+                                    progressed = true;
+                                    attempt = 0;
+
+                                    if (nextPos < list.size()) {
+                                        curChunk = list.get(nextPos).idx;
+                                        expectedLen = (int) Math.min(CHUNK_SIZE, entry.totalSize - curChunk * CHUNK_SIZE);
+                                        chunkBuf = new byte[expectedLen];
+                                        filled = 0;
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        try { is.close(); } catch (IOException ignored) {}
+                    }
+
+                    if (nextPos < list.size() && filled > 0 && filled == expectedLen) {
+                        PendingChunk pc = list.get(nextPos);
+                        completeChunk(entry, pc, chunkBuf, isDiskWarmup, persistToDisk);
+                        nextPos++;
+                    } else if (nextPos < list.size() && !progressed) {
+                        attempt++;
+                    }
+                } catch (Exception e) {
+                    attempt++;
+                    if (attempt < maxAttempts && running.get()) {
+                        try { Thread.sleep(100L * attempt); } catch (InterruptedException ignored) { break; }
                     }
                 } finally {
-                    is.close();
+                    if (conn != null) conn.disconnect();
                 }
-                byte[] bytes = bos.toByteArray();
-                if (bytes.length > 0) return bytes;
-            } catch (Exception e) {
-                if (attempt < maxAttempts - 1 && running.get()) {
-                    try {
-                        Thread.sleep(100L * (attempt + 1));
-                    } catch (InterruptedException ignored) {
-                        return null;
-                    }
-                }
-            } finally {
-                if (conn != null) conn.disconnect();
+            }
+        } finally {
+            for (PendingChunk pc : list) {
+                pc.complete(null);
+                inFlight.remove(pc.cacheKey);
             }
         }
-        return null;
+    }
+
+    private void completeChunk(
+        StreamEntry entry,
+        PendingChunk pc,
+        byte[] data,
+        boolean isDiskWarmup,
+        boolean persistToDisk
+    ) {
+        if (pc.idx == 0L && entry.moovEndByte <= 0L) {
+            entry.moovEndByte = detectMoovEndByte(data);
+        }
+        long moovChunks = entry.moovEndByte > 0L
+            ? Math.min(MAX_MOOV_PERSIST_CHUNKS, (entry.moovEndByte + CHUNK_SIZE - 1) / CHUNK_SIZE + 1)
+            : 4L;
+        boolean shouldPersist = persistToDisk || pc.idx < Math.max(MAX_HEAD_AUTO_PERSIST_CHUNKS, moovChunks);
+        if (shouldPersist) {
+            writeDiskChunkSafe(entry.key, pc.idx, data);
+        }
+        if (!isDiskWarmup || pc.idx < 4) {
+            cache.put(pc.cacheKey, new CachedChunk(pc.cacheKey, data, pc.idx < 2));
+            evictIfNeeded();
+        }
+        pc.complete(data);
     }
 
     private HttpURLConnection openUpstream(String url, String rangeHeader, int timeoutMs) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setInstanceFollowRedirects(true);
         conn.setRequestMethod("GET");
-        conn.setConnectTimeout(Math.min(timeoutMs, 5000));
+        conn.setConnectTimeout(Math.min(timeoutMs, 4500));
         conn.setReadTimeout(timeoutMs);
         conn.setRequestProperty("User-Agent", LoginActivity.DESKTOP_UA);
         conn.setRequestProperty("Accept-Encoding", "identity");
@@ -775,7 +954,7 @@ public final class LocalStreamProxy {
         if (now - lastDiskEvictMs.get() < 30000L) return;
         if (!diskEvicting.compareAndSet(false, true)) return;
         lastDiskEvictMs.set(now);
-        warmPool.execute(() -> {
+        evictPool.execute(() -> {
             try {
                 File[] files = diskCacheDir.listFiles((dir, name) -> name.endsWith(".chk"));
                 if (files == null || files.length == 0) return;
@@ -884,14 +1063,12 @@ public final class LocalStreamProxy {
 
     public void shutdown() {
         running.set(false);
-        try {
-            serverSocket.close();
-        } catch (IOException ignored) {}
+        try { serverSocket.close(); } catch (IOException ignored) {}
         cache.clear();
         streams.clear();
         clientPool.shutdownNow();
         fgPool.shutdownNow();
-        bgPool.shutdownNow();
         warmPool.shutdownNow();
+        evictPool.shutdownNow();
     }
 }

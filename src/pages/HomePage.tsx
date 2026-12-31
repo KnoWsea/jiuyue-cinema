@@ -31,7 +31,7 @@ import { PetMascot } from '../components/PetMascot';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
-import { estimateResumeByteOffset } from '../engine/hotStreamCache';
+import { estimateResumeByteOffset, estimateResumeRatio } from '../engine/hotStreamCache';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import {
   collectGodEpisodes,
@@ -292,11 +292,13 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     if (!cloudLoggedIn || !topContinueFileId) return;
     const t = window.setTimeout(() => {
+      const ratio = estimateResumeRatio(topContinuePos, topContinueDur);
       const offsetBytes = estimateResumeByteOffset(topContinueSize, topContinuePos, topContinueDur);
-      if (offsetBytes > 2 * 1024 * 1024) {
+      if (ratio > 0.002 && offsetBytes > 1024 * 1024) {
         void prefetchEpisodeStream(topContinueFileId, {
           warmupOffsetBytes: offsetBytes,
-          warmupResumeChunks: 14,
+          warmupResumeRatio: ratio,
+          warmupResumeChunks: 16,
           backgroundPriority: true,
           skipIfDiskCached: true,
         });

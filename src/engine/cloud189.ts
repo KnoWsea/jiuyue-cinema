@@ -49,6 +49,7 @@ interface Cloud189Native {
     warmupHeadChunks?: number;
     warmupOffsetBytes?: number;
     warmupResumeChunks?: number;
+    warmupResumeRatio?: number;
     backgroundPriority?: boolean;
   }): Promise<{ proxyUrl: string; totalSize: number; contentType?: string; cachedHeadChunks?: number }>;
   hasStreamChunks?(options: {
@@ -586,8 +587,10 @@ export interface PrefetchStreamOptions {
   warmupBytes?: boolean;
   /** 落盘预热的片头分片数（每片 512 KB，16 片 = 8 MB ≈ 15～20 秒） */
   warmupHeadChunks?: number;
-  /** 续播点估算字节偏移（用于「继续观看」精准落盘续播位置往后 15～20 秒） */
+  /** 续播点估算字节偏移（兼容旧版，新版优先配合 warmupResumeRatio + moovEndByte 精准定位） */
   warmupOffsetBytes?: number;
+  /** 续播时间比例 (position - 5) / duration，由原生端按 moovEnd + (size - moovEnd) * ratio 精确换算字节 */
+  warmupResumeRatio?: number;
   /** 续播位置起落盘预热的分片数 */
   warmupResumeChunks?: number;
   /** 是否走低优先级后台通道（当前有播放时自动礼让） */
@@ -635,7 +638,7 @@ export async function prefetchEpisodeStream(
   const needDiskWarm =
     Boolean(opts.warmupBytes) ||
     Boolean(opts.warmupHeadChunks && opts.warmupHeadChunks > 0) ||
-    Boolean(opts.warmupOffsetBytes && opts.warmupResumeChunks && opts.warmupResumeChunks > 0);
+    Boolean(opts.warmupResumeChunks && opts.warmupResumeChunks > 0 && (opts.warmupOffsetBytes || opts.warmupResumeRatio));
 
   if (opts.skipIfDiskCached && targetChunks.length > 0) {
     const chk = await Cloud189.hasStreamChunks?.({ key: fileId, chunks: targetChunks });
@@ -655,6 +658,7 @@ export async function prefetchEpisodeStream(
         warmupHeadChunks: opts.warmupHeadChunks || 0,
         warmupOffsetBytes: opts.warmupOffsetBytes || 0,
         warmupResumeChunks: opts.warmupResumeChunks || 0,
+        warmupResumeRatio: opts.warmupResumeRatio || 0,
         backgroundPriority: opts.backgroundPriority ?? true,
       });
       if (prepared?.proxyUrl) {
@@ -675,18 +679,20 @@ export async function prefetchEpisodeStream(
 export async function getPlayableUrl(
   fileId: string,
   forceRefresh = false,
-  opts?: { resumeOffsetBytes?: number }
+  opts?: { resumeOffsetBytes?: number; resumeRatio?: number }
 ): Promise<{ url: string; directUrl: string; kbps?: number }> {
   const entry = await resolvePlayEntry(fileId, forceRefresh);
   try {
     const resumeOff = opts?.resumeOffsetBytes && opts.resumeOffsetBytes > 0 ? Math.floor(opts.resumeOffsetBytes) : 0;
+    const resumeRatio = opts?.resumeRatio && opts.resumeRatio > 0 ? opts.resumeRatio : 0;
     const prepared = await Cloud189.prepareStream?.({
       key: fileId,
       url: entry.directUrl,
       totalSize: entry.totalSize,
       warmup: true,
       warmupOffsetBytes: resumeOff,
-      warmupResumeChunks: resumeOff > 0 ? 4 : 0,
+      warmupResumeRatio: resumeRatio,
+      warmupResumeChunks: resumeOff > 0 || resumeRatio > 0 ? 8 : 0,
       backgroundPriority: false,
     });
     if (prepared?.proxyUrl) {

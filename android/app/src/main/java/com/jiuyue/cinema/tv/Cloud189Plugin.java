@@ -246,36 +246,45 @@ public class Cloud189Plugin extends Plugin {
             return;
         }
         IO.execute(() -> {
-            String current = url;
-            try {
-                for (int i = 0; i < 6; i++) {
-                    JSObject h = new JSObject();
-                    h.put("Range", "bytes=0-0");
-                    HttpURLConnection conn = open(current, "GET", 15000, h);
-                    int code = conn.getResponseCode();
-                    String loc = conn.getHeaderField("Location");
-                    if (code >= 300 && code < 400 && loc != null) {
-                        current = new URL(new URL(current), loc).toString();
+            int[] timeouts = new int[] { 4500, 7500, 12000 };
+            Exception lastErr = null;
+            for (int attempt = 0; attempt < timeouts.length; attempt++) {
+                String current = url;
+                try {
+                    for (int i = 0; i < 6; i++) {
+                        JSObject h = new JSObject();
+                        h.put("Range", "bytes=0-0");
+                        HttpURLConnection conn = open(current, "GET", timeouts[attempt], h);
+                        int code = conn.getResponseCode();
+                        String loc = conn.getHeaderField("Location");
+                        if (code >= 300 && code < 400 && loc != null) {
+                            current = new URL(new URL(current), loc).toString();
+                            conn.disconnect();
+                            continue;
+                        }
+                        String cr = conn.getHeaderField("Content-Range");
                         conn.disconnect();
-                        continue;
+                        JSObject res = new JSObject();
+                        res.put("status", code);
+                        res.put("url", current);
+                        if (cr != null) res.put("contentRange", cr);
+                        if (code == 200 || code == 206) {
+                            call.resolve(res);
+                        } else {
+                            call.reject("播放地址不可用（HTTP " + code + "）", String.valueOf(code));
+                        }
+                        return;
                     }
-                    String cr = conn.getHeaderField("Content-Range");
-                    conn.disconnect();
-                    JSObject res = new JSObject();
-                    res.put("status", code);
-                    res.put("url", current);
-                    if (cr != null) res.put("contentRange", cr);
-                    if (code == 200 || code == 206) {
-                        call.resolve(res);
-                    } else {
-                        call.reject("播放地址不可用（HTTP " + code + "）", String.valueOf(code));
-                    }
+                    call.reject("跳转次数过多");
                     return;
+                } catch (Exception e) {
+                    lastErr = e;
+                    if (attempt < timeouts.length - 1) {
+                        try { Thread.sleep(120L * (attempt + 1)); } catch (InterruptedException ignored) {}
+                    }
                 }
-                call.reject("跳转次数过多");
-            } catch (Exception e) {
-                call.reject("解析播放地址失败：" + e.getMessage());
             }
+            call.reject("解析播放地址失败：" + (lastErr != null ? lastErr.getMessage() : "未知错误"));
         });
     }
 
@@ -321,6 +330,7 @@ public class Cloud189Plugin extends Plugin {
         }
         long knownTotalSize = 0L;
         long warmupOffset = 0L;
+        double warmupResumeRatio = 0.0;
         try {
             Object rawTs = call.getData().opt("totalSize");
             if (rawTs instanceof Number) {
@@ -330,9 +340,14 @@ public class Cloud189Plugin extends Plugin {
             if (rawOff instanceof Number) {
                 warmupOffset = ((Number) rawOff).longValue();
             }
+            Object rawRatio = call.getData().opt("warmupResumeRatio");
+            if (rawRatio instanceof Number) {
+                warmupResumeRatio = ((Number) rawRatio).doubleValue();
+            }
         } catch (Exception ignored) {}
         final long totalSizeArg = knownTotalSize;
         final long warmupOffsetArg = warmupOffset;
+        final double warmupRatioArg = warmupResumeRatio;
         final boolean warmup = Boolean.TRUE.equals(call.getBoolean("warmup", false));
         final int warmupHeadChunks = call.getInt("warmupHeadChunks", 0);
         final int warmupResumeChunks = call.getInt("warmupResumeChunks", 0);
@@ -349,7 +364,8 @@ public class Cloud189Plugin extends Plugin {
                     warmupHeadChunks,
                     warmupOffsetArg,
                     warmupResumeChunks,
-                    backgroundPriority
+                    backgroundPriority,
+                    warmupRatioArg
                 );
                 JSObject res = new JSObject();
                 res.put("proxyUrl", r.proxyUrl);

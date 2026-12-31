@@ -22,7 +22,7 @@ import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
-import { estimateResumeByteOffset } from '../engine/hotStreamCache';
+import { estimateResumeByteOffset, estimateResumeRatio } from '../engine/hotStreamCache';
 import {
   getCachedEpisodeDuration,
   probeEpisodeDuration,
@@ -430,11 +430,13 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   useEffect(() => {
     if (!resumeFileId) return;
     const t = window.setTimeout(() => {
+      const ratio = estimateResumeRatio(resumeEpPos, resumeEpDur);
       const offsetBytes = estimateResumeByteOffset(resumeEpSize, resumeEpPos, resumeEpDur);
-      if (offsetBytes > 2 * 1024 * 1024) {
+      if (ratio > 0.002 && offsetBytes > 1024 * 1024) {
         void prefetchEpisodeStream(resumeFileId, {
           warmupOffsetBytes: offsetBytes,
-          warmupResumeChunks: 14,
+          warmupResumeRatio: ratio,
+          warmupResumeChunks: 16,
           backgroundPriority: true,
           skipIfDiskCached: true,
         });

@@ -46,7 +46,7 @@ import {
   type DlnaDevice,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
-import { estimateResumeByteOffset } from '../engine/hotStreamCache';
+import { estimateResumeByteOffset, estimateResumeRatio } from '../engine/hotStreamCache';
 import {
   PRESET_MOMENT_STAMPS,
   getEpisodeMoments,
@@ -575,6 +575,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     resumePosRef.current = resumeAt;
     try {
       const meta = episodeMetaRef.current;
+      const resumeRatio =
+        meta && meta.fileId === targetFileId
+          ? estimateResumeRatio(resumeAt, meta.duration)
+          : 0;
       const resumeOffsetBytes =
         meta && meta.fileId === targetFileId
           ? estimateResumeByteOffset(meta.size, resumeAt, meta.duration)
@@ -582,7 +586,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       const res = await getPlayableUrl(
         targetFileId,
         forceRefresh,
-        resumeOffsetBytes > 2 * 1024 * 1024 ? { resumeOffsetBytes } : undefined
+        resumeRatio > 0.002 || resumeOffsetBytes > 1024 * 1024
+          ? { resumeOffsetBytes, resumeRatio }
+          : undefined
       );
       setStreamUrl(res.url);
     } catch (err) {
