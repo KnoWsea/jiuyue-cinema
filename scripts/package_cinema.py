@@ -159,11 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全新左右滑动 3 Tab 影院排版 + 定制系列/电视台海报（v2.2.1）"
+        title = "精简电视台页首屏排版（v2.2.2）"
         notes = [
-            "首页重塑为支持左右滑动切换的 3 大 Tab 页：第 1 页「片库」（下饭抽一集 · 继续观看 · 最新入库 · 我的片库），第 2 页「系列」，第 3 页「电视台」",
-            "全新手绘定制 11 张 16:9 电影感海报：6 大精选主题宇宙系列与 5 大四宝电视台频道专属视觉大厅，卡片质感与可读性大幅提升",
-            "精简清爽：移除四宝装扮、观影报告长图与遥控器入口，搜索栏内嵌紧凑「搜台词」按钮，手机/投影仪/电脑三端免重装极速热更新",
+            "移除电视台 Tab 页中间冗余的「四宝电视台 · 24H 轮播」介绍横幅，切到电视台直接完整呈现精选频道大海报",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全新 3 Tab 影院大屏排版 + 定制系列/电视台海报（v2.2.1）"
+        title = "精简电视台页大屏首屏排版（v2.2.2）"
         notes = [
-            "首页重构为清晰 3 Tab 大屏布局：「片库」（下饭抽一集 · 继续观看 · 最新入库 · 我的片库）、「系列」（6 大定制海报合集）、「电视台」（5 频道直播大厅）",
-            "移除四宝装扮、观影报告与遥控器配对入口，界面更纯粹；搜索栏方向右键直达「搜台词」，免重装极速热更新",
+            "移除电视台 Tab 页顶部冗余介绍横幅，切换后直接展示 5 大频道定制海报卡",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
