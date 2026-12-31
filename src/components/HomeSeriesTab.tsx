@@ -49,7 +49,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
 }) => {
   return (
     <div className="space-y-6">
-      {/* 🎬 6 大精选主题宇宙系列（定制电影感插画海报墙） */}
+      {/* 🎬 15 大精选主题宇宙系列（定制电影感插画海报墙） */}
       <section className="space-y-3.5">
         <div className="flex items-end justify-between gap-2">
           <div>
@@ -83,7 +83,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                 : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 md:gap-4'
             }
           >
-            {universeCollections.map((col) => {
+            {universeCollections.map((col, colIdx) => {
               const focusKey = `series:${col.id}`;
               const refs: PlaylistEpisodeRef[] = col.items.map((r) => ({
                 rootId: r.show.root.id,
@@ -126,7 +126,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                     src={col.artImage}
                     alt={col.title}
                     draggable={false}
-                    loading="eager"
+                    loading={colIdx < 6 ? 'eager' : 'lazy'}
                     className="absolute inset-0 h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                   />
 

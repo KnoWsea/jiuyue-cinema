@@ -159,11 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "台词索引提速与失败明细可视化修复（v2.2.4）"
+        title = "精选主题系列重磅扩容至 15 大主题宇宙 + 专属电影海报墙（v2.2.5）"
         notes = [
-            "修复「搜台词」构建索引遇到天翼云盘存储节点 503 维护或已去重旧集 404 时静默卡住、耗时长且不报错的问题（503/404 均秒级快速识别，不再白等 24 秒跳转重试）",
-            "新增「暂无法拉取剧集明细」折叠卡片与一键「重试失败 / 立即刷新片库」按钮，清楚展示具体哪部剧哪一集因何失败，节点恢复后一键补齐",
-            "修复台词索引在剧集替换/去重后计数失准与串行落盘稳定性，自动清理失效旧缓存并过滤已删除剧集的死链搜索结果",
+            "精选主题系列由 6 个重磅扩容至 15 大跨综艺主题宇宙：新增透明 KTV 飙歌、大胃王深夜美食、连环机关整蛊、猎人极限生存、环游世界远征、一流盲测鉴定、萌娃情侣高甜、动物奇遇萌宠、高空极限运动会",
+            "全新 9 张同风格 16:9 暗黑电影感定制插画海报，支持手机/投影仪/桌面三端浏览与一键顺序连播",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "台词索引提速与失败明细可视化修复（v2.2.4）"
+        title = "精选主题系列扩容至 15 大主题宇宙（v2.2.5）"
         notes = [
-            "修复「搜台词」构建索引遇到天翼云盘 503 节点维护或已去重旧集时静默卡住的问题，快速识别并展示失败剧集明细与一键重试入口",
-            "优化大库台词索引串行落盘稳定性，自动清理失效旧记录",
+            "精选主题系列重磅扩容至 15 大主题宇宙，新增 9 张 16:9 专属电影感插画海报，投影仪 3 列 5 行齐整排版",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

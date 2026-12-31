@@ -337,10 +337,127 @@ export function buildUniverseCollections(
       artImage: './art/series-holiday.jpg',
       match: (r) => {
         const text = `${r.episode.title} ${r.episode.fileName}`;
-        if (/新春|新年|元旦|跨年|圣诞|年末|岁末/.test(text)) return true;
+        if (/新春|新年|元旦|跨年|圣诞|年末|岁末|大晦日/.test(text)) return true;
         const d = parseEpisodeAirDate(r.episode);
         return Boolean(d && ((d.month === 12 && d.day >= 23) || (d.month === 1 && d.day <= 4)));
       },
+    },
+    {
+      id: 'ktv_music',
+      emoji: '🎤',
+      title: '透明 KTV & 飙歌名场面',
+      subtitle: '街头透明KTV 路人封神开嗓 · 大咖隐藏飙歌高燃回',
+      accentFrom: '#DB2777',
+      accentTo: '#4C1D95',
+      artImage: './art/series-ktv.jpg',
+      match: (r) =>
+        /透明KTV|KTV|卡拉OK|唱歌|飙歌|合唱|歌王|歌声|歌手|演唱会|神曲|弹唱|清唱|声乐|乐队|名曲|麦霸|歌喉/i.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
+    },
+    {
+      id: 'food_feast',
+      emoji: '🍜',
+      title: '大胃王 & 深夜美食图鉴',
+      subtitle: '大胃王极限激战 · 拉面和牛盲吃 · 激辣与暗黑料理',
+      accentFrom: '#D97706',
+      accentTo: '#7C2D12',
+      artImage: './art/series-food.jpg',
+      match: (r) =>
+        /大胃王|美食|拉面|寿司|烤肉|料理|厨师|做饭|餐厅|吃货|试吃|激辣|变态辣|超辣|火锅|甜品|点餐|味觉|品酒|红酒|和牛|便当|炒饭|自助餐|食堂|吃播/.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
+    },
+    {
+      id: 'extreme_prank',
+      emoji: '💣',
+      title: '连环机关 & 爆笑整蛊王',
+      subtitle: '整人大赏与整人 GP 连环陷阱 · 绕口令炸弹 · 谐星大型翻车',
+      accentFrom: '#DC2626',
+      accentTo: '#7F1D1D',
+      artImage: './art/series-prank.jpg',
+      match: (r) =>
+        /整蛊|套路|机关|陷阱|炸弹|史莱姆|恶搞|大整|小黑|安田|掉坑|水炮|秒杀整蛊|连环整蛊|绕口令/.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
+    },
+    {
+      id: 'hunter_survival',
+      emoji: '🕶️',
+      title: '猎人追击 & 极限生存战',
+      subtitle: '全员逃走中黑衣猎人围捕 · 密室铁笼极限逃脱',
+      accentFrom: '#0284C7',
+      accentTo: '#1E293B',
+      artImage: './art/series-survival.jpg',
+      match: (r) =>
+        /猎人|逃走中|逃亡|追击|赏金|自首|密告|背叛|鬼抓人|捉迷藏|密室|生存战|生存挑战|生存大赛/.test(
+          `${r.episode.title} ${r.episode.fileName} ${r.showTitle}`
+        ),
+    },
+    {
+      id: 'world_adventure',
+      emoji: '🌍',
+      title: '环游世界 & 秘境大远征',
+      subtitle: '踏遍极地丛林与异国风情 · 世界尽头Q 与海外国际 SP',
+      accentFrom: '#059669',
+      accentTo: '#1E3A8A',
+      artImage: './art/series-world.jpg',
+      match: (r) =>
+        /世界尽头|海外|国际SP|欧洲|美国|非洲|巴西|英国|法国|意大利|德国|澳洲|澳大利亚|印度|泰国|菲律宾|柬埔寨|蒙古|夏威夷|极地|秘境|南极|北极|丛林|海岛|无人岛|沙漠|雪山|远征|探险|环游/i.test(
+          `${r.episode.title} ${r.episode.fileName} ${r.showTitle}`
+        ),
+    },
+    {
+      id: 'taste_ranking',
+      emoji: '🍷',
+      title: '一流盲测 & 真假大鉴定',
+      subtitle: '艺人等级鉴定连胜传说 · 顶级食材与都市传说真假盲测',
+      accentFrom: '#B45309',
+      accentTo: '#581C87',
+      artImage: './art/series-ranking.jpg',
+      match: (r) =>
+        /等级鉴定|格付|一流|二流|三流|GACKT|连胜|盲测|品鉴|真假|鉴赏|测谎|心理测试/i.test(
+          `${r.episode.title} ${r.episode.fileName} ${r.showTitle}`
+        ),
+    },
+    {
+      id: 'kids_romance',
+      emoji: '💝',
+      title: '萌娃亲子 & 情侣高甜回',
+      subtitle: '萌娃忍零食考验 · 夫妻秘密告白 · 新婚求婚温情笑泪回',
+      accentFrom: '#E11D48',
+      accentTo: '#831843',
+      artImage: './art/series-family.jpg',
+      match: (r) =>
+        /萌娃|孩子|小孩|小学生|儿童|亲子|夫妻|情侣|老公|老婆|女友|男友|求婚|结婚|新婚|婚礼|恋爱|相亲|告白|初恋/.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
+    },
+    {
+      id: 'animals_wild',
+      emoji: '🐾',
+      title: '动物奇遇 & 萌宠猛兽录',
+      subtitle: '妖猫岛整蛊 · 狗狗智商考验 · 海洋海豚与野兽大奇遇',
+      accentFrom: '#0D9488',
+      accentTo: '#134E4A',
+      artImage: './art/series-animals.jpg',
+      match: (r) =>
+        /狗|猫|动物|熊|猴|蛇|企鹅|鲨鱼|大象|猛兽|鳄鱼|海豚|蜘蛛|老鼠|老虎|狮子|宠物|汪|喵|熊猫|羊驼|恐龙|浣熊/.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
+    },
+    {
+      id: 'sports_arena',
+      emoji: '🏆',
+      title: '高空极限 & 爆笑运动会',
+      subtitle: '40米蹦极记忆战 · 热血格斗摔角 · 谐星体能爆笑乱斗',
+      accentFrom: '#EA580C',
+      accentTo: '#1E3A8A',
+      artImage: './art/series-sports.jpg',
+      match: (r) =>
+        /运动会|短跑|马拉松|拳击|摔角|相扑|足球|棒球|篮球|乒乓|排球|游泳|跳水|蹦极|高空|肌肉|健身|体能|赛跑|奥运|金牌|躲避球|拔河|格斗/.test(
+          `${r.episode.title} ${r.episode.fileName}`
+        ),
     },
   ];
 
