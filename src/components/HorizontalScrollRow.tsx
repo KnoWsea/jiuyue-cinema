@@ -40,6 +40,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
 
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
+  const [hasOverflow, setHasOverflow] = useState(false);
   const [dragging, setDragging] = useState(false);
 
   const dragRef = useRef({
@@ -61,6 +62,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
     const el = localRef.current;
     if (!el || !desktop) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
+    setHasOverflow(maxScroll > 8);
     setCanLeft(el.scrollLeft > 8);
     setCanRight(maxScroll - el.scrollLeft > 8);
   }, [desktop]);
@@ -155,24 +157,25 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
 
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
 
+      // 没有出现横向滚动条（内容未超出宽度）时，彻底放行滚轮让外层页面正常上下滚动
+      if (maxScroll <= 8) return;
+
       if (lockWheel) {
-        // 锁定模式：只要本行存在横向滚动条（maxScroll > 1），鼠标停留在本区域内时滚轮仅控制左右滑动，
+        // 锁定模式：存在横向滚动条时，鼠标停留在本区域内滚轮仅控制左右滑动，
         // 即使滑到最左端或最右端也绝不穿透触发整个页面上下滚动
-        if (maxScroll > 1) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (pixelDelta !== 0) {
-            const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
-            if (next !== el.scrollLeft) {
-              el.scrollLeft = next;
-              updateEdges();
-            }
+        e.preventDefault();
+        e.stopPropagation();
+        if (pixelDelta !== 0) {
+          const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
+          if (next !== el.scrollLeft) {
+            el.scrollLeft = next;
+            updateEdges();
           }
         }
         return;
       }
 
-      if (maxScroll <= 4 || pixelDelta === 0) return;
+      if (pixelDelta === 0) return;
       const atStart = el.scrollLeft <= 1 && pixelDelta < 0;
       const atEnd = el.scrollLeft >= maxScroll - 1 && pixelDelta > 0;
       // 非锁定模式下，滚到头时放行页面正常上下滚，否则仅横向滚动并阻止页面上下滚动
@@ -216,9 +219,9 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
         onMouseLeave={endDrag}
         onClickCapture={handleClickCapture}
         onDragStart={(e) => e.preventDefault()}
-        className={`${className} ${desktop ? 'desktop-hscroll select-none' : ''} ${
-          lockWheel ? 'overscroll-contain' : ''
-        } ${dragging ? 'cursor-grabbing' : desktop ? 'cursor-grab' : ''}`}
+        className={`${className} ${desktop && hasOverflow ? 'desktop-hscroll select-none' : ''} ${
+          lockWheel && hasOverflow ? 'overscroll-x-contain' : ''
+        } ${dragging ? 'cursor-grabbing' : desktop && hasOverflow ? 'cursor-grab' : ''}`}
       >
         {children}
       </div>

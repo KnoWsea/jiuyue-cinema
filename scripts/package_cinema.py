@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "桌面版横向滚轮防穿透锁死：滑到头不触发页面滚动（v2.0.7）"
+        title = "桌面端智能滚轮锁：仅在存在横向滚动条时拦截（v2.0.8）"
         notes = [
-            "桌面端所有横向滚动区域（继续观看、最近上新、神回精选、演职员、季次与选集栏）滑到最左/最右端时不再穿透触发整个页面上下滚动",
-            "全部弹窗与抽屉列表同步启用滚动边界锁定（overscroll-contain），滑到顶/底不带动外层页面滚动",
+            "修复无横向滚动条的区域（如少数演职员、季次标签栏）因 overscroll-contain 误拦截页面上下滚轮的问题",
+            "仅在横向内容实际超出并出现进度条时锁定滚轮防穿透，未超出区域完全放行页面自然上下滚动",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "横向滚动区域与弹窗滚动边界锁定（v2.0.7）"
+        title = "智能滚轮边界锁优化（v2.0.8）"
         notes = [
-            "统一所有横向滑块与弹窗抽屉的滚轮边界隔离，滑到头不穿透带动外层页面滚动",
+            "仅在横向行实际存在滚动条时拦截滚轮，无滚动条区域正常放行页面上下滚动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
