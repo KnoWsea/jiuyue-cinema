@@ -6,9 +6,10 @@ import App from './App';
 import './index.css';
 
 if (Capacitor.isNativePlatform()) {
+  const sysDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
-  StatusBar.setBackgroundColor({ color: '#FFF9F1' }).catch(() => {});
-  StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+  StatusBar.setBackgroundColor({ color: sysDark ? '#101A26' : '#F5F2EC' }).catch(() => {});
+  StatusBar.setStyle({ style: sysDark ? Style.Dark : Style.Light }).catch(() => {});
 } else if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

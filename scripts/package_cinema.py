@@ -159,9 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "精简电视台页首屏排版（v2.2.2）"
+        title = "全新白天/深夜主题（跟随系统）+ 弹窗排版与返回原位全对齐（v2.2.3）"
         notes = [
-            "移除电视台 Tab 页中间冗余的「四宝电视台 · 24H 轮播」介绍横幅，切到电视台直接完整呈现精选频道大海报",
+            "新增「白天 / 深夜 / 跟随系统」外观主题切换（设置页可随时切换；手机默认跟随系统自动切换白天浅色与夜里深夜版，状态栏同步反色，播放页与详情页保持沉浸暗黑）",
+            "修复系列合集、搜台词、选台、目录与名场面弹窗顶部受挤压问题，标题与连播按钮舒展清晰不裁切",
+            "全 App 返回原位对齐：从系列/片单弹窗、搜台词弹窗、电视台或详情页点进播放再退出，精准回到原弹窗、原 Tab 与原滚动位置",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "精简电视台页大屏首屏排版（v2.2.2）"
+        title = "外观主题切换 + 弹窗排版与返回原位全对齐（v2.2.3）"
         notes = [
-            "移除电视台 Tab 页顶部冗余介绍横幅，切换后直接展示 5 大频道定制海报卡",
+            "设置页新增「跟随系统 / 白天 / 深夜」外观主题切换（投影仪跟随系统默认保持护眼深夜版，也可手动切换白天版）",
+            "修复系列合集、搜台词等弹窗顶部挤压问题，并统一对齐系列弹窗、搜台词、电视台与详情页点进播放退出后的精准原位还原",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

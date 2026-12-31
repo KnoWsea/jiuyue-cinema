@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   DEFAULT_SYNC_REPO,
   fetchSharedCloudSession,
@@ -117,6 +118,7 @@ interface SharedCloudSyncState {
 
 const DEFAULT_PREFS: CinemaPrefs = {
   displayMode: 'auto',
+  themeMode: 'system',
   episodeSortDesc: false,
   autoNext: true,
   subtitleSize: 'medium',
@@ -156,25 +158,56 @@ export interface CoverCacheJobState {
 
 export type HomeSubTab = 'home' | 'series' | 'tv';
 
+export interface HomeReturnModalSnapshot {
+  kind: 'universe' | 'playlist' | 'subtitle';
+  id?: string;
+  query?: string;
+  scrollTop?: number;
+  focusItemKey?: string;
+}
+
 export interface HomeReturnSnapshot {
   scrollY: number;
   searchQuery: string;
   focusKey: string;
   subTab?: HomeSubTab;
+  modal?: HomeReturnModalSnapshot | null;
+  pendingRestore: boolean;
+}
+
+export interface ShowReturnSnapshot {
+  rootId: string;
+  scrollY: number;
+  seasonKey: string;
+  epFilter: 'all' | 'unwatched' | 'both_unwatched' | 'god';
+  epSearchQuery: string;
+  focusFileId?: string;
+  momentsOpen?: boolean;
+  momentsScrollTop?: number;
   pendingRestore: boolean;
 }
 
 interface CinemaContextValue {
   // 环境与路由
   isTv: boolean;
+  resolvedTheme: 'light' | 'dark';
   deviceModel: string;
   route: Route;
   navigate: (next: Route) => void;
   goBack: () => boolean;
   switchTab: (tab: 'home' | 'library' | 'mine') => void;
-  saveHomeReturnState: (patch: { scrollY?: number; searchQuery?: string; focusKey?: string; subTab?: HomeSubTab }) => void;
+  saveHomeReturnState: (patch: {
+    scrollY?: number;
+    searchQuery?: string;
+    focusKey?: string;
+    subTab?: HomeSubTab;
+    modal?: HomeReturnModalSnapshot | null;
+  }) => void;
   peekHomeReturnState: () => HomeReturnSnapshot | null;
   consumeHomeReturnState: () => void;
+  saveShowReturnState: (patch: Omit<ShowReturnSnapshot, 'pendingRestore'>) => void;
+  peekShowReturnState: (rootId: string) => ShowReturnSnapshot | null;
+  consumeShowReturnState: (rootId: string) => void;
 
   // 天翼云盘会话与 30 天有效期追踪（支持家庭私有仓加密共享登录态）
   authStatus: 'checking' | 'logged_in' | 'logged_out';
@@ -276,6 +309,10 @@ const CinemaContext = createContext<CinemaContextValue | null>(null);
 export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [detectedTv, setDetectedTv] = useState(false);
   const [deviceModel, setDeviceModel] = useState('');
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
   const [prefs, setPrefs] = useState<CinemaPrefs>(() => ({
     ...DEFAULT_PREFS,
     ...loadJson<Partial<CinemaPrefs>>(PREFS_KEY, {}),
@@ -286,6 +323,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const routeStackRef = useRef(routeStack);
   routeStackRef.current = routeStack;
   const homeReturnRef = useRef<HomeReturnSnapshot | null>(null);
+  const showReturnMapRef = useRef<Record<string, ShowReturnSnapshot>>({});
 
   // 天翼云盘状态 + 30天有效期元数据（本地已有未过期 30 天会话时乐观秒显缓存片库，后台静默校验）
   const [authStatus, setAuthStatus] = useState<'checking' | 'logged_in' | 'logged_out'>(() => {
@@ -555,6 +593,59 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const isTv = useMemo(() => IS_TV_EDITION || detectedTv, [detectedTv]);
+  const themeMode = prefs.themeMode || 'system';
+  const resolvedTheme: 'light' | 'dark' =
+    themeMode === 'light'
+      ? 'light'
+      : themeMode === 'dark'
+        ? 'dark'
+        : isTv
+          ? 'dark'
+          : systemPrefersDark
+            ? 'dark'
+            : 'light';
+
+  // 实时监听手机/系统深浅色模式切换（含切后台改系统主题再切回 App 的即时同步）
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncSystem = () => setSystemPrefersDark(mq.matches);
+    syncSystem();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncSystem);
+    } else if (typeof mq.addListener === 'function') {
+      mq.addListener(syncSystem);
+    }
+    const onResume = () => syncSystem();
+    window.addEventListener('jyc-app-resume', onResume);
+    document.addEventListener('visibilitychange', onResume);
+    return () => {
+      if (typeof mq.removeEventListener === 'function') {
+        mq.removeEventListener('change', syncSystem);
+      } else if (typeof mq.removeListener === 'function') {
+        mq.removeListener(syncSystem);
+      }
+      window.removeEventListener('jyc-app-resume', onResume);
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, []);
+
+  // 应用白天/深夜主题类并同步手机顶部状态栏颜色与图标反色
+  useEffect(() => {
+    const isLight = resolvedTheme === 'light';
+    document.documentElement.classList.toggle('theme-light', isLight);
+    document.documentElement.style.colorScheme = resolvedTheme;
+
+    const topIsDark = !isLight || route.name === 'player' || route.name === 'show';
+    const barHex = topIsDark ? '#101A26' : '#F5F2EC';
+    const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.content = barHex;
+
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setBackgroundColor({ color: barHex }).catch(() => {});
+      StatusBar.setStyle({ style: topIsDark ? Style.Dark : Style.Light }).catch(() => {});
+    }
+  }, [resolvedTheme, route.name]);
 
   // TV 模式下每次切换路由自动聚焦第一个可聚焦控件（若返回首页且有待恢复的点击卡片，交给 HomePage 精准定位）
   useEffect(() => {
@@ -587,7 +678,13 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const saveHomeReturnState = useCallback(
-    (patch: { scrollY?: number; searchQuery?: string; focusKey?: string; subTab?: HomeSubTab }) => {
+    (patch: {
+      scrollY?: number;
+      searchQuery?: string;
+      focusKey?: string;
+      subTab?: HomeSubTab;
+      modal?: HomeReturnModalSnapshot | null;
+    }) => {
       const sy =
         typeof patch.scrollY === 'number'
           ? patch.scrollY
@@ -597,6 +694,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchQuery: patch.searchQuery ?? homeReturnRef.current?.searchQuery ?? '',
         focusKey: patch.focusKey ?? homeReturnRef.current?.focusKey ?? '',
         subTab: patch.subTab ?? homeReturnRef.current?.subTab ?? 'home',
+        modal: patch.modal === undefined ? null : patch.modal,
         pendingRestore: true,
       };
     },
@@ -607,7 +705,26 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const consumeHomeReturnState = useCallback(() => {
     if (homeReturnRef.current) {
-      homeReturnRef.current = { ...homeReturnRef.current, pendingRestore: false };
+      homeReturnRef.current = { ...homeReturnRef.current, modal: null, pendingRestore: false };
+    }
+  }, []);
+
+  const saveShowReturnState = useCallback((patch: Omit<ShowReturnSnapshot, 'pendingRestore'>) => {
+    showReturnMapRef.current[patch.rootId] = {
+      ...patch,
+      scrollY: Math.max(0, patch.scrollY),
+      pendingRestore: true,
+    };
+  }, []);
+
+  const peekShowReturnState = useCallback((rootId: string): ShowReturnSnapshot | null => {
+    return showReturnMapRef.current[rootId] || null;
+  }, []);
+
+  const consumeShowReturnState = useCallback((rootId: string) => {
+    const existing = showReturnMapRef.current[rootId];
+    if (existing) {
+      showReturnMapRef.current[rootId] = { ...existing, pendingRestore: false };
     }
   }, []);
 
@@ -2275,6 +2392,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const value: CinemaContextValue = {
     isTv,
+    resolvedTheme,
     deviceModel,
     route,
     navigate,
@@ -2283,6 +2401,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     saveHomeReturnState,
     peekHomeReturnState,
     consumeHomeReturnState,
+    saveShowReturnState,
+    peekShowReturnState,
+    consumeShowReturnState,
     authStatus,
     user,
     cloudSession,

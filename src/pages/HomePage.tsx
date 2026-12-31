@@ -106,7 +106,7 @@ export const HomePage: React.FC = () => {
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const topTabBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
-  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState(() => {
@@ -124,8 +124,17 @@ export const HomePage: React.FC = () => {
   const [coverBtnHovered, setCoverBtnHovered] = useState(false);
   const [gachaOpen, setGachaOpen] = useState(false);
   const [subSearchOpen, setSubSearchOpen] = useState(false);
+  const [subSearchRestore, setSubSearchRestore] = useState<{
+    query?: string;
+    scrollTop?: number;
+    hitKey?: string | null;
+  }>({});
   const [activeUniverse, setActiveUniverse] = useState<UniverseCollection | null>(null);
   const [activePlaylist, setActivePlaylist] = useState<FamilyPlaylist | null>(null);
+  const [collectionModalRestore, setCollectionModalRestore] = useState<{
+    scrollTop?: number;
+    fileId?: string | null;
+  }>({});
   const [recentSortMode, setRecentSortMode] = useState<'upload' | 'aired'>('upload');
 
   const activeTabIdx = HOME_TABS.findIndex((t) => t.id === subTab);
@@ -298,10 +307,42 @@ export const HomePage: React.FC = () => {
     [navigate, saveHomeReturnState, searchQuery, subTab]
   );
 
-  // 从详情页 / 播放页返回首页时，自动恢复原来所在的 Tab 页、滚动位置与点击态
+  // 从详情页 / 播放页返回首页时，自动恢复原来所在的 Tab 页、滚动位置、弹窗现场与点击态
   useLayoutEffect(() => {
     const snap = peekHomeReturnState();
     if (!snap?.pendingRestore) return;
+
+    const modalSnap = snap.modal || null;
+    let restoredModal = false;
+    if (modalSnap?.kind === 'universe' && modalSnap.id) {
+      const matched = universeCollections.find((c) => c.id === modalSnap.id);
+      if (matched) {
+        setCollectionModalRestore({
+          scrollTop: modalSnap.scrollTop,
+          fileId: modalSnap.focusItemKey || null,
+        });
+        setActiveUniverse(matched);
+        restoredModal = true;
+      }
+    } else if (modalSnap?.kind === 'playlist' && modalSnap.id) {
+      const matched = activeFamilyPlaylists.find((p) => p.id === modalSnap.id);
+      if (matched) {
+        setCollectionModalRestore({
+          scrollTop: modalSnap.scrollTop,
+          fileId: modalSnap.focusItemKey || null,
+        });
+        setActivePlaylist(matched);
+        restoredModal = true;
+      }
+    } else if (modalSnap?.kind === 'subtitle') {
+      setSubSearchRestore({
+        query: modalSnap.query || '',
+        scrollTop: modalSnap.scrollTop,
+        hitKey: modalSnap.focusItemKey || null,
+      });
+      setSubSearchOpen(true);
+      restoredModal = true;
+    }
 
     const applyScroll = (y: number) => {
       window.scrollTo(0, y);
@@ -313,34 +354,36 @@ export const HomePage: React.FC = () => {
       if (snap.scrollY > 0) {
         applyScroll(snap.scrollY);
       }
-      const targetEl = snap.focusKey ? cardRefs.current[snap.focusKey] : null;
-      if (targetEl) {
-        const rect = targetEl.getBoundingClientRect();
-        const vh = window.innerHeight || 720;
-        if (rect.top < 36 || rect.bottom > vh - 56) {
-          const curY = Math.max(
-            window.scrollY || 0,
-            document.documentElement.scrollTop || 0,
-            document.body.scrollTop || 0
-          );
-          const desiredY = Math.max(0, curY + rect.top - Math.round(vh * 0.32));
-          applyScroll(desiredY);
-        }
-        const hRow = targetEl.closest<HTMLElement>('[data-tv-row="true"]');
-        if (hRow && hRow.scrollWidth > hRow.clientWidth + 4) {
-          const maxLeft = Math.max(0, hRow.scrollWidth - hRow.clientWidth);
-          const centered = targetEl.offsetLeft + targetEl.offsetWidth / 2 - hRow.clientWidth / 2;
-          hRow.scrollLeft = Math.max(0, Math.min(maxLeft, centered));
-        }
-        if (isTv) {
-          targetEl.focus({ preventScroll: true });
-          const prevs = document.getElementsByClassName('tv-focused');
-          for (let i = prevs.length - 1; i >= 0; i--) {
-            if (prevs[i] !== targetEl) prevs[i].classList.remove('tv-focused');
+      if (!restoredModal) {
+        const targetEl = snap.focusKey ? cardRefs.current[snap.focusKey] : null;
+        if (targetEl) {
+          const rect = targetEl.getBoundingClientRect();
+          const vh = window.innerHeight || 720;
+          if (rect.top < 36 || rect.bottom > vh - 56) {
+            const curY = Math.max(
+              window.scrollY || 0,
+              document.documentElement.scrollTop || 0,
+              document.body.scrollTop || 0
+            );
+            const desiredY = Math.max(0, curY + rect.top - Math.round(vh * 0.32));
+            applyScroll(desiredY);
           }
-          targetEl.classList.add('tv-focused');
-        } else if (finalize && snap.focusKey) {
-          setRestoredHighlightKey(snap.focusKey);
+          const hRow = targetEl.closest<HTMLElement>('[data-tv-row="true"]');
+          if (hRow && hRow.scrollWidth > hRow.clientWidth + 4) {
+            const maxLeft = Math.max(0, hRow.scrollWidth - hRow.clientWidth);
+            const centered = targetEl.offsetLeft + targetEl.offsetWidth / 2 - hRow.clientWidth / 2;
+            hRow.scrollLeft = Math.max(0, Math.min(maxLeft, centered));
+          }
+          if (isTv) {
+            targetEl.focus({ preventScroll: true });
+            const prevs = document.getElementsByClassName('tv-focused');
+            for (let i = prevs.length - 1; i >= 0; i--) {
+              if (prevs[i] !== targetEl) prevs[i].classList.remove('tv-focused');
+            }
+            targetEl.classList.add('tv-focused');
+          } else if (finalize && snap.focusKey) {
+            setRestoredHighlightKey(snap.focusKey);
+          }
         }
       }
       if (finalize) {
@@ -355,7 +398,7 @@ export const HomePage: React.FC = () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
     };
-  }, [consumeHomeReturnState, isTv, peekHomeReturnState]);
+  }, [activeFamilyPlaylists, consumeHomeReturnState, isTv, peekHomeReturnState, universeCollections]);
 
   useEffect(() => {
     if (!restoredHighlightKey) return;
@@ -805,7 +848,10 @@ export const HomePage: React.FC = () => {
                   <button
                     type="button"
                     data-tv-focusable="true"
-                    onClick={() => setSubSearchOpen(true)}
+                    onClick={() => {
+                      setSubSearchRestore({});
+                      setSubSearchOpen(true);
+                    }}
                     className="shrink-0 inline-flex items-center justify-center gap-1 rounded-xl border border-sky-300/35 bg-sky-400/14 hover:bg-sky-400/24 px-2.5 h-8 text-[11px] sm:text-xs font-extrabold text-sky-200 cursor-pointer transition-colors whitespace-nowrap"
                     title="搜索台词与高能名场面空降定位"
                   >
@@ -821,8 +867,7 @@ export const HomePage: React.FC = () => {
                   data-tv-row="true"
                   role="tablist"
                   aria-label="首页频道切换"
-                  className="relative grid grid-cols-3 rounded-2xl border border-white/16 p-1 backdrop-blur-md"
-                  style={{ backgroundColor: 'rgba(13, 22, 34, 0.72)' }}
+                  className="cinema-tab-track relative grid grid-cols-3 rounded-2xl border border-white/16 p-1 backdrop-blur-md"
                 >
                   {/* 手机/桌面端丝滑滑动高亮底胶囊 */}
                   {!isTv && (
@@ -929,7 +974,7 @@ export const HomePage: React.FC = () => {
                                 restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
                               }`}
                             >
-                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'h-48 sm:h-52'}`}>
+                              <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'h-48 sm:h-52'}`}>
                                 <CloudImage
                                   fileId={show?.posterFileId || show?.fanartFileId}
                                   directUrl={show?.fallbackImage}
@@ -1015,7 +1060,7 @@ export const HomePage: React.FC = () => {
                                 restoredHighlightKey === focusKey ? 'ring-2 ring-white/80 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
                               }`}
                             >
-                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                              <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                                 <CloudImage
                                   fileId={episode.coverFileId}
                                   directUrl={episode.thumbUrl}
@@ -1083,11 +1128,7 @@ export const HomePage: React.FC = () => {
                       type="button"
                       data-tv-focusable="true"
                       onClick={() => setGachaOpen(true)}
-                      className="tv-card tv-art-card group w-full rounded-[22px] border border-amber-300/35 px-4 py-3.5 text-left cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.26)] transition-all hover:border-amber-300/65 flex items-center justify-between gap-3"
-                      style={{
-                        background:
-                          'linear-gradient(115deg, rgba(245, 158, 11, 0.22) 0%, rgba(232, 146, 45, 0.10) 48%, rgba(16, 26, 38, 0.85) 100%)',
-                      }}
+                      className="gacha-spotlight-card tv-card tv-art-card group w-full rounded-[22px] border border-amber-300/35 px-4 py-3.5 text-left cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.26)] transition-all hover:border-amber-300/65 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-400/22 border border-amber-300/45 text-amber-300 shadow">
@@ -1166,7 +1207,7 @@ export const HomePage: React.FC = () => {
                               }`}
                               style={isTv ? { borderRadius: '14px' } : undefined}
                             >
-                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                              <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                                 <CloudImage
                                   fileId={episode.coverFileId}
                                   directUrl={episode.thumbUrl}
@@ -1192,7 +1233,10 @@ export const HomePage: React.FC = () => {
                                 <div className="h-full" style={{ width: `${pct}%`, backgroundColor: 'rgba(226, 229, 234, 0.92)' }} />
                               </div>
 
-                              <div className="tv-card-body relative overflow-hidden p-3 space-y-0.5">
+                              <div
+                                data-force-dark={show.posterFileId || show.fanartFileId || show.fallbackImage ? 'true' : undefined}
+                                className="tv-card-body relative overflow-hidden p-3 space-y-0.5"
+                              >
                                 {(show.posterFileId || show.fanartFileId || show.fallbackImage) && (
                                   <div className="continue-poster-layer pointer-events-none absolute inset-0 overflow-hidden select-none">
                                     <CloudImage
@@ -1337,7 +1381,7 @@ export const HomePage: React.FC = () => {
                               }`}
                               style={isTv ? { borderRadius: '14px' } : undefined}
                             >
-                              <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                              <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                                 <CloudImage
                                   fileId={episode.coverFileId}
                                   directUrl={episode.thumbUrl}
@@ -1458,6 +1502,7 @@ export const HomePage: React.FC = () => {
                               }`}
                             >
                               <div
+                                data-force-dark="true"
                                 className={`relative w-full overflow-hidden bg-[#141F2C] ${
                                   isTv ? 'h-36' : 'h-48 sm:h-52'
                                 }`}
@@ -1524,12 +1569,24 @@ export const HomePage: React.FC = () => {
                     familySocial={familySocial}
                     restoredHighlightKey={restoredHighlightKey}
                     cardRefs={cardRefs}
-                    onSelectUniverse={setActiveUniverse}
-                    onPlayUniverse={(title, items) => {
-                      saveHomeReturnState({ scrollY: window.scrollY || 0, searchQuery, focusKey: '', subTab: 'series' });
-                      openPlaylistPlayback(title, items, 0);
+                    onSelectUniverse={(col) => {
+                      setCollectionModalRestore({});
+                      setActiveUniverse(col);
                     }}
-                    onSelectPlaylist={setActivePlaylist}
+                    onPlayUniverse={(col, items) => {
+                      saveHomeReturnState({
+                        scrollY: Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0),
+                        searchQuery,
+                        focusKey: `series:${col.id}`,
+                        subTab: 'series',
+                        modal: null,
+                      });
+                      openPlaylistPlayback(`${col.emoji} ${col.title}`, items, 0);
+                    }}
+                    onSelectPlaylist={(pl) => {
+                      setCollectionModalRestore({});
+                      setActivePlaylist(pl);
+                    }}
                     onOpenFromHome={openFromHome}
                   />
                 </div>
@@ -1543,8 +1600,16 @@ export const HomePage: React.FC = () => {
                     shows={shows}
                     familySocial={familySocial}
                     progressMap={progressMap}
+                    restoredHighlightKey={restoredHighlightKey}
+                    cardRefs={cardRefs}
                     onSelectChannel={(chId) => {
-                      saveHomeReturnState({ scrollY: window.scrollY || 0, searchQuery, focusKey: '', subTab: 'tv' });
+                      saveHomeReturnState({
+                        scrollY: Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0),
+                        searchQuery,
+                        focusKey: `tv:${chId}`,
+                        subTab: 'tv',
+                        modal: null,
+                      });
                       openTvChannel(chId);
                     }}
                   />
@@ -1572,16 +1637,34 @@ export const HomePage: React.FC = () => {
       {/* 📝 搜台词空降名场面 */}
       <SubtitleSearchModal
         open={subSearchOpen}
-        onClose={() => setSubSearchOpen(false)}
-        onJumpToHit={(hit) =>
-          openFromHome(`subhit:${hit.fileId}`, {
+        onClose={() => {
+          setSubSearchOpen(false);
+          setSubSearchRestore({});
+        }}
+        initialQuery={subSearchRestore.query}
+        initialScrollTop={subSearchRestore.scrollTop}
+        highlightHitKey={subSearchRestore.hitKey}
+        onJumpToHit={(hit, meta) => {
+          saveHomeReturnState({
+            scrollY: Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0),
+            searchQuery,
+            focusKey: '',
+            subTab,
+            modal: {
+              kind: 'subtitle',
+              query: meta.query,
+              scrollTop: meta.scrollTop,
+              focusItemKey: meta.hitKey,
+            },
+          });
+          navigate({
             name: 'player',
             rootId: hit.rootId,
             seasonKey: hit.seasonKey,
             fileId: hit.fileId,
             startAt: hit.timeSec,
-          })
-        }
+          });
+        }}
       />
 
       {/* 🎞️ 主题宇宙合集 / 家庭共享片单详情与一键连播 */}
@@ -1590,9 +1673,39 @@ export const HomePage: React.FC = () => {
         onClose={() => {
           setActiveUniverse(null);
           setActivePlaylist(null);
+          setCollectionModalRestore({});
         }}
         universe={activeUniverse}
         playlist={activePlaylist}
+        initialScrollTop={collectionModalRestore.scrollTop}
+        highlightFileId={collectionModalRestore.fileId}
+        onBeforePlay={({ scrollTop, fileId }) => {
+          saveHomeReturnState({
+            scrollY: Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0),
+            searchQuery,
+            focusKey: activeUniverse
+              ? `series:${activeUniverse.id}`
+              : activePlaylist
+                ? `playlist:${activePlaylist.id}`
+                : '',
+            subTab: 'series',
+            modal: activeUniverse
+              ? {
+                  kind: 'universe',
+                  id: activeUniverse.id,
+                  scrollTop,
+                  focusItemKey: fileId,
+                }
+              : activePlaylist
+                ? {
+                    kind: 'playlist',
+                    id: activePlaylist.id,
+                    scrollTop,
+                    focusItemKey: fileId,
+                  }
+                : null,
+          });
+        }}
       />
 
       {/* 投影仪主页退出 App 确认弹窗 */}
@@ -1607,8 +1720,7 @@ export const HomePage: React.FC = () => {
           }}
         >
           <div
-            className="w-full max-w-xs rounded-[24px] border border-white/25 p-5 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl animate-pop-up"
-            style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
+            className="cinema-modal-surface w-full max-w-xs rounded-[24px] border border-white/25 p-5 text-center text-white shadow-2xl space-y-4 backdrop-blur-xl animate-pop-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">

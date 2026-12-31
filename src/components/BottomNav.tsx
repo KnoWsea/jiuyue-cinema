@@ -25,19 +25,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     { key: 'mine', label: '我的', icon: <User className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
   ];
 
-  // 投影仪 TV 版不显示左侧栏，目录与我的已直接集成到顶部卡片中，让影片展示占满整屏宽度
   if (isTv) return null;
 
   return (
     <>
       {/* 手机端底部导航 */}
       <nav
+        data-force-dark={dark ? 'true' : undefined}
         className={`md:hidden fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md safe-bottom transition-colors ${
           dark
             ? 'border-white/15 text-white'
-            : 'border-[var(--border-soft)] bg-white/95'
+            : 'border-slate-900/10 text-[#162230] shadow-[0_-4px_20px_rgba(20,34,52,0.06)]'
         }`}
-        style={dark ? { backgroundColor: 'rgba(20, 34, 48, 0.86)' } : undefined}
+        style={{
+          backgroundColor: dark ? 'rgba(20, 34, 48, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+        }}
         aria-label="底部主导航"
       >
         <div className="mx-auto flex max-w-md items-center justify-around gap-1 px-2 pt-2 pb-1">
@@ -54,8 +56,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       ? 'text-white font-extrabold'
                       : 'text-white/65 font-bold'
                     : active
-                      ? 'text-[var(--primary-dark)] font-extrabold'
-                      : 'text-[#8C705F] font-bold'
+                      ? 'text-[#141E2B] font-extrabold'
+                      : 'text-[#64748B] font-bold'
                 }`}
               >
                 <div
@@ -63,13 +65,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     active
                       ? dark
                         ? 'bg-white/15'
-                        : 'bg-[var(--primary-soft)]'
+                        : 'bg-[#141E2B]/10'
                       : ''
                   }`}
                 >
                   {tab.icon}
                   {tab.dot && (
-                    <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-white ring-2 ring-[#142230]" />
+                    <span
+                      className={`absolute right-2 top-1 h-2 w-2 rounded-full ring-2 ${
+                        dark ? 'bg-white ring-[#142230]' : 'bg-rose-500 ring-white'
+                      }`}
+                    />
                   )}
                 </div>
                 <span className="text-[11px] leading-tight">{tab.label}</span>
@@ -82,18 +88,28 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       {/* 平板 / 桌面端左侧导航栏 */}
       <aside
         data-tv-sidebar="true"
-        className="hidden md:flex fixed left-4 top-4 bottom-4 z-40 w-48 lg:w-56 flex-col justify-between rounded-[28px] border backdrop-blur-md p-4 transition-colors border-white/15 text-white shadow-[0_8px_28px_rgba(0,0,0,0.35)]"
-        style={{ backgroundColor: 'rgba(16, 28, 40, 0.84)' }}
+        data-force-dark={dark ? 'true' : undefined}
+        className={`hidden md:flex fixed left-4 top-4 bottom-4 z-40 w-48 lg:w-56 flex-col justify-between rounded-[28px] border backdrop-blur-md p-4 transition-colors ${
+          dark
+            ? 'border-white/15 text-white shadow-[0_8px_28px_rgba(0,0,0,0.35)]'
+            : 'border-slate-900/10 text-[#162230] shadow-[0_10px_28px_rgba(20,34,52,0.09)]'
+        }`}
+        style={{
+          backgroundColor: dark ? 'rgba(16, 28, 40, 0.84)' : 'rgba(255, 255, 255, 0.92)',
+        }}
         aria-label="侧边主导航"
       >
         <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-1 pt-1">
-            <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20" />
+            <PetMascot
+              variant="duo"
+              className={`h-11 w-11 rounded-2xl border ${dark ? 'border-white/20' : 'border-slate-900/10'}`}
+            />
             <div className="min-w-0">
-              <div className={`text-base font-extrabold truncate ${dark ? 'text-white' : 'text-[#3D261C]'}`}>
+              <div className={`text-base font-extrabold truncate ${dark ? 'text-white' : 'text-[#141E2B]'}`}>
                 四宝影院
               </div>
-              <div className={`text-[11px] font-bold ${dark ? 'text-white/65' : 'text-[#9A7F6E]'}`}>
+              <div className={`text-[11px] font-bold ${dark ? 'text-white/65' : 'text-[#64748B]'}`}>
                 家庭放映室
               </div>
             </div>
@@ -114,15 +130,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                         ? 'bg-white/18 text-white font-extrabold'
                         : 'text-white/75 hover:bg-white/10 font-bold'
                       : active
-                        ? 'bg-[var(--primary-soft)] text-[var(--primary-dark)] font-extrabold'
-                        : 'text-[#7D6354] hover:bg-[var(--bg-warm)] font-bold'
+                        ? 'bg-[#141E2B] text-white font-extrabold shadow-sm'
+                        : 'text-[#526477] hover:bg-slate-900/6 font-bold'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     {tab.icon}
                     <span>{tab.label}</span>
                   </div>
-                  {tab.dot && <span className="h-2.5 w-2.5 rounded-full bg-white" />}
+                  {tab.dot && (
+                    <span className={`h-2.5 w-2.5 rounded-full ${dark ? 'bg-white' : active ? 'bg-amber-300' : 'bg-rose-500'}`} />
+                  )}
                 </button>
               );
             })}
@@ -133,10 +151,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           className={`rounded-2xl border p-3 text-[11px] font-bold leading-relaxed ${
             dark
               ? 'bg-white/8 border-white/12 text-white/75'
-              : 'bg-[#FFF9F1] border-[var(--border-soft)] text-[#8C705F]'
+              : 'bg-slate-900/4 border-slate-900/8 text-[#5E7083]'
           }`}
         >
-          {isTv ? '遥控器方向键移动，确认键打开，返回键回上一页。' : '天翼云盘直连原画，支持手机与投影仪共用。'}
+          {isTv ? '遥控器方向键移动，确认键打开，返回键回上一页。' : '天翼云盘直连原画，支持手机、投影仪与电脑共用。'}
         </div>
       </aside>
     </>

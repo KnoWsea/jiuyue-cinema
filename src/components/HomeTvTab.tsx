@@ -8,6 +8,8 @@ interface HomeTvTabProps {
   shows: Record<string, ShowData>;
   familySocial: FamilySocialData;
   progressMap: Record<string, PlaybackProgress>;
+  restoredHighlightKey?: string | null;
+  cardRefs?: React.MutableRefObject<Record<string, HTMLElement | null>>;
   onSelectChannel: (channelId: TvChannelId) => void;
 }
 
@@ -16,6 +18,8 @@ export const HomeTvTab: React.FC<HomeTvTabProps> = ({
   shows,
   familySocial,
   progressMap,
+  restoredHighlightKey,
+  cardRefs,
   onSelectChannel,
 }) => {
   const channelCounts = useMemo(() => {
@@ -31,16 +35,23 @@ export const HomeTvTab: React.FC<HomeTvTabProps> = ({
       {TV_CHANNELS.map((ch) => {
         const count = channelCounts[ch.id] || 0;
         const isRandom = ch.id === 'random_mix';
+        const focusKey = `tv:${ch.id}`;
         return (
           <button
             key={ch.id}
+            ref={(el) => {
+              if (cardRefs) cardRefs.current[focusKey] = el;
+            }}
             type="button"
             data-tv-focusable="true"
+            data-force-dark="true"
             onClick={() => onSelectChannel(ch.id)}
             className={`tv-card tv-art-card group relative overflow-hidden rounded-[24px] border text-left cursor-pointer shadow-[0_14px_34px_rgba(0,0,0,0.38)] transition-all duration-300 ${
               isRandom
                 ? 'md:col-span-2 border-violet-300/40 hover:border-violet-200/75'
                 : 'border-white/18 hover:border-white/40'
+            } ${
+              restoredHighlightKey === focusKey ? 'ring-2 ring-white/85 shadow-[0_0_24px_rgba(255,255,255,0.28)]' : ''
             } ${
               isTv
                 ? 'h-48'

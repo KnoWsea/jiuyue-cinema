@@ -532,3 +532,286 @@ body {
 .desktop-hscroll::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.52);
 }
+
+/* ==================== 语义化组件底色（默认深夜影院版） ==================== */
+.cinema-modal-surface {
+  background-color: rgba(15, 24, 38, 0.97);
+}
+.cinema-tab-track {
+  background-color: rgba(13, 22, 34, 0.72);
+}
+.gacha-spotlight-card {
+  background: linear-gradient(115deg, rgba(245, 158, 11, 0.22) 0%, rgba(232, 146, 45, 0.10) 48%, rgba(16, 26, 38, 0.85) 100%);
+}
+.family-playlist-card {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(15, 25, 39, 0.92) 72%);
+}
+
+/* ==================== 白天清爽浅色主题（html.theme-light） ==================== */
+html.theme-light,
+html.theme-light body,
+html.theme-light #root {
+  background-color: #F5F2EC;
+  color: #162230;
+}
+
+html.theme-light .bg-cinema-paper {
+  background-color: #F5F2EC;
+  background-image:
+    radial-gradient(circle at 14% 6%, rgba(186, 214, 245, 0.44), transparent 46%),
+    radial-gradient(circle at 88% 18%, rgba(246, 214, 184, 0.36), transparent 44%),
+    linear-gradient(180deg, #F7F4EE 0%, #F2EFE9 55%, #EDEAE3 100%);
+}
+
+html.theme-light .bistro-card {
+  background: rgba(255, 255, 255, 0.90);
+  border-color: rgba(20, 34, 52, 0.09);
+  box-shadow: 0 6px 20px rgba(20, 34, 52, 0.07), 0 1px 2px rgba(20, 34, 52, 0.04);
+  color: #162230;
+}
+html.theme-light.tv-mode .bistro-card {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+html.theme-light .cinema-modal-surface {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(20, 34, 52, 0.12) !important;
+  box-shadow: 0 20px 48px rgba(15, 26, 42, 0.18) !important;
+  color: #162230 !important;
+}
+
+html.theme-light .cinema-tab-track {
+  background-color: rgba(22, 34, 48, 0.07) !important;
+  border-color: rgba(22, 34, 48, 0.09) !important;
+}
+
+html.theme-light .gacha-spotlight-card {
+  background: linear-gradient(115deg, #FFF3D4 0%, #FFFBF2 58%, #FFFFFF 100%) !important;
+  border-color: rgba(217, 119, 6, 0.28) !important;
+  box-shadow: 0 8px 22px rgba(180, 83, 9, 0.10) !important;
+}
+
+html.theme-light .family-playlist-card {
+  background: linear-gradient(135deg, #E6F9F0 0%, #F7FFFB 70%, #FFFFFF 100%) !important;
+  border-color: rgba(16, 185, 129, 0.30) !important;
+  box-shadow: 0 6px 18px rgba(4, 120, 87, 0.08) !important;
+}
+
+html.theme-light .bistro-btn-primary {
+  background: #162230;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(22, 34, 48, 0.22);
+}
+
+html.theme-light .bistro-btn-soft {
+  background: rgba(22, 34, 48, 0.06);
+  color: #1C2C3E;
+  border-color: rgba(22, 34, 48, 0.11);
+  box-shadow: 0 2px 6px rgba(22, 34, 48, 0.05);
+}
+html.theme-light .bistro-btn-soft:hover {
+  background: rgba(22, 34, 48, 0.11);
+}
+
+/* 白天版文字、辅助面、描边与语义高亮色自适应（100% 兼容 Chrome 57+ 旧 WebView） */
+html.theme-light .text-white { color: #162230; }
+html.theme-light .text-white\/95 { color: #1A2838; }
+html.theme-light .text-white\/90 { color: #1F2E40; }
+html.theme-light .text-white\/85 { color: #2B3B4E; }
+html.theme-light .text-white\/82 { color: #334457; }
+html.theme-light .text-white\/80 { color: #38495C; }
+html.theme-light .text-white\/75 { color: #47586B; }
+html.theme-light .text-white\/70 { color: #526477; }
+html.theme-light .text-white\/65 { color: #5D6F82; }
+html.theme-light .text-white\/60 { color: #67798C; }
+html.theme-light .text-white\/55 { color: #718396; }
+html.theme-light .text-white\/50 { color: #7C8EA1; }
+html.theme-light .text-white\/45 { color: #8798AA; }
+
+html.theme-light .placeholder\:text-white\/50::placeholder,
+html.theme-light .placeholder\:text-white\/45::placeholder {
+  color: #7D8EA0;
+}
+
+html.theme-light .bg-white\/4 { background-color: rgba(22, 34, 48, 0.03); }
+html.theme-light .bg-white\/5 { background-color: rgba(22, 34, 48, 0.04); }
+html.theme-light .bg-white\/6 { background-color: rgba(22, 34, 48, 0.045); }
+html.theme-light .bg-white\/7 { background-color: rgba(22, 34, 48, 0.05); }
+html.theme-light .bg-white\/8 { background-color: rgba(22, 34, 48, 0.055); }
+html.theme-light .bg-white\/10 { background-color: rgba(22, 34, 48, 0.065); }
+html.theme-light .bg-white\/12 { background-color: rgba(22, 34, 48, 0.075); }
+html.theme-light .bg-white\/14 { background-color: rgba(22, 34, 48, 0.085); }
+html.theme-light .bg-white\/15 { background-color: rgba(22, 34, 48, 0.09); }
+html.theme-light .bg-white\/16 { background-color: rgba(22, 34, 48, 0.10); }
+html.theme-light .bg-white\/18 { background-color: rgba(22, 34, 48, 0.11); }
+html.theme-light .bg-white\/20 { background-color: rgba(22, 34, 48, 0.12); }
+html.theme-light .bg-white\/22 { background-color: rgba(22, 34, 48, 0.13); }
+html.theme-light .bg-black\/30,
+html.theme-light .bg-black\/35 {
+  background-color: rgba(22, 34, 48, 0.05);
+}
+
+html.theme-light .border-white\/10 { border-color: rgba(22, 34, 48, 0.08); }
+html.theme-light .border-white\/12 { border-color: rgba(22, 34, 48, 0.09); }
+html.theme-light .border-white\/14 { border-color: rgba(22, 34, 48, 0.10); }
+html.theme-light .border-white\/15 { border-color: rgba(22, 34, 48, 0.11); }
+html.theme-light .border-white\/16 { border-color: rgba(22, 34, 48, 0.12); }
+html.theme-light .border-white\/18 { border-color: rgba(22, 34, 48, 0.13); }
+html.theme-light .border-white\/20 { border-color: rgba(22, 34, 48, 0.14); }
+html.theme-light .border-white\/22 { border-color: rgba(22, 34, 48, 0.16); }
+html.theme-light .border-white\/25 { border-color: rgba(22, 34, 48, 0.18); }
+
+html.theme-light .hover\:bg-white\/10:hover,
+html.theme-light .hover\:bg-white\/12:hover,
+html.theme-light .hover\:bg-white\/14:hover,
+html.theme-light .hover\:bg-white\/15:hover,
+html.theme-light .hover\:bg-white\/16:hover,
+html.theme-light .hover\:bg-white\/18:hover,
+html.theme-light .hover\:bg-white\/22:hover {
+  background-color: rgba(22, 34, 48, 0.10);
+}
+html.theme-light .hover\:text-white:hover { color: #111B27; }
+
+/* 白天版亮色点缀自动加深为高可读饱和色 */
+html.theme-light .text-amber-100,
+html.theme-light .text-amber-200,
+html.theme-light .text-amber-200\/85,
+html.theme-light .text-amber-200\/80,
+html.theme-light .text-amber-200\/75,
+html.theme-light .text-amber-300,
+html.theme-light .text-\[\#FFD666\] {
+  color: #B45309;
+}
+html.theme-light .text-sky-100,
+html.theme-light .text-sky-200,
+html.theme-light .text-sky-300 {
+  color: #0369A1;
+}
+html.theme-light .text-emerald-100,
+html.theme-light .text-emerald-200,
+html.theme-light .text-emerald-200\/80,
+html.theme-light .text-emerald-300,
+html.theme-light .text-\[\#8CE6B4\],
+html.theme-light .text-\[\#A7F3CB\] {
+  color: #047857;
+}
+html.theme-light .text-rose-100,
+html.theme-light .text-rose-200,
+html.theme-light .text-rose-300 {
+  color: #BE123C;
+}
+html.theme-light .text-indigo-100,
+html.theme-light .text-indigo-200,
+html.theme-light .text-\[\#93C5FD\] {
+  color: #1D4ED8;
+}
+
+html.theme-light .desktop-hscroll {
+  scrollbar-color: rgba(22, 34, 48, 0.25) rgba(22, 34, 48, 0.05);
+}
+html.theme-light .desktop-hscroll::-webkit-scrollbar-track {
+  background: rgba(22, 34, 48, 0.05);
+}
+html.theme-light .desktop-hscroll::-webkit-scrollbar-thumb {
+  background: rgba(22, 34, 48, 0.24);
+}
+html.theme-light .desktop-hscroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(22, 34, 48, 0.42);
+}
+
+/* 白天版中深色实底主按钮与状态徽章保持纯白字 */
+html.theme-light .bistro-btn-primary,
+html.theme-light .bistro-btn-primary *,
+html.theme-light .bg-\[\#2E9E6B\],
+html.theme-light .bg-\[\#2E9E6B\] *,
+html.theme-light .bg-rose-500,
+html.theme-light .bg-rose-500 *,
+html.theme-light .bg-amber-700,
+html.theme-light .bg-amber-700 *,
+html.theme-light .bg-\[\#141E2B\],
+html.theme-light .bg-\[\#141E2B\] * {
+  color: #FFFFFF;
+}
+
+/* ==================== 强制暗黑影院子树（海报插画卡 / 视频封面角标 / 详情页 / 播放页） ==================== */
+html.theme-light [data-force-dark="true"] {
+  color: #FFFFFF;
+}
+html.theme-light [data-force-dark="true"] .bistro-card {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  color: #FFFFFF;
+}
+html.theme-light [data-force-dark="true"] .bistro-btn-primary {
+  background: #FFFFFF;
+  color: #18222F;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+html.theme-light [data-force-dark="true"] .bistro-btn-primary * {
+  color: #18222F;
+}
+html.theme-light [data-force-dark="true"] .bistro-btn-soft {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+html.theme-light [data-force-dark="true"] .text-white { color: #FFFFFF; }
+html.theme-light [data-force-dark="true"] .text-white\/95 { color: rgba(255, 255, 255, 0.95); }
+html.theme-light [data-force-dark="true"] .text-white\/90 { color: rgba(255, 255, 255, 0.90); }
+html.theme-light [data-force-dark="true"] .text-white\/85 { color: rgba(255, 255, 255, 0.85); }
+html.theme-light [data-force-dark="true"] .text-white\/82 { color: rgba(255, 255, 255, 0.82); }
+html.theme-light [data-force-dark="true"] .text-white\/80 { color: rgba(255, 255, 255, 0.80); }
+html.theme-light [data-force-dark="true"] .text-white\/75 { color: rgba(255, 255, 255, 0.75); }
+html.theme-light [data-force-dark="true"] .text-white\/70 { color: rgba(255, 255, 255, 0.70); }
+html.theme-light [data-force-dark="true"] .text-white\/65 { color: rgba(255, 255, 255, 0.65); }
+html.theme-light [data-force-dark="true"] .text-white\/60 { color: rgba(255, 255, 255, 0.60); }
+html.theme-light [data-force-dark="true"] .text-white\/55 { color: rgba(255, 255, 255, 0.55); }
+html.theme-light [data-force-dark="true"] .text-white\/50 { color: rgba(255, 255, 255, 0.50); }
+html.theme-light [data-force-dark="true"] .text-white\/45 { color: rgba(255, 255, 255, 0.45); }
+html.theme-light [data-force-dark="true"] .bg-white\/4 { background-color: rgba(255, 255, 255, 0.04); }
+html.theme-light [data-force-dark="true"] .bg-white\/5 { background-color: rgba(255, 255, 255, 0.05); }
+html.theme-light [data-force-dark="true"] .bg-white\/6 { background-color: rgba(255, 255, 255, 0.06); }
+html.theme-light [data-force-dark="true"] .bg-white\/7 { background-color: rgba(255, 255, 255, 0.07); }
+html.theme-light [data-force-dark="true"] .bg-white\/8 { background-color: rgba(255, 255, 255, 0.08); }
+html.theme-light [data-force-dark="true"] .bg-white\/10 { background-color: rgba(255, 255, 255, 0.10); }
+html.theme-light [data-force-dark="true"] .bg-white\/12 { background-color: rgba(255, 255, 255, 0.12); }
+html.theme-light [data-force-dark="true"] .bg-white\/14 { background-color: rgba(255, 255, 255, 0.14); }
+html.theme-light [data-force-dark="true"] .bg-white\/15 { background-color: rgba(255, 255, 255, 0.15); }
+html.theme-light [data-force-dark="true"] .bg-white\/16 { background-color: rgba(255, 255, 255, 0.16); }
+html.theme-light [data-force-dark="true"] .bg-white\/18 { background-color: rgba(255, 255, 255, 0.18); }
+html.theme-light [data-force-dark="true"] .bg-white\/20 { background-color: rgba(255, 255, 255, 0.20); }
+html.theme-light [data-force-dark="true"] .bg-white\/22 { background-color: rgba(255, 255, 255, 0.22); }
+html.theme-light [data-force-dark="true"] .bg-black\/30 { background-color: rgba(0, 0, 0, 0.30); }
+html.theme-light [data-force-dark="true"] .bg-black\/35 { background-color: rgba(0, 0, 0, 0.35); }
+html.theme-light [data-force-dark="true"] .border-white\/10 { border-color: rgba(255, 255, 255, 0.10); }
+html.theme-light [data-force-dark="true"] .border-white\/12 { border-color: rgba(255, 255, 255, 0.12); }
+html.theme-light [data-force-dark="true"] .border-white\/14 { border-color: rgba(255, 255, 255, 0.14); }
+html.theme-light [data-force-dark="true"] .border-white\/15 { border-color: rgba(255, 255, 255, 0.15); }
+html.theme-light [data-force-dark="true"] .border-white\/16 { border-color: rgba(255, 255, 255, 0.16); }
+html.theme-light [data-force-dark="true"] .border-white\/18 { border-color: rgba(255, 255, 255, 0.18); }
+html.theme-light [data-force-dark="true"] .border-white\/20 { border-color: rgba(255, 255, 255, 0.20); }
+html.theme-light [data-force-dark="true"] .border-white\/22 { border-color: rgba(255, 255, 255, 0.22); }
+html.theme-light [data-force-dark="true"] .border-white\/25 { border-color: rgba(255, 255, 255, 0.25); }
+html.theme-light [data-force-dark="true"] .placeholder\:text-white\/50::placeholder,
+html.theme-light [data-force-dark="true"] .placeholder\:text-white\/45::placeholder {
+  color: rgba(255, 255, 255, 0.50);
+}
+html.theme-light [data-force-dark="true"] .text-amber-100 { color: #fef3c7; }
+html.theme-light [data-force-dark="true"] .text-amber-200 { color: #fde68a; }
+html.theme-light [data-force-dark="true"] .text-amber-300 { color: #fcd34d; }
+html.theme-light [data-force-dark="true"] .text-sky-200 { color: #bae6fd; }
+html.theme-light [data-force-dark="true"] .text-sky-300 { color: #7dd3fc; }
+html.theme-light [data-force-dark="true"] .text-emerald-200 { color: #a7f3d0; }
+html.theme-light [data-force-dark="true"] .text-emerald-300 { color: #6ee7b7; }
+html.theme-light [data-force-dark="true"] .text-\[\#8CE6B4\] { color: #8CE6B4; }
+html.theme-light [data-force-dark="true"] .text-\[\#FFD666\] { color: #FFD666; }
+html.theme-light [data-force-dark="true"] .text-rose-200 { color: #fecdd3; }
+html.theme-light [data-force-dark="true"] .text-rose-300 { color: #fda4af; }
+html.theme-light [data-force-dark="true"] .text-indigo-100 { color: #e0e7ff; }
+html.theme-light [data-force-dark="true"] .text-indigo-200 { color: #c7d2fe; }
+html.theme-light [data-force-dark="true"] .cinema-modal-surface {
+  background-color: rgba(15, 24, 38, 0.97) !important;
+  border-color: rgba(255, 255, 255, 0.20) !important;
+  color: #FFFFFF !important;
+}

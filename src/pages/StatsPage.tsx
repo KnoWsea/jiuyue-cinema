@@ -232,7 +232,7 @@ export const StatsPage: React.FC = () => {
                 <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
               )}
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-              <span>账号云盘</span>
+              <span>设置</span>
             </button>
           </div>
         </div>
@@ -371,6 +371,7 @@ export const StatsPage: React.FC = () => {
                       {idx + 1}
                     </span>
                     <div
+                      data-force-dark="true"
                       className={`shrink-0 overflow-hidden rounded-xl bg-[#141F2C] border border-white/15 ${
                         isTv ? 'h-10 w-14' : 'h-12 w-16'
                       }`}
@@ -572,7 +573,7 @@ export const StatsPage: React.FC = () => {
             </span>
             <div className="min-w-0">
               <div className="text-sm font-extrabold text-white flex items-center gap-2">
-                <span>账号、云盘与分享管理</span>
+                <span>设置、外观主题与账号管理</span>
                 {availableUpdate && (
                   <span className="rounded-full bg-emerald-400/25 border border-emerald-300/50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-200">
                     有新版
@@ -580,7 +581,7 @@ export const StatsPage: React.FC = () => {
                 )}
               </div>
               <div className="text-[11px] font-bold text-white/65 truncate tabular-nums">
-                四宝影院 v{CINEMA_APP_VERSION} · 账号切换、天翼云盘 30 天有效期、分享链接与检查更新
+                四宝影院 v{CINEMA_APP_VERSION} · 白天/深夜主题、账号切换、天翼云盘 30 天有效期与更新
               </div>
             </div>
           </div>

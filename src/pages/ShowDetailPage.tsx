@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -61,6 +61,9 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     familyMembers,
     navigate,
     goBack,
+    saveShowReturnState,
+    peekShowReturnState,
+    consumeShowReturnState,
   } = useCinema();
 
   const root = roots.find((r) => r.id === rootId);
@@ -68,18 +71,34 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const scanning = Boolean(scanningIds[rootId]);
   const probeProg = durationProbeProgress[rootId];
 
-  const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>('');
-  const [epFilter, setEpFilter] = useState<'all' | 'unwatched' | 'both_unwatched' | 'god'>('all');
+  const [selectedSeasonKey, setSelectedSeasonKey] = useState<string>(() => {
+    const snap = peekShowReturnState(rootId);
+    return snap?.pendingRestore ? snap.seasonKey : '';
+  });
+  const [epFilter, setEpFilter] = useState<'all' | 'unwatched' | 'both_unwatched' | 'god'>(() => {
+    const snap = peekShowReturnState(rootId);
+    return snap?.pendingRestore ? snap.epFilter : 'all';
+  });
   const [expandPlot, setExpandPlot] = useState(false);
   const [selectedActor, setSelectedActor] = useState<Actor | null>(null);
   const [showGachaOpen, setShowGachaOpen] = useState(false);
-  const [showMomentsOpen, setShowMomentsOpen] = useState(false);
+  const [showMomentsOpen, setShowMomentsOpen] = useState(() => {
+    const snap = peekShowReturnState(rootId);
+    return Boolean(snap?.pendingRestore && snap.momentsOpen);
+  });
   const [reviewOpen, setReviewOpen] = useState(false);
   const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
-  const [epSearchQuery, setEpSearchQuery] = useState('');
+  const [epSearchQuery, setEpSearchQuery] = useState(() => {
+    const snap = peekShowReturnState(rootId);
+    return snap?.pendingRestore ? snap.epSearchQuery : '';
+  });
+  const [restoredEpId, setRestoredEpId] = useState<string | null>(null);
   const [, setDurationTick] = useState(0);
 
   useEffect(() => subscribeDurationCache(() => setDurationTick((t) => t + 1)), []);
+
+  const prevRootIdRef = useRef(rootId);
+  const momentsListRef = useRef<HTMLDivElement | null>(null);
 
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const playBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -204,11 +223,14 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
 
   const seasons = show?.seasons || [];
 
-  // 切换不同节目时清空手动季选择与单片源搜索词，重新自动定位到该节目的上次观看季与集
+  // 切换不同节目时清空手动季选择与单片源搜索词（同节目从播放器返回时不清空，以保留原季/筛选/滚动位置）
   useEffect(() => {
+    if (prevRootIdRef.current === rootId) return;
+    prevRootIdRef.current = rootId;
     setSelectedSeasonKey('');
     setEpSearchQuery('');
     setEpFilter('all');
+    setShowMomentsOpen(false);
   }, [rootId]);
 
   const trimmedEpQuery = epSearchQuery.trim();
@@ -308,8 +330,45 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return () => window.clearTimeout(t);
   }, [displayEpisodes, probeProg, progressMap, scanning]);
 
-  // 进入详情页时强制回到最顶部，并将投影仪初始焦点停在顶部主播放按钮（不触发自动滚到底部）
-  useEffect(() => {
+  // 进入详情页：若是从播放器返回，恢复原滚动位置/选集高亮/名场面弹窗；若是新进入节目，则滚至顶部
+  useLayoutEffect(() => {
+    const snap = peekShowReturnState(rootId);
+    if (snap?.pendingRestore) {
+      const applyReturn = (finalize: boolean) => {
+        if (snap.scrollY > 0) {
+          window.scrollTo(0, snap.scrollY);
+          document.documentElement.scrollTop = snap.scrollY;
+          document.body.scrollTop = snap.scrollY;
+        }
+        if (snap.momentsOpen && momentsListRef.current && typeof snap.momentsScrollTop === 'number') {
+          momentsListRef.current.scrollTop = snap.momentsScrollTop;
+        } else if (snap.focusFileId) {
+          const card = epCardRefs.current[snap.focusFileId];
+          const row = epRowRef.current;
+          if (card && row && row.scrollWidth > row.clientWidth + 4) {
+            const maxScroll = Math.max(0, row.scrollWidth - row.clientWidth);
+            const centered = card.offsetLeft + card.offsetWidth / 2 - row.clientWidth / 2;
+            row.scrollLeft = Math.max(0, Math.min(maxScroll, centered));
+          }
+          if (card && isTv) {
+            card.focus({ preventScroll: true });
+          } else if (finalize && snap.focusFileId) {
+            setRestoredEpId(snap.focusFileId);
+          }
+        }
+        if (finalize) {
+          consumeShowReturnState(rootId);
+        }
+      };
+      applyReturn(false);
+      const raf = window.requestAnimationFrame(() => applyReturn(false));
+      const t = window.setTimeout(() => applyReturn(true), 80);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        window.clearTimeout(t);
+      };
+    }
+
     const pinTop = () => {
       window.scrollTo(0, 0);
       document.documentElement.scrollTop = 0;
@@ -332,7 +391,38 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t);
     };
-  }, [rootId, isTv]);
+  }, [consumeShowReturnState, isTv, peekShowReturnState, rootId]);
+
+  useEffect(() => {
+    if (!restoredEpId) return;
+    const t = window.setTimeout(() => setRestoredEpId(null), 1000);
+    return () => window.clearTimeout(t);
+  }, [restoredEpId]);
+
+  const openPlayerFromShow = useCallback(
+    (
+      next: { rootId: string; seasonKey: string; fileId: string; startAt?: number },
+      extra?: { momentsOpen?: boolean; momentsScrollTop?: number }
+    ) => {
+      const sy = Math.max(
+        window.scrollY || 0,
+        document.documentElement.scrollTop || 0,
+        document.body.scrollTop || 0
+      );
+      saveShowReturnState({
+        rootId,
+        scrollY: sy,
+        seasonKey: activeSeason?.key || selectedSeasonKey || '',
+        epFilter,
+        epSearchQuery,
+        focusFileId: next.fileId,
+        momentsOpen: Boolean(extra?.momentsOpen),
+        momentsScrollTop: extra?.momentsScrollTop,
+      });
+      navigate({ name: 'player', ...next });
+    },
+    [activeSeason?.key, epFilter, epSearchQuery, navigate, rootId, saveShowReturnState, selectedSeasonKey]
+  );
 
   // 找出当前分类（季）中最近一次有观看记录的那一集
   const lastWatchedInSeasonId = useMemo(() => {
@@ -634,8 +724,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={() =>
-                  navigate({
-                    name: 'player',
+                  openPlayerFromShow({
                     rootId: root.id,
                     seasonKey: resumeTarget.season.key,
                     fileId: resumeTarget.episode.fileId,
@@ -833,8 +922,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                             : 0;
                       const durationLabel = formatProgressDurationPair(playedSec, totalDur);
                       const openEp = () =>
-                        navigate({
-                          name: 'player',
+                        openPlayerFromShow({
                           rootId: root.id,
                           seasonKey: season.key,
                           fileId: ep.fileId,
@@ -1046,8 +1134,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                   otherFam.watchedBy.length === 0 &&
                   otherFam.watchingBy.length === 0;
                 const openEp = () =>
-                  navigate({
-                    name: 'player',
+                  openPlayerFromShow({
                     rootId: root.id,
                     seasonKey: activeSeason!.key,
                     fileId: ep.fileId,
@@ -1205,8 +1292,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         onClose={() => setShowGachaOpen(false)}
         initialRootId={root.id}
         onPlay={(ref) =>
-          navigate({
-            name: 'player',
+          openPlayerFromShow({
             rootId: ref.show.root.id,
             seasonKey: ref.season.key,
             fileId: ref.episode.fileId,
@@ -1238,14 +1324,14 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           }}
         >
           <div
-            className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl animate-pop-up gap-3"
+            className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl animate-pop-up gap-3 overflow-hidden"
             style={{ backgroundColor: 'rgba(16, 26, 38, 0.96)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-amber-300" />
-                <span className="text-sm sm:text-base font-extrabold">
+            <div className="shrink-0 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <MessageSquare className="h-4 w-4 text-amber-300 shrink-0" />
+                <span className="text-sm sm:text-base font-extrabold truncate">
                   {displayTitle} · 高能名场面（{showMomentsList.length}）
                 </span>
               </div>
@@ -1253,27 +1339,30 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => setShowMomentsOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 text-white cursor-pointer"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 text-white cursor-pointer"
                 aria-label="关闭"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto overscroll-contain space-y-2 pr-0.5">
+            <div ref={momentsListRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-0.5">
               {showMomentsList.map(({ moment, epInfo }) => (
                 <button
                   key={moment.id}
                   type="button"
                   data-tv-focusable="true"
                   onClick={() => {
+                    const momentsScrollTop = momentsListRef.current?.scrollTop || 0;
                     setShowMomentsOpen(false);
-                    navigate({
-                      name: 'player',
-                      rootId: root.id,
-                      seasonKey: epInfo.seasonKey,
-                      fileId: moment.fileId,
-                      startAt: moment.timeSec,
-                    });
+                    openPlayerFromShow(
+                      {
+                        rootId: root.id,
+                        seasonKey: epInfo.seasonKey,
+                        fileId: moment.fileId,
+                        startAt: moment.timeSec,
+                      },
+                      { momentsOpen: true, momentsScrollTop }
+                    );
                   }}
                   className="w-full rounded-2xl border border-white/15 bg-white/8 hover:bg-white/15 p-3 text-left cursor-pointer space-y-1 transition-colors"
                 >

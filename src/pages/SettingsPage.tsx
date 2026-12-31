@@ -9,9 +9,12 @@ import {
   Link2,
   LogIn,
   LogOut,
+  MonitorSmartphone,
+  Moon,
   RefreshCw,
   Share2,
   ShieldCheck,
+  Sun,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -20,6 +23,7 @@ import { DEFAULT_SYNC_REPO } from '../engine/accountSyncService';
 import { CINEMA_APP_VERSION, readClipboardTextSafe } from '../engine/otaService';
 import { buildCinemaShareLink, copyTextSafe } from '../engine/shareService';
 import { useCinema } from '../store/useCinemaStore';
+import type { ThemeMode } from '../types';
 
 function formatDateYmd(ts: number): string {
   const d = new Date(ts);
@@ -41,7 +45,10 @@ function formatDateTimeShort(ts: number): string {
 export const SettingsPage: React.FC = () => {
   const {
     isTv,
+    resolvedTheme,
     deviceModel,
+    prefs,
+    updatePrefs,
     authStatus,
     user,
     cloudSession,
@@ -147,7 +154,7 @@ export const SettingsPage: React.FC = () => {
           </button>
           <PetMascot variant="duo" className="h-11 w-11 rounded-2xl border border-white/20 shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-base font-extrabold text-white truncate">账号与云盘管理</h1>
+            <h1 className="text-base font-extrabold text-white truncate">设置与账号管理</h1>
             <div className="text-[11px] font-bold text-white/70 tabular-nums truncate">
               四宝影院 v{CINEMA_APP_VERSION}
               {deviceModel ? ` · ${deviceModel}` : ''}
@@ -173,6 +180,64 @@ export const SettingsPage: React.FC = () => {
               : '检查更新'}
         </button>
       </header>
+
+      {/* 外观主题：跟随系统 / 白天 / 深夜 */}
+      <section className="bistro-card p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {resolvedTheme === 'light' ? (
+              <Sun className="h-4 w-4 text-[#FFD666]" />
+            ) : (
+              <Moon className="h-4 w-4 text-sky-300" />
+            )}
+            <h2 className="text-sm font-extrabold text-white">外观主题</h2>
+          </div>
+          <span className="text-[11px] font-bold text-white/65">
+            {(prefs.themeMode || 'system') === 'system'
+              ? `跟随系统（当前：${resolvedTheme === 'light' ? '白天版' : '深夜版'}）`
+              : resolvedTheme === 'light'
+                ? '已固定白天版'
+                : '已固定深夜版'}
+          </span>
+        </div>
+
+        <div
+          data-tv-row="true"
+          className="cinema-tab-track grid grid-cols-3 rounded-2xl border border-white/15 p-1 gap-1"
+        >
+          {(
+            [
+              { key: 'system', label: '跟随系统', icon: MonitorSmartphone },
+              { key: 'light', label: '白天', icon: Sun },
+              { key: 'dark', label: '深夜', icon: Moon },
+            ] as Array<{ key: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }>
+          ).map(({ key, label, icon: Icon }) => {
+            const active = (prefs.themeMode || 'system') === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => updatePrefs({ themeMode: key })}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#141E2B] shadow-sm'
+                    : 'text-white/75 hover:bg-white/10'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[10.5px] font-bold text-white/60 leading-relaxed">
+          {isTv
+            ? '投影仪在「跟随系统」下默认采用护眼深夜影院主题，也可随时手动切换为白天版。'
+            : '「跟随系统」会自动同步手机的深色/浅色外观（白天清爽浅色、夜里深邃影院），播放页始终保持暗黑观影模式。'}
+        </p>
+      </section>
 
       {/* 个人账号 & 跨设备独立进度同步（与老丢丢背诵共用同一仓库） */}
       <section className="bistro-card p-3.5 space-y-2.5">

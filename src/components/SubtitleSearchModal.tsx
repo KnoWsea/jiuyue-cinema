@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Database, Loader2, MessageSquareText, Play, Search, Sparkles, X } from 'lucide-react';
 import {
   buildSubtitleIndex,
@@ -13,7 +13,10 @@ import { useCinema } from '../store/useCinemaStore';
 interface SubtitleSearchModalProps {
   open: boolean;
   onClose: () => void;
-  onJumpToHit: (hit: SubtitleSearchHit) => void;
+  onJumpToHit: (hit: SubtitleSearchHit, meta: { query: string; scrollTop: number; hitKey: string }) => void;
+  initialQuery?: string;
+  initialScrollTop?: number;
+  highlightHitKey?: string | null;
 }
 
 const EXAMPLE_QUERIES = ['名侦探', '桐谷', '停车场', '整蛊', '骗人', '变装'];
@@ -22,20 +25,38 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
   open,
   onClose,
   onJumpToHit,
+  initialQuery,
+  initialScrollTop,
+  highlightHitKey,
 }) => {
   const { isTv, shows, familySocial, showToast } = useCinema();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery || '');
   const [hits, setHits] = useState<SubtitleSearchHit[]>([]);
   const [totalMatched, setTotalMatched] = useState(0);
   const [searching, setSearching] = useState(false);
   const [stats, setStats] = useState({ indexedEpisodes: 0, totalSubtitleEpisodes: 0, totalLines: 0 });
   const [buildProg, setBuildProg] = useState<SubtitleBuildProgress | null>(null);
+  const [flashHitKey, setFlashHitKey] = useState<string | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const pendingRestoreScrollRef = useRef<number | null>(null);
+  const pendingRestoreKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    if (typeof initialQuery === 'string' && initialQuery.trim()) {
+      setQuery(initialQuery);
+    }
+    if (typeof initialScrollTop === 'number' && initialScrollTop > 0) {
+      pendingRestoreScrollRef.current = initialScrollTop;
+    }
+    if (highlightHitKey) {
+      pendingRestoreKeyRef.current = highlightHitKey;
+    }
     void getSubtitleIndexStats(shows).then(setStats);
-  }, [open, shows]);
+  }, [highlightHitKey, initialQuery, initialScrollTop, open, shows]);
 
   useEffect(() => {
     return () => {
@@ -52,6 +73,7 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
       return;
     }
     let alive = true;
+    const delay = pendingRestoreKeyRef.current ? 10 : 180;
     const t = window.setTimeout(() => {
       setSearching(true);
       void searchSubtitleAndMoments({ query: q, shows, social: familySocial, limit: 80 })
@@ -68,12 +90,49 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
         .finally(() => {
           if (alive) setSearching(false);
         });
-    }, 180);
+    }, delay);
     return () => {
       alive = false;
       window.clearTimeout(t);
     };
   }, [familySocial, open, query, shows]);
+
+  // 检索结果渲染完后，若是从播放器返回，恢复滚动位置与命中高亮
+  useLayoutEffect(() => {
+    if (!open || searching || hits.length === 0) return;
+    const scrollTarget = pendingRestoreScrollRef.current;
+    const keyTarget = pendingRestoreKeyRef.current;
+    if (scrollTarget === null && !keyTarget) return;
+
+    pendingRestoreScrollRef.current = null;
+    pendingRestoreKeyRef.current = null;
+
+    const apply = () => {
+      const box = listRef.current;
+      if (box && typeof scrollTarget === 'number' && scrollTarget > 0) {
+        box.scrollTop = scrollTarget;
+      }
+      const btn = keyTarget ? itemRefs.current[keyTarget] : null;
+      if (btn && box) {
+        const bRect = box.getBoundingClientRect();
+        const tRect = btn.getBoundingClientRect();
+        if (tRect.top < bRect.top + 8 || tRect.bottom > bRect.bottom - 8) {
+          btn.scrollIntoView({ block: 'center' });
+        }
+        if (isTv) btn.focus({ preventScroll: true });
+      }
+    };
+    apply();
+    const raf = window.requestAnimationFrame(apply);
+    if (keyTarget && !isTv) setFlashHitKey(keyTarget);
+    return () => window.cancelAnimationFrame(raf);
+  }, [hits.length, isTv, open, searching]);
+
+  useEffect(() => {
+    if (!flashHitKey) return;
+    const t = window.setTimeout(() => setFlashHitKey(null), 1100);
+    return () => window.clearTimeout(t);
+  }, [flashHitKey]);
 
   if (!open) return null;
 
@@ -130,27 +189,39 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
   return (
     <div
       data-tv-modal="true"
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
       style={{ backgroundColor: 'rgba(8, 14, 24, 0.80)' }}
       onClick={onClose}
     >
       <div
-        className={`w-full ${isTv ? 'max-w-4xl' : 'max-w-2xl'} rounded-[28px] border border-white/20 p-5 text-white shadow-2xl backdrop-blur-xl flex flex-col max-h-[88vh] space-y-3.5`}
-        style={{ backgroundColor: 'rgba(15, 24, 38, 0.97)' }}
+        className={`cinema-modal-surface w-full ${isTv ? 'max-w-4xl' : 'max-w-2xl'} max-h-[88vh] rounded-[26px] border border-white/20 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl flex flex-col gap-3 overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
-              <MessageSquareText className="h-5 w-5 text-sky-300 shrink-0" />
-              <span>搜台词空降名场面</span>
-            </h2>
-            <p className="mt-0.5 text-[11px] font-bold text-white/65 tabular-nums">
-              已建本地台词索引 {stats.indexedEpisodes}/{stats.totalSubtitleEpisodes} 集（{stats.totalLines.toLocaleString()} 条台词）· 同时搜家庭弹幕名场面
-            </p>
+        {/* 固定顶栏（shrink-0，严防长结果列表压扁标题和输入框） */}
+        <div className="shrink-0 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                <MessageSquareText className="h-5 w-5 text-sky-300 shrink-0" />
+                <span className="truncate">搜台词空降名场面</span>
+              </h2>
+              <p className="mt-0.5 text-[11px] font-bold text-white/65 tabular-nums leading-snug">
+                已建本地台词索引 {stats.indexedEpisodes}/{stats.totalSubtitleEpisodes} 集（{stats.totalLines.toLocaleString()} 条）· 同时搜家庭弹幕
+              </p>
+            </div>
+            <button
+              type="button"
+              data-tv-focusable="true"
+              onClick={onClose}
+              className="bistro-btn-soft flex h-9 w-9 items-center justify-center shrink-0"
+              aria-label="关闭"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {stats.totalSubtitleEpisodes > 0 && (
+
+          {stats.totalSubtitleEpisodes > 0 && (
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 data-tv-focusable="true"
@@ -170,26 +241,17 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
                   <>
                     <Database className="h-3.5 w-3.5" />
                     <span>
-                      {stats.indexedEpisodes >= stats.totalSubtitleEpisodes ? '索引已满' : '补建台词索引'}
+                      {stats.indexedEpisodes >= stats.totalSubtitleEpisodes ? '台词索引已满' : '补建台词索引'}
                     </span>
                   </>
                 )}
               </button>
-            )}
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={onClose}
-              className="bistro-btn-soft flex h-9 w-9 items-center justify-center"
-              aria-label="关闭"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         {buildProg?.running && (
-          <div className="rounded-2xl border border-sky-300/30 bg-sky-500/12 p-3 space-y-1.5">
+          <div className="shrink-0 rounded-2xl border border-sky-300/30 bg-sky-500/12 p-3 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-bold text-sky-100 tabular-nums">
               <span className="truncate">正在扫描字幕：{buildProg.currentTitle || '准备中…'}</span>
               <span className="shrink-0 ml-2">
@@ -203,13 +265,13 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
         )}
 
         {/* 搜索输入框 */}
-        <div className="relative">
+        <div className="shrink-0 relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/55" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="输入记得的一句爆笑台词、人名或梗（支持空格多词，如：名侦探 津田）"
+            placeholder="输入记得的一句爆笑台词、人名或梗（如：名侦探 津田）"
             className="w-full rounded-2xl border border-white/22 bg-black/35 pl-10 pr-10 py-2.5 text-sm font-bold text-white placeholder:text-white/45 outline-none focus:border-sky-300"
           />
           {query && (
@@ -225,7 +287,7 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
 
         {/* 快捷词条 */}
         {!query.trim() && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="shrink-0 flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-bold text-white/55 mr-1">试试搜：</span>
             {EXAMPLE_QUERIES.map((kw) => (
               <button
@@ -241,8 +303,8 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
           </div>
         )}
 
-        {/* 搜索结果列表 */}
-        <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+        {/* 搜索结果列表（min-h-0 独立滚动） */}
+        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-0.5">
           {searching ? (
             <div className="py-12 flex items-center justify-center gap-2 text-xs font-bold text-white/70">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -253,7 +315,7 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
               <Sparkles className="h-7 w-7 text-sky-300 mx-auto" />
               <div className="text-sm font-extrabold text-white">记得哪句台词，直接空降那一秒！</div>
               <p className="text-xs font-bold text-white/65 max-w-md mx-auto leading-relaxed">
-                点右上角「补建台词索引」把云盘里的外挂 `.zh.srt` 一次性收录进本地缓存（支持断点续建，仅几 MB），以后搜任何一句梗都能直接跳到开说那一秒！
+                点「补建台词索引」把云盘里的外挂 `.zh.srt` 一次性收录进本地缓存（支持断点续建，仅几 MB），以后搜任何一句梗都能直接跳到开说那一秒！
               </p>
             </div>
           ) : hits.length === 0 ? (
@@ -261,7 +323,7 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
               <div className="text-sm font-extrabold text-white">暂未搜到包含「{query}」的台词</div>
               {stats.indexedEpisodes < stats.totalSubtitleEpisodes && (
                 <div className="text-xs font-bold text-amber-200/85">
-                  提示：还有 {stats.totalSubtitleEpisodes - stats.indexedEpisodes} 集字幕未建索引，点右上角「补建台词索引」可覆盖全库！
+                  提示：还有 {stats.totalSubtitleEpisodes - stats.indexedEpisodes} 集字幕未建索引，点「补建台词索引」可覆盖全库！
                 </div>
               )}
             </div>
@@ -270,45 +332,57 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
               <div className="text-[11px] font-bold text-white/65 px-1 tabular-nums">
                 命中 {totalMatched} 条台词{totalMatched > hits.length ? `（展示前 ${hits.length} 条）` : ''}，点任意一条直接空降播放
               </div>
-              {hits.map((hit, idx) => (
-                <button
-                  key={`${hit.fileId}_${hit.timeSec}_${idx}`}
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => {
-                    onClose();
-                    onJumpToHit(hit);
-                  }}
-                  className="w-full rounded-2xl border border-white/12 bg-white/6 hover:bg-white/14 p-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
-                          hit.source === 'moment'
-                            ? 'bg-amber-400/25 text-amber-200 border border-amber-300/40'
-                            : 'bg-sky-400/25 text-sky-200 border border-sky-300/40'
-                        }`}
-                      >
-                        {hit.source === 'moment' ? `💬 ${hit.author || '家人'}弹幕` : '📝 字幕'} · {formatDuration(hit.timeSec)}
-                      </span>
-                      <span className="text-[11px] font-extrabold text-white/85 truncate">
-                        {hit.showTitle} · {hit.seasonLabel}
-                      </span>
+              {hits.map((hit, idx) => {
+                const hitKey = `${hit.fileId}_${hit.timeSec}_${idx}`;
+                const highlighted = flashHitKey === hitKey;
+                return (
+                  <button
+                    key={hitKey}
+                    ref={(el) => {
+                      itemRefs.current[hitKey] = el;
+                    }}
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => {
+                      const scrollTop = listRef.current?.scrollTop || 0;
+                      onClose();
+                      onJumpToHit(hit, { query, scrollTop, hitKey });
+                    }}
+                    className={`w-full rounded-2xl border p-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                      highlighted
+                        ? 'border-amber-400/80 bg-amber-400/16 ring-1 ring-amber-400/50'
+                        : 'border-white/12 bg-white/6 hover:bg-white/14'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                            hit.source === 'moment'
+                              ? 'bg-amber-400/25 text-amber-200 border border-amber-300/40'
+                              : 'bg-sky-400/25 text-sky-200 border border-sky-300/40'
+                          }`}
+                        >
+                          {hit.source === 'moment' ? `💬 ${hit.author || '家人'}弹幕` : '📝 字幕'} · {formatDuration(hit.timeSec)}
+                        </span>
+                        <span className="text-[11px] font-extrabold text-white/85 truncate">
+                          {hit.showTitle} · {hit.seasonLabel}
+                        </span>
+                      </div>
+                      <div className="text-xs sm:text-sm font-extrabold text-white leading-snug">
+                        “{renderHighlighted(hit.text)}”
+                      </div>
+                      <div className="text-[10.5px] font-bold text-white/55 truncate">
+                        {hit.episodeTitle}
+                        {hit.date ? ` · ${hit.date}` : ''}
+                      </div>
                     </div>
-                    <div className="text-xs sm:text-sm font-extrabold text-white leading-snug">
-                      “{renderHighlighted(hit.text)}”
-                    </div>
-                    <div className="text-[10.5px] font-bold text-white/55 truncate">
-                      {hit.episodeTitle}
-                      {hit.date ? ` · ${hit.date}` : ''}
-                    </div>
-                  </div>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#141E2B] shadow">
-                    <Play className="h-4 w-4 fill-current ml-0.5" />
-                  </span>
-                </button>
-              ))}
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#141E2B] shadow">
+                      <Play className="h-4 w-4 fill-current ml-0.5" />
+                    </span>
+                  </button>
+                );
+              })}
             </>
           )}
         </div>

@@ -130,8 +130,7 @@ export const AccountAuthModal: React.FC<AccountAuthModalProps> = ({ open, onClos
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-[24px] border border-white/20 p-5 space-y-4 relative my-auto text-white shadow-2xl backdrop-blur-xl"
-        style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
+        className="cinema-modal-surface w-full max-w-sm rounded-[24px] border border-white/20 p-5 space-y-4 relative my-auto text-white shadow-2xl backdrop-blur-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button

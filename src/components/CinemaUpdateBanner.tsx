@@ -43,8 +43,7 @@ export const CinemaUpdateBanner: React.FC = () => {
       aria-label="发现新版本"
     >
       <div
-        className="pointer-events-auto w-full max-w-md md:max-w-lg animate-slide-down-pop overflow-hidden rounded-[22px] border border-white/25 backdrop-blur-md shadow-[0_14px_34px_rgba(0,0,0,0.45)] text-white"
-        style={{ backgroundColor: 'rgba(18, 30, 44, 0.92)' }}
+        className="cinema-modal-surface pointer-events-auto w-full max-w-md md:max-w-lg animate-slide-down-pop overflow-hidden rounded-[22px] border border-white/25 backdrop-blur-md shadow-[0_14px_34px_rgba(0,0,0,0.28)] text-white"
       >
         <div className="px-3.5 py-2.5 flex items-center gap-2.5">
           <PetMascot variant="celebrate" className="h-10 w-10 rounded-xl shrink-0" />

@@ -309,7 +309,7 @@ export const RandomEpisodeModal: React.FC<RandomEpisodeModalProps> = ({
       style={{ backgroundColor: 'rgba(255, 255, 255, 0.08)' }}
     >
       {/* 使用显式像素高度 h-44 / h-48 替代 aspect-video，100% 兼容 Chrome < 88 老旧投影仪 WebView */}
-      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-48' : 'h-44 sm:h-48'}`}>
+      <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-48' : 'h-44 sm:h-48'}`}>
         <CloudImage
           fileId={picked.episode.coverFileId}
           directUrl={picked.episode.thumbUrl}
@@ -426,10 +426,9 @@ export const RandomEpisodeModal: React.FC<RandomEpisodeModalProps> = ({
       }}
     >
       <div
-        className={`w-full ${
+        className={`cinema-modal-surface w-full ${
           isTv ? 'max-w-4xl' : 'max-w-md sm:max-w-lg'
         } max-h-[90vh] flex flex-col rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl animate-pop-up overflow-hidden`}
-        style={{ backgroundColor: 'rgba(16, 26, 38, 0.97)' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶栏固定不压缩（shrink-0），与正文留出清晰分割线与间距 */}

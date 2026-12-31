@@ -26,9 +26,9 @@ interface HomeSeriesTabProps {
   onThisDay: OnThisDayResult | null;
   familySocial: FamilySocialData;
   restoredHighlightKey: string | null;
-  cardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
+  cardRefs: React.MutableRefObject<Record<string, HTMLElement | null>>;
   onSelectUniverse: (col: UniverseCollection) => void;
-  onPlayUniverse: (title: string, items: PlaylistEpisodeRef[]) => void;
+  onPlayUniverse: (col: UniverseCollection, items: PlaylistEpisodeRef[]) => void;
   onSelectPlaylist: (pl: FamilyPlaylist) => void;
   onOpenFromHome: (focusKey: string, nextRoute: Route) => void;
 }
@@ -99,6 +99,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                   role="button"
                   tabIndex={0}
                   data-tv-focusable="true"
+                  data-force-dark="true"
                   onClick={() => onSelectUniverse(col)}
                   onKeyDown={(e) => {
                     if (
@@ -178,7 +179,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onPlayUniverse(`${col.emoji} ${col.title}`, refs);
+                            onPlayUniverse(col, refs);
                           }}
                           className="shrink-0 inline-flex items-center gap-1 rounded-full bg-white/92 hover:bg-white px-3 py-1.5 text-[11px] font-extrabold text-[#141E2B] shadow-lg transition-transform active:scale-95 cursor-pointer"
                           title={`一键连播 ${col.title}`}
@@ -219,17 +220,20 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
           </div>
         ) : (
           <div className={isTv ? 'grid grid-cols-3 gap-3.5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'}>
-            {activeFamilyPlaylists.map((pl) => (
+            {activeFamilyPlaylists.map((pl) => {
+              const plFocusKey = `playlist:${pl.id}`;
+              return (
               <button
                 key={pl.id}
+                ref={(el) => {
+                  cardRefs.current[plFocusKey] = el;
+                }}
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => onSelectPlaylist(pl)}
-                className="tv-card tv-art-card group relative overflow-hidden rounded-2xl border border-emerald-300/38 p-4 text-left cursor-pointer shadow-md transition-all hover:border-emerald-300/70"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(15, 25, 39, 0.92) 72%)',
-                }}
+                className={`family-playlist-card tv-card tv-art-card group relative overflow-hidden rounded-2xl border border-emerald-300/38 p-4 text-left cursor-pointer shadow-md transition-all hover:border-emerald-300/70 ${
+                  restoredHighlightKey === plFocusKey ? 'ring-2 ring-white/85' : ''
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-400/20 border border-emerald-300/35 text-xl">
@@ -249,7 +253,8 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                   <ChevronRight className="h-4 w-4 text-emerald-200/80 shrink-0 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -318,7 +323,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                   }`}
                   style={isTv ? { borderRadius: '14px' } : undefined}
                 >
-                  <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                  <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                     <CloudImage
                       fileId={episode.coverFileId}
                       directUrl={episode.thumbUrl}
@@ -430,7 +435,7 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
                   }`}
                   style={isTv ? { borderRadius: '14px' } : undefined}
                 >
-                  <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                  <div data-force-dark="true" className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
                     <CloudImage
                       fileId={item.episode.coverFileId}
                       directUrl={item.episode.thumbUrl}

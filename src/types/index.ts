@@ -103,10 +103,12 @@ export interface PlaybackProgress {
 }
 
 export type DisplayMode = 'auto' | 'phone' | 'tv';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type SubtitleSize = 'small' | 'medium' | 'large';
 
 export interface CinemaPrefs {
   displayMode: DisplayMode;
+  themeMode?: ThemeMode;
   episodeSortDesc: boolean;
   autoNext: boolean;
   subtitleSize?: SubtitleSize;

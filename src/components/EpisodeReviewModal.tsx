@@ -121,8 +121,7 @@ export const EpisodeReviewModal: React.FC<EpisodeReviewModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl animate-pop-up space-y-4"
-        style={{ backgroundColor: 'rgba(16, 26, 38, 0.96)' }}
+        className="cinema-modal-surface w-full max-w-md rounded-[26px] border border-white/25 p-4 sm:p-5 text-white shadow-2xl backdrop-blur-xl animate-pop-up space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">

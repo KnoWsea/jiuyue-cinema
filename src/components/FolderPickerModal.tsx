@@ -86,10 +86,9 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
       aria-label="选择天翼云盘根目录"
     >
       <div
-        className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-t-[28px] md:rounded-[28px] border border-white/20 text-white shadow-2xl overflow-hidden animate-pop-up backdrop-blur-xl"
-        style={{ backgroundColor: 'rgba(18, 30, 44, 0.94)' }}
+        className="cinema-modal-surface w-full max-w-lg max-h-[85vh] flex flex-col rounded-t-[28px] md:rounded-[28px] border border-white/20 text-white shadow-2xl overflow-hidden animate-pop-up backdrop-blur-xl"
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/15 bg-white/6">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-white/15 bg-white/6">
           <div className="flex items-center gap-2 min-w-0">
             {trail.length > 1 && (
               <button
@@ -118,7 +117,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2">
           {loading ? (
             <div className="py-12 flex flex-col items-center gap-2 text-xs font-bold text-white/75">
               <Loader2 className="h-6 w-6 animate-spin text-white" />
@@ -159,7 +158,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-3 bg-white/6 border-t border-white/15 flex items-center justify-between gap-3 safe-bottom">
+        <div className="shrink-0 px-4 py-3 bg-white/6 border-t border-white/15 flex items-center justify-between gap-3 safe-bottom">
           <div className="text-[11px] font-bold text-white/75 min-w-0">
             {trail.length <= 1 ? (
               '点文件夹进入，选到节目目录后点右侧添加'

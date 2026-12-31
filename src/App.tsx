@@ -14,6 +14,7 @@ import { CinemaProvider, useCinema } from './store/useCinemaStore';
 const MainShell: React.FC = () => {
   const {
     isTv,
+    resolvedTheme,
     route,
     switchTab,
     toastMessage,
@@ -41,8 +42,8 @@ const MainShell: React.FC = () => {
       <div className="min-h-screen bg-cinema-paper relative">
         <CinemaUpdateBanner />
         {toastMessage && (
-          <div className="fixed inset-x-0 bottom-10 z-[80] flex justify-center px-4 pointer-events-none">
-            <div className="rounded-2xl bg-[#3D261C]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
+          <div data-force-dark="true" className="fixed inset-x-0 bottom-10 z-[80] flex justify-center px-4 pointer-events-none">
+            <div className="rounded-2xl bg-[#182433]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
               {toastMessage}
             </div>
           </div>
@@ -62,8 +63,8 @@ const MainShell: React.FC = () => {
       <AccountAuthModal open={accountModalOpen} onClose={closeAccountModal} />
 
       {toastMessage && (
-        <div className="fixed inset-x-0 bottom-28 md:bottom-16 z-[60] flex justify-center px-4 pointer-events-none">
-          <div className="rounded-2xl bg-[#3D261C]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
+        <div data-force-dark="true" className="fixed inset-x-0 bottom-28 md:bottom-16 z-[60] flex justify-center px-4 pointer-events-none">
+          <div className="rounded-2xl bg-[#182433]/92 px-4 py-2.5 text-xs font-bold text-[#FFF9F1] shadow-lg backdrop-blur-xs max-w-sm text-center">
             {toastMessage}
           </div>
         </div>
@@ -74,17 +75,23 @@ const MainShell: React.FC = () => {
         {route.name === 'library' && <LibraryPage />}
         {route.name === 'mine' && <StatsPage />}
         {route.name === 'settings' && <SettingsPage />}
-        {route.name === 'show' && <ShowDetailPage rootId={route.rootId} />}
+        {route.name === 'show' && (
+          <div data-force-dark="true">
+            <ShowDetailPage rootId={route.rootId} />
+          </div>
+        )}
         {route.name === 'player' && (
-          <PlayerPage
-            rootId={route.rootId}
-            seasonKey={route.seasonKey}
-            fileId={route.fileId}
-            startAt={route.startAt}
-            tvChannelId={route.tvChannelId}
-            playlistTitle={route.playlistTitle}
-            playlistItems={route.playlistItems}
-          />
+          <div data-force-dark="true">
+            <PlayerPage
+              rootId={route.rootId}
+              seasonKey={route.seasonKey}
+              fileId={route.fileId}
+              startAt={route.startAt}
+              tvChannelId={route.tvChannelId}
+              playlistTitle={route.playlistTitle}
+              playlistItems={route.playlistItems}
+            />
+          </div>
         )}
       </main>
 
@@ -94,7 +101,7 @@ const MainShell: React.FC = () => {
           onChange={switchTab}
           hasUpdateDot={Boolean(availableUpdate)}
           isTv={isTv}
-          dark
+          dark={resolvedTheme === 'dark' || isShowDetail}
         />
       )}
     </div>

@@ -44,11 +44,10 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
       onClick={onClose}
     >
       <div
-        className={`w-full ${isTv ? 'max-w-3xl' : 'max-w-lg'} rounded-[28px] border border-white/20 p-5 text-white shadow-2xl backdrop-blur-xl space-y-4 max-h-[88vh] overflow-y-auto`}
-        style={{ backgroundColor: 'rgba(14, 22, 34, 0.97)' }}
+        className={`cinema-modal-surface w-full ${isTv ? 'max-w-3xl' : 'max-w-lg'} max-h-[88vh] flex flex-col rounded-[26px] border border-white/20 text-white shadow-2xl backdrop-blur-xl overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/12">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300">
               <Tv className="h-5 w-5" />
@@ -77,7 +76,7 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
           </button>
         </div>
 
-        <div className={`grid gap-3 ${isTv ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 grid gap-3 ${isTv ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {TV_CHANNELS.map((ch) => {
             const count = channelCounts[ch.id] || 0;
             const isCurrent = activeChannelId === ch.id;
@@ -87,6 +86,7 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
                 key={ch.id}
                 type="button"
                 data-tv-focusable="true"
+                data-force-dark="true"
                 onClick={() => handlePick(ch.id)}
                 className={`group relative overflow-hidden rounded-2xl border text-left transition-all cursor-pointer min-h-[104px] ${
                   isCurrent
