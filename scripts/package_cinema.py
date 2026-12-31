@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放页精简清爽单行控制栏：投屏与小窗移至右上角（v2.0.6）"
+        title = "桌面版横向滚轮防穿透锁死：滑到头不触发页面滚动（v2.0.7）"
         notes = [
-            "删除播放页底栏冗余的返回、快进/快退 15s、画面拉伸与旋转按钮，底栏精简为清爽单行不挡字幕",
-            "将「投屏」与「小窗」按钮移至播放页右上角，视野更通透、操控更顺手",
+            "桌面端所有横向滚动区域（继续观看、最近上新、神回精选、演职员、季次与选集栏）滑到最左/最右端时不再穿透触发整个页面上下滚动",
+            "全部弹窗与抽屉列表同步启用滚动边界锁定（overscroll-contain），滑到顶/底不带动外层页面滚动",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "播放页底栏精简为单行控制条（v2.0.6）"
+        title = "横向滚动区域与弹窗滚动边界锁定（v2.0.7）"
         notes = [
-            "移除底栏冗余的返回、快进/快退与画面比例按钮，保持底栏单行清爽不遮挡画面与字幕",
+            "统一所有横向滑块与弹窗抽屉的滚轮边界隔离，滑到头不穿透带动外层页面滚动",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

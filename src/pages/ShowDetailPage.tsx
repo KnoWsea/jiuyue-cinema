@@ -1222,7 +1222,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain space-y-2 pr-0.5">
               {showMomentsList.map(({ moment, epInfo }) => (
                 <button
                   key={moment.id}

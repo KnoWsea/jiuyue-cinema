@@ -12,7 +12,7 @@ interface HorizontalScrollRowProps {
   dataTvEntry?: 'first';
   /** 是否在桌面端支持鼠标滚轮直接横向滚动（默认 true） */
   wheelHorizontal?: boolean;
-  /** 锁定鼠标滚轮仅作用于本横向区域（即便滑到最左/最右端也不穿透触发页面上下滚动） */
+  /** 锁定鼠标滚轮仅作用于本横向区域（默认 true：有横向滚动条时，即便滑到最左/最右端也绝不穿透触发页面上下滚动） */
   lockWheel?: boolean;
   /** 精简翻页箭头（适合分类标签等较矮的横向栏） */
   compactArrows?: boolean;
@@ -31,7 +31,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
   dataTvRow = true,
   dataTvEntry,
   wheelHorizontal = true,
-  lockWheel = false,
+  lockWheel = true,
   compactArrows = false,
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -156,14 +156,17 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
 
       if (lockWheel) {
-        // 锁定模式：鼠标停留在本区域内时，滚轮仅左右滑动该行，绝不触发整个页面上下滑动
-        e.preventDefault();
-        e.stopPropagation();
-        if (maxScroll > 1 && pixelDelta !== 0) {
-          const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
-          if (next !== el.scrollLeft) {
-            el.scrollLeft = next;
-            updateEdges();
+        // 锁定模式：只要本行存在横向滚动条（maxScroll > 1），鼠标停留在本区域内时滚轮仅控制左右滑动，
+        // 即使滑到最左端或最右端也绝不穿透触发整个页面上下滚动
+        if (maxScroll > 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (pixelDelta !== 0) {
+            const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + pixelDelta * 1.15));
+            if (next !== el.scrollLeft) {
+              el.scrollLeft = next;
+              updateEdges();
+            }
           }
         }
         return;

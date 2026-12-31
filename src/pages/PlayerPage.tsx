@@ -3084,7 +3084,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto space-y-2 min-h-[120px] max-h-[45vh] pr-0.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain space-y-2 min-h-[120px] max-h-[45vh] pr-0.5">
               {castScanning && castDevices.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 gap-2 text-white/75">
                   <Loader2 className="h-6 w-6 animate-spin text-sky-300" />
@@ -3237,7 +3237,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             )}
 
             {/* 该季剧集列表 */}
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 touch-pan-y">
+            <div className="flex-1 overflow-y-auto overscroll-contain space-y-1.5 pr-1 touch-pan-y">
               {drawerSeason.episodes.map((ep, idx) => {
                 const active = ep.fileId === episode.fileId;
                 const prog = progressMap[ep.fileId];
@@ -3362,7 +3362,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3.5 pr-0.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain space-y-3.5 pr-0.5">
               {/* 一键快捷高能打卡（遥控器点一下即可发弹幕） */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-bold text-white/70">

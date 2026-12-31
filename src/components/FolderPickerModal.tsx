@@ -118,7 +118,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2">
           {loading ? (
             <div className="py-12 flex flex-col items-center gap-2 text-xs font-bold text-white/75">
               <Loader2 className="h-6 w-6 animate-spin text-white" />

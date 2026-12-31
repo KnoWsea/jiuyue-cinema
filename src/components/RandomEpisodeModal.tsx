@@ -458,7 +458,7 @@ export const RandomEpisodeModal: React.FC<RandomEpisodeModalProps> = ({
 
         {/* 投影仪 TV 端：横屏双栏宽屏布局（左筛选 + 右封面/标题/起播），一屏完整展现绝不裁切 */}
         {isTv ? (
-          <div className="flex-1 min-h-0 flex items-start gap-5 overflow-y-auto pr-0.5">
+          <div className="flex-1 min-h-0 flex items-start gap-5 overflow-y-auto overscroll-contain pr-0.5">
             <div className="flex-1 min-w-0">{filtersBlock}</div>
             <div className="w-[340px] lg:w-[380px] shrink-0 space-y-3">
               {previewCard}
@@ -467,7 +467,7 @@ export const RandomEpisodeModal: React.FC<RandomEpisodeModalProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-0.5">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-0.5">
               {filtersBlock}
               {previewCard}
             </div>
