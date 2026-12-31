@@ -71,6 +71,12 @@ import {
 import { loadLocalProgress, mergeProgressMaps, saveLocalProgress } from '../engine/progressService';
 import { decodeCinemaInviteCode, extractCinemaInviteFromLocation } from '../engine/shareService';
 import { installTvKeyNavigator } from '../engine/tvNavigation';
+import {
+  buildTvChannelQueue,
+  generatePlaylistId,
+  getTvChannelMeta,
+} from '../engine/discoveryEngine';
+import type { RemoteCommandPayload } from '../engine/remoteControlService';
 import type {
   CinemaAuthSession,
   CinemaPrefs,
@@ -79,11 +85,15 @@ import type {
   EpisodeMoment,
   EpisodeReview,
   FamilyMemberProgress,
+  FamilyPlaylist,
   FamilySocialData,
   LibraryRoot,
+  MascotOutfitId,
   PlaybackProgress,
+  PlaylistEpisodeRef,
   Route,
   ShowData,
+  TvChannelId,
 } from '../types';
 
 const ROOTS_KEY = 'jyc_roots_v1';
@@ -229,6 +239,12 @@ interface CinemaContextValue {
     tags: string[];
     note?: string;
   }) => void;
+  createFamilyPlaylist: (input: { name: string; emoji?: string; description?: string; firstItem?: PlaylistEpisodeRef }) => FamilyPlaylist | null;
+  deleteFamilyPlaylist: (playlistId: string) => void;
+  toggleEpisodeInPlaylist: (playlistId: string, ref: PlaylistEpisodeRef) => boolean;
+  setEquippedMascotOutfit: (outfitId: MascotOutfitId) => void;
+  openTvChannel: (channelId: TvChannelId) => void;
+  openPlaylistPlayback: (title: string, items: PlaylistEpisodeRef[], startIndex?: number) => void;
   syncFamilyDataNow: (force?: boolean) => Promise<void>;
 
   // 偏好与邀请导入
@@ -1419,6 +1435,227 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushFamilySocialSoon, showToast]
   );
 
+  const createFamilyPlaylist = useCallback(
+    (input: { name: string; emoji?: string; description?: string; firstItem?: PlaylistEpisodeRef }): FamilyPlaylist | null => {
+      const cleanName = input.name.trim().slice(0, 24);
+      if (!cleanName) return null;
+      const sess = accountSessionRef.current;
+      const createdBy = sess?.username || '家人';
+      const createdByKey = sess?.usernameKey || 'family';
+      const pl: FamilyPlaylist = {
+        id: generatePlaylistId(),
+        name: cleanName,
+        emoji: (input.emoji || '🎬').trim() || '🎬',
+        description: input.description?.trim().slice(0, 60) || undefined,
+        items: input.firstItem ? [{ ...input.firstItem, addedAt: Date.now() }] : [],
+        createdBy,
+        createdByKey,
+        updatedAt: Date.now(),
+      };
+      const cur = familySocialRef.current;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        playlists: [pl, ...(cur.playlists || [])],
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast(`已创建家庭片单「${pl.emoji} ${pl.name}」`);
+      return pl;
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
+  const deleteFamilyPlaylist = useCallback(
+    (playlistId: string) => {
+      const cur = familySocialRef.current;
+      const list = cur.playlists || [];
+      if (!list.some((p) => p.id === playlistId)) return;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        playlists: list.map((p) => (p.id === playlistId ? { ...p, deleted: true, updatedAt: Date.now() } : p)),
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast('已删除该家庭片单');
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
+  const toggleEpisodeInPlaylist = useCallback(
+    (playlistId: string, ref: PlaylistEpisodeRef): boolean => {
+      const cur = familySocialRef.current;
+      const list = cur.playlists || [];
+      let added = false;
+      let plName = '';
+      const nextPlaylists = list.map((p) => {
+        if (p.id !== playlistId || p.deleted) return p;
+        plName = p.name;
+        const exists = p.items.some((i) => i.fileId === ref.fileId);
+        if (exists) {
+          added = false;
+          return { ...p, items: p.items.filter((i) => i.fileId !== ref.fileId), updatedAt: Date.now() };
+        }
+        added = true;
+        return { ...p, items: [...p.items, { ...ref, addedAt: Date.now() }], updatedAt: Date.now() };
+      });
+      if (!plName) return false;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        playlists: nextPlaylists,
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast(added ? `已加入片单「${plName}」` : `已从「${plName}」移出`);
+      return added;
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
+  const setEquippedMascotOutfit = useCallback(
+    (outfitId: MascotOutfitId) => {
+      const sess = accountSessionRef.current;
+      const key = (sess?.usernameKey || 'self').trim().toLowerCase();
+      const cur = familySocialRef.current;
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        profiles: {
+          ...(cur.profiles || {}),
+          [key]: {
+            usernameKey: key,
+            equippedOutfitId: outfitId,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+    },
+    [pushFamilySocialSoon]
+  );
+
+  const openTvChannel = useCallback(
+    (channelId: TvChannelId) => {
+      const queue = buildTvChannelQueue(
+        channelId,
+        showsRef.current,
+        familySocialRef.current,
+        progressRef.current
+      );
+      if (queue.length === 0) {
+        showToast('片库暂无可轮播的视频，请先同步目录');
+        return;
+      }
+      const meta = getTvChannelMeta(channelId);
+      const first = queue[0];
+      navigate({
+        name: 'player',
+        rootId: first.rootId,
+        seasonKey: first.seasonKey,
+        fileId: first.fileId,
+        startAt: 0,
+        tvChannelId: channelId,
+        playlistTitle: `${meta.badge} ${meta.name}`,
+        playlistItems: queue,
+      });
+    },
+    [navigate, showToast]
+  );
+
+  const openPlaylistPlayback = useCallback(
+    (title: string, items: PlaylistEpisodeRef[], startIndex = 0) => {
+      if (!items.length) {
+        showToast('该片单里还没有剧集');
+        return;
+      }
+      const safeIdx = Math.max(0, Math.min(items.length - 1, startIndex));
+      const first = items[safeIdx];
+      navigate({
+        name: 'player',
+        rootId: first.rootId,
+        seasonKey: first.seasonKey,
+        fileId: first.fileId,
+        playlistTitle: title,
+        playlistItems: items,
+      });
+    },
+    [navigate, showToast]
+  );
+
+  // 投影仪端自动初始化局域网无线遥控服务端，并全局监听手机发来的遥控指令
+  useEffect(() => {
+    if (!isTv || !isNativeCloud()) return;
+    void Cloud189.getRemoteServerInfo?.().catch(() => {});
+
+    const onRemoteCmd = (ev: Event) => {
+      let cmd: RemoteCommandPayload | null = null;
+      try {
+        const raw = (ev as CustomEvent).detail;
+        if (typeof raw === 'string') cmd = JSON.parse(raw) as RemoteCommandPayload;
+        else if (raw && typeof raw === 'object') cmd = raw as RemoteCommandPayload;
+      } catch {
+        cmd = null;
+      }
+      if (!cmd || !cmd.action) return;
+
+      if (cmd.action === 'play_episode') {
+        showToast('📱 收到手机点播，正在切换播放…');
+        navigate({
+          name: 'player',
+          rootId: cmd.rootId,
+          seasonKey: cmd.seasonKey,
+          fileId: cmd.fileId,
+          startAt: typeof cmd.startAt === 'number' ? cmd.startAt : undefined,
+        });
+        return;
+      }
+      if (cmd.action === 'open_tv') {
+        const meta = getTvChannelMeta(cmd.channelId);
+        showToast(`📱 手机已切台：${meta.badge} ${meta.name}`);
+        openTvChannel(cmd.channelId);
+        return;
+      }
+      if (cmd.action === 'go_home') {
+        switchTab('home');
+        return;
+      }
+      if (cmd.action === 'go_back') {
+        goBack();
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('jyc-player-remote-cmd', { detail: cmd }));
+    };
+
+    window.addEventListener('jyc-remote-cmd', onRemoteCmd);
+    return () => window.removeEventListener('jyc-remote-cmd', onRemoteCmd);
+  }, [goBack, isTv, navigate, openTvChannel, showToast, switchTab]);
+
+  // 非播放页时也向无线遥控器同步当前路由状态
+  useEffect(() => {
+    if (!isTv || !isNativeCloud() || route.name === 'player') return;
+    void Cloud189.updateRemoteState?.({
+      stateJson: JSON.stringify({
+        route: route.name,
+        playing: false,
+        position: 0,
+        duration: 0,
+        speed: 1,
+        updatedAt: Date.now(),
+      }),
+    }).catch(() => {});
+  }, [isTv, route.name]);
+
   const loginAccount = useCallback(
     async (username: string, password: string, overrideSyncInput?: string) => {
       const cfg = overrideSyncInput ? await activateSyncByInput(overrideSyncInput) : syncCfgRef.current;
@@ -2082,6 +2319,12 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     addEpisodeMoment,
     deleteEpisodeMoment,
     saveEpisodeReview,
+    createFamilyPlaylist,
+    deleteFamilyPlaylist,
+    toggleEpisodeInPlaylist,
+    setEquippedMascotOutfit,
+    openTvChannel,
+    openPlaylistPlayback,
     syncFamilyDataNow,
     prefs,
     updatePrefs,

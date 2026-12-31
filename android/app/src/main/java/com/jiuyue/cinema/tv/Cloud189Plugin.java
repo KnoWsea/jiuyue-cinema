@@ -1088,6 +1088,120 @@ public class Cloud189Plugin extends Plugin {
     }
 
     @PluginMethod
+    public void getRemoteServerInfo(PluginCall call) {
+        IO.execute(() -> {
+            try {
+                LocalStreamProxy proxy = ensureStreamProxy();
+                SharedPreferences sp = getContext().getSharedPreferences("jyc_remote_prefs", Context.MODE_PRIVATE);
+                String pairCode = sp.getString("pair_code", "");
+                if (pairCode == null || pairCode.length() != 4) {
+                    int n = 1000 + new java.util.Random().nextInt(9000);
+                    pairCode = String.valueOf(n);
+                    sp.edit().putString("pair_code", pairCode).apply();
+                }
+                boolean isTvDevice = false;
+                try {
+                    UiModeManager um = (UiModeManager) getContext().getSystemService(Context.UI_MODE_SERVICE);
+                    isTvDevice = (um != null && um.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION)
+                        || getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                        || getContext().getPackageName().endsWith(".tvbox");
+                } catch (Exception ignored) {}
+                String devName = (Build.MANUFACTURER != null ? Build.MANUFACTURER + " " : "") + (Build.MODEL != null ? Build.MODEL : "四宝投影仪");
+                devName = devName.trim();
+                final String finalCode = pairCode;
+                final String finalDev = devName;
+                final boolean finalIsTv = isTvDevice;
+                proxy.configureRemote(finalCode, finalDev, finalIsTv, cmdJson -> {
+                    try {
+                        if (getBridge() != null) {
+                            getBridge().triggerWindowJSEvent("jyc-remote-cmd", cmdJson);
+                        }
+                    } catch (Exception ignored) {}
+                });
+                String lanIp = DLNA_CASTER.getLanIpAddress();
+                JSObject res = new JSObject();
+                res.put("lanIp", lanIp);
+                res.put("port", proxy.getPort());
+                res.put("pairCode", finalCode);
+                res.put("deviceName", finalDev);
+                res.put("isTv", finalIsTv);
+                res.put("lastRemoteActiveMs", proxy.getLastRemoteActiveMs());
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("初始化无线遥控服务失败：" + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void updateRemoteState(PluginCall call) {
+        final String stateJson = call.getString("stateJson", "{}");
+        IO.execute(() -> {
+            try {
+                LocalStreamProxy proxy = ensureStreamProxy();
+                if (proxy != null) {
+                    proxy.setRemoteStateJson(stateJson);
+                }
+            } catch (Exception ignored) {}
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void scanLanRemotes(PluginCall call) {
+        final int targetPort = call.getInt("port", LocalStreamProxy.PREFERRED_PORT);
+        IO.execute(() -> {
+            String lanIp = DLNA_CASTER.getLanIpAddress();
+            JSArray found = new JSArray();
+            if (lanIp != null && lanIp.matches("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) {
+                final String prefix = lanIp.substring(0, lanIp.lastIndexOf('.') + 1);
+                final String selfIp = lanIp;
+                final java.util.List<JSObject> hits = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+                ExecutorService pool = Executors.newFixedThreadPool(32);
+                java.util.List<java.util.concurrent.Future<?>> futs = new java.util.ArrayList<>(254);
+                for (int i = 1; i <= 254; i++) {
+                    final String ip = prefix + i;
+                    if (ip.equals(selfIp)) continue;
+                    futs.add(pool.submit(() -> {
+                        HttpURLConnection conn = null;
+                        try {
+                            conn = (HttpURLConnection) new URL("http://" + ip + ":" + targetPort + "/remote/ping").openConnection();
+                            conn.setConnectTimeout(420);
+                            conn.setReadTimeout(450);
+                            conn.setRequestMethod("GET");
+                            int code = conn.getResponseCode();
+                            if (code == 200) {
+                                String body = readBody(conn, code);
+                                JSONObject obj = new JSONObject(body);
+                                if ("sibao-cinema".equals(obj.optString("app"))) {
+                                    JSObject item = new JSObject();
+                                    item.put("host", ip);
+                                    item.put("port", obj.optInt("port", targetPort));
+                                    item.put("device", obj.optString("device", "四宝投影仪"));
+                                    item.put("isTv", obj.optBoolean("isTv", true));
+                                    hits.add(item);
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        } finally {
+                            if (conn != null) conn.disconnect();
+                        }
+                    }));
+                }
+                for (java.util.concurrent.Future<?> f : futs) {
+                    try { f.get(1800, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (Exception ignored) {}
+                }
+                pool.shutdownNow();
+                for (JSObject h : hits) found.put(h);
+            }
+            JSObject res = new JSObject();
+            res.put("lanIp", lanIp != null ? lanIp : "");
+            res.put("devices", found);
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
     public void getLanStreamUrl(PluginCall call) {
         String key = call.getString("key", "");
         String lanIp = DLNA_CASTER.getLanIpAddress();

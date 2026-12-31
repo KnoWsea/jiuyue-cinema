@@ -126,7 +126,10 @@ public sealed class Cloud189Bridge
             dlnaDiscover: function(opts) { return call('dlnaDiscover', opts); },
             dlnaCast: function(opts) { return call('dlnaCast', opts); },
             dlnaControl: function(opts) { return call('dlnaControl', opts); },
-            dlnaStatus: function(opts) { return call('dlnaStatus', opts); }
+            dlnaStatus: function(opts) { return call('dlnaStatus', opts); },
+            getRemoteServerInfo: function() { return call('getRemoteServerInfo', {}); },
+            updateRemoteState: function(opts) { return call('updateRemoteState', opts); },
+            scanLanRemotes: function(opts) { return call('scanLanRemotes', opts); }
           };
         })();
         """;
@@ -187,6 +190,9 @@ public sealed class Cloud189Bridge
                     "dlnaCast" => await HandleDlnaCastAsync(payload),
                     "dlnaControl" => await HandleDlnaControlAsync(payload),
                     "dlnaStatus" => await HandleDlnaStatusAsync(payload),
+                    "getRemoteServerInfo" => new { lanIp = _dlna.GetPrimaryLanIp(), port = _streamProxy.Port, pairCode = "", deviceName = Environment.MachineName, isTv = false, lastRemoteActiveMs = 0L },
+                    "updateRemoteState" => new { },
+                    "scanLanRemotes" => await HandleScanLanRemotesAsync(payload),
                     _ => throw new InvalidOperationException($"未知方法: {method}"),
                 };
                 Reply(id, true, result);
@@ -899,6 +905,46 @@ public sealed class Cloud189Bridge
                 catch { }
             });
         });
+    }
+
+    private async Task<object> HandleScanLanRemotesAsync(JsonElement payload)
+    {
+        int targetPort = GetInt(payload, "port", 19847);
+        string lanIp = _dlna.GetPrimaryLanIp();
+        var hits = new ConcurrentBag<object>();
+        if (!string.IsNullOrEmpty(lanIp) && Regex.IsMatch(lanIp, @"^\d+\.\d+\.\d+\.\d+$"))
+        {
+            string prefix = lanIp[..(lanIp.LastIndexOf('.') + 1)];
+            using var sem = new SemaphoreSlim(32, 32);
+            var tasks = Enumerable.Range(1, 254).Select(async i =>
+            {
+                string ip = prefix + i;
+                if (ip == lanIp) return;
+                await sem.WaitAsync();
+                try
+                {
+                    using var cts = new CancellationTokenSource(550);
+                    using var resp = await _http.GetAsync($"http://{ip}:{targetPort}/remote/ping", cts.Token);
+                    if (!resp.IsSuccessStatusCode) return;
+                    var text = await resp.Content.ReadAsStringAsync(cts.Token);
+                    using var doc = JsonDocument.Parse(text);
+                    if (doc.RootElement.TryGetProperty("app", out var appProp) && appProp.GetString() == "sibao-cinema")
+                    {
+                        hits.Add(new
+                        {
+                            host = ip,
+                            port = doc.RootElement.TryGetProperty("port", out var pp) ? pp.GetInt32() : targetPort,
+                            device = doc.RootElement.TryGetProperty("device", out var dp) ? (dp.GetString() ?? "四宝投影仪") : "四宝投影仪",
+                            isTv = doc.RootElement.TryGetProperty("isTv", out var tvp) && tvp.GetBoolean(),
+                        });
+                    }
+                }
+                catch { }
+                finally { sem.Release(); }
+            });
+            await Task.WhenAll(tasks);
+        }
+        return new { lanIp, devices = hits.ToArray() };
     }
 
     private static string SanitizeKey(string key)

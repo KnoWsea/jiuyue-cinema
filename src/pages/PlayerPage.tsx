@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   Eye,
   FastForward,
+  ListPlus,
   ListVideo,
   Loader2,
   Lock,
@@ -15,9 +16,11 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Radio,
   RefreshCw,
   Rewind,
   Send,
+  Shuffle,
   SkipForward,
   Star,
   Subtitles,
@@ -31,8 +34,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { PlaylistPickerModal } from '../components/CollectionsAndPlaylistsModal';
 import { EpisodeReviewModal } from '../components/EpisodeReviewModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
+import { TvChannelModal } from '../components/TvChannelModal';
 import {
   Cloud189,
   getDirectPlayableUrl,
@@ -45,6 +50,11 @@ import {
   type DlnaControlAction,
   type DlnaDevice,
 } from '../engine/cloud189';
+import {
+  TV_CHANNELS,
+  buildTvChannelQueue,
+  getTvChannelMeta,
+} from '../engine/discoveryEngine';
 import { saveEpisodeDuration } from '../engine/durationCache';
 import { estimateResumeByteOffset, estimateResumeRatio } from '../engine/hotStreamCache';
 import {
@@ -55,15 +65,20 @@ import {
 } from '../engine/familySocialService';
 import { findEpisode, getShowDisplayTitles, shouldAutoEnableSubtitle } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
+import type { RemoteCommandPayload } from '../engine/remoteControlService';
+import { recordEpisodeSubtitlesToIndex } from '../engine/subtitleIndexService';
 import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
-import type { EpisodeMoment, SubtitleSize } from '../types';
+import type { EpisodeMoment, PlaylistEpisodeRef, SubtitleSize, TvChannelId } from '../types';
 
 interface PlayerPageProps {
   rootId: string;
   seasonKey: string;
   fileId: string;
   startAt?: number;
+  tvChannelId?: TvChannelId;
+  playlistTitle?: string;
+  playlistItems?: PlaylistEpisodeRef[];
 }
 
 const SLEEP_PRESETS = [15, 30, 45, 60, 90] as const;
@@ -107,7 +122,15 @@ interface GestureState {
   moved: boolean;
 }
 
-export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileId, startAt }) => {
+export const PlayerPage: React.FC<PlayerPageProps> = ({
+  rootId,
+  seasonKey,
+  fileId,
+  startAt,
+  tvChannelId,
+  playlistTitle,
+  playlistItems,
+}) => {
   const {
     isTv,
     shows,
@@ -124,19 +147,64 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     showToast,
   } = useCinema();
 
-  const show = shows[rootId];
-  const showDisplayTitle = show ? getShowDisplayTitles(show.root.name, show.meta).primary : '';
+  const [curRootId, setCurRootId] = useState(rootId);
   const [curSeasonKey, setCurSeasonKey] = useState(seasonKey);
   const [curFileId, setCurFileId] = useState(fileId);
+  const [activeTvChannelId, setActiveTvChannelId] = useState<TvChannelId | undefined>(tvChannelId);
+  const [queueTitle, setQueueTitle] = useState<string | undefined>(playlistTitle);
+  const [queueItems, setQueueItems] = useState<PlaylistEpisodeRef[]>(playlistItems || []);
+  const [tvChannelModalOpen, setTvChannelModalOpen] = useState(false);
+  const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
+  const [channelOsdBanner, setChannelOsdBanner] = useState<{ badge: string; name: string; epTitle: string } | null>(null);
+  const channelOsdTimerRef = useRef<number | null>(null);
+
+  // 路由入参变化（如收到手机无线遥控推送新剧集或切台）时同步播放器当前状态
+  useEffect(() => {
+    setCurRootId(rootId);
+    setCurSeasonKey(seasonKey);
+    setCurFileId(fileId);
+    setActiveTvChannelId(tvChannelId);
+    setQueueTitle(playlistTitle);
+    setQueueItems(playlistItems || []);
+  }, [fileId, playlistItems, playlistTitle, rootId, seasonKey, tvChannelId]);
+
+  const show = shows[curRootId];
+  const showDisplayTitle = show ? getShowDisplayTitles(show.root.name, show.meta).primary : '';
+  const activeChannelMeta = useMemo(
+    () => (activeTvChannelId ? getTvChannelMeta(activeTvChannelId) : null),
+    [activeTvChannelId]
+  );
   const loc = useMemo(
     () => (show ? findEpisode(show, curSeasonKey, curFileId) : null),
     [show, curSeasonKey, curFileId]
   );
   const episode = loc ? loc.season.episodes[loc.index] : null;
   const nextTarget = useMemo(() => {
+    // 1. 四宝电视台或主题片单连播模式：按片单队列跨剧集无缝切下一期（电视台自动循环）
+    if (queueItems.length > 1) {
+      const qIdx = queueItems.findIndex((q) => q.fileId === curFileId);
+      const nextIdx = qIdx >= 0 ? qIdx + 1 : 0;
+      const wrappedIdx = nextIdx < queueItems.length ? nextIdx : activeTvChannelId ? 0 : -1;
+      if (wrappedIdx >= 0 && wrappedIdx < queueItems.length) {
+        const ref = queueItems[wrappedIdx];
+        const nextShow = shows[ref.rootId];
+        const found = nextShow ? findEpisode(nextShow, ref.seasonKey, ref.fileId) : null;
+        if (nextShow && found) {
+          return {
+            rootId: ref.rootId,
+            seasonKey: found.season.key,
+            seasonLabel: found.season.label,
+            index: found.index,
+            episode: found.season.episodes[found.index],
+          };
+        }
+      }
+    }
+    // 2. 常规单剧顺序连播
     if (!show || !loc) return null;
     if (loc.index + 1 < loc.season.episodes.length) {
       return {
+        rootId: curRootId,
         seasonKey: loc.season.key,
         seasonLabel: loc.season.label,
         index: loc.index + 1,
@@ -147,6 +215,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     if (sIdx >= 0 && sIdx + 1 < show.seasons.length && show.seasons[sIdx + 1].episodes.length > 0) {
       const nextSeason = show.seasons[sIdx + 1];
       return {
+        rootId: curRootId,
         seasonKey: nextSeason.key,
         seasonLabel: nextSeason.label,
         index: 0,
@@ -154,7 +223,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       };
     }
     return null;
-  }, [show, loc]);
+  }, [activeTvChannelId, curFileId, curRootId, loc, queueItems, show, shows]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerSeasonKey, setDrawerSeasonKey] = useState(seasonKey);
@@ -520,7 +589,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       const v = videoRef.current;
       const snap = latestPlaybackRef.current;
       const targetFileId = episode?.fileId || snap?.fileId;
-      const targetRootId = rootId || snap?.rootId;
+      const targetRootId = curRootId || snap?.rootId;
       const targetSeasonKey = loc?.season.key || snap?.seasonKey;
       if (!targetFileId || !targetRootId || !targetSeasonKey) return;
 
@@ -563,7 +632,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       );
       lastSavedRef.current = Date.now();
     },
-    [duration, episode, loc, recordProgress, rootId]
+    [duration, episode, loc, recordProgress, curRootId]
   );
 
   const episodeMetaRef = useRef<{ fileId: string; size: number; duration: number } | null>(null);
@@ -869,7 +938,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         if (st.position > 0) {
           latestPlaybackRef.current = {
             fileId: episode.fileId,
-            rootId,
+            rootId: curRootId,
             seasonKey: loc.season.key,
             position: st.position,
             duration: st.duration || castDurRef.current || duration || 0,
@@ -888,7 +957,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       alive = false;
       window.clearInterval(timer);
     };
-  }, [castingDevice, duration, episode, loc, persistProgress, rootId]);
+  }, [castingDevice, curRootId, duration, episode, loc, persistProgress]);
 
   // 切集逻辑：正常模式加载本地流；若当前正在投屏，则自动将新选集推送到电视
   useEffect(() => {
@@ -919,6 +988,19 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             setSubLoadedFileId(subId);
             setSubEnabled(true);
             flashHint('生肉视频 · 已自动加载外挂字幕');
+            if (show && loc) {
+              void recordEpisodeSubtitlesToIndex({
+                fileId: episode.fileId,
+                rootId: curRootId,
+                seasonKey: loc.season.key,
+                subtitleFileId: subId,
+                showTitle: showDisplayTitle || show.root.name,
+                seasonLabel: loc.season.label,
+                episodeTitle: episode.title,
+                date: episode.date,
+                cues: parsed,
+              });
+            }
           }
         })
         .catch(() => {
@@ -973,6 +1055,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
+      }
+      if (channelOsdTimerRef.current !== null) {
+        window.clearTimeout(channelOsdTimerRef.current);
+        channelOsdTimerRef.current = null;
       }
       clearPendingSeek();
       persistProgress(true);
@@ -1297,6 +1383,175 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     });
   }, []);
 
+  const showChannelOsd = useCallback((badge: string, name: string, epTitle: string) => {
+    setChannelOsdBanner({ badge, name, epTitle });
+    if (channelOsdTimerRef.current !== null) window.clearTimeout(channelOsdTimerRef.current);
+    channelOsdTimerRef.current = window.setTimeout(() => {
+      channelOsdTimerRef.current = null;
+      setChannelOsdBanner(null);
+    }, 3200);
+  }, []);
+
+  const switchTvChannel = useCallback(
+    (nextChId: TvChannelId) => {
+      const q = buildTvChannelQueue(nextChId, shows, familySocial, progressMap);
+      if (!q.length) {
+        showToast('该频道暂无可播节目');
+        return;
+      }
+      persistProgress(true);
+      const meta = getTvChannelMeta(nextChId);
+      const first = q[0];
+      const firstShow = shows[first.rootId];
+      const firstLoc = firstShow ? findEpisode(firstShow, first.seasonKey, first.fileId) : null;
+      const firstEpTitle = firstLoc ? firstLoc.season.episodes[firstLoc.index]?.title || '' : '';
+      setActiveTvChannelId(nextChId);
+      setQueueTitle(`${meta.badge} ${meta.name}`);
+      setQueueItems(q);
+      setCurRootId(first.rootId);
+      setCurSeasonKey(first.seasonKey);
+      setCurFileId(first.fileId);
+      showChannelOsd(meta.badge, meta.name, firstEpTitle);
+    },
+    [familySocial, persistProgress, progressMap, showChannelOsd, showToast, shows]
+  );
+
+  const stepTvChannel = useCallback(
+    (step: 1 | -1) => {
+      const curIdx = activeTvChannelId
+        ? TV_CHANNELS.findIndex((c) => c.id === activeTvChannelId)
+        : 0;
+      const nextIdx = (curIdx + step + TV_CHANNELS.length) % TV_CHANNELS.length;
+      switchTvChannel(TV_CHANNELS[nextIdx].id);
+    },
+    [activeTvChannelId, switchTvChannel]
+  );
+
+  const jumpNextQueueEpisode = useCallback(() => {
+    if (!nextTarget) return;
+    persistProgress(true);
+    setCurRootId(nextTarget.rootId);
+    setCurSeasonKey(nextTarget.seasonKey);
+    setCurFileId(nextTarget.episode.fileId);
+    if (activeChannelMeta) {
+      showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, nextTarget.episode.title);
+    }
+  }, [activeChannelMeta, nextTarget, persistProgress, showChannelOsd]);
+
+  // 初次进入四宝电视台时自动亮出 3.2 秒复古换台 OSD
+  useEffect(() => {
+    if (activeChannelMeta && episode) {
+      showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, episode.title);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTvChannelId]);
+
+  // 投影仪端每 2 秒向局域网遥控服务同步实时播放状态，并响应手机发来的遥控控制与弹幕
+  useEffect(() => {
+    if (!isTv || !isNativeCloud()) return;
+    const syncNow = () => {
+      const v = videoRef.current;
+      void Cloud189.updateRemoteState?.({
+        stateJson: JSON.stringify({
+          route: 'player',
+          playing: Boolean(v && !v.paused),
+          title: episode?.title || '',
+          showTitle: showDisplayTitle || show?.root.name || '',
+          seasonLabel: loc?.season.label || '',
+          position: Math.floor(v?.currentTime || currentTime || 0),
+          duration: Math.floor(v?.duration || duration || 0),
+          speed: SPEEDS[speedIdx] || 1,
+          rootId: curRootId,
+          seasonKey: curSeasonKey,
+          fileId: curFileId,
+          tvChannelId: activeTvChannelId,
+          tvChannelName: activeChannelMeta ? `${activeChannelMeta.badge} ${activeChannelMeta.name}` : queueTitle,
+          updatedAt: Date.now(),
+        }),
+      }).catch(() => {});
+    };
+    syncNow();
+    const t = window.setInterval(syncNow, 2000);
+    return () => window.clearInterval(t);
+  }, [
+    activeChannelMeta,
+    activeTvChannelId,
+    curFileId,
+    curRootId,
+    curSeasonKey,
+    currentTime,
+    duration,
+    episode?.title,
+    isTv,
+    loc?.season.label,
+    playing,
+    queueTitle,
+    show?.root.name,
+    showDisplayTitle,
+    speedIdx,
+  ]);
+
+  useEffect(() => {
+    const onPlayerRemote = (ev: Event) => {
+      const cmd = (ev as CustomEvent<RemoteCommandPayload>).detail;
+      if (!cmd || !cmd.action) return;
+      const v = videoRef.current;
+      if (cmd.action === 'toggle_play') {
+        togglePlay();
+      } else if (cmd.action === 'play') {
+        if (v && v.paused) void v.play().catch(() => {});
+      } else if (cmd.action === 'pause') {
+        if (v && !v.paused) {
+          v.pause();
+          persistProgress(true);
+        }
+      } else if (cmd.action === 'seek' && v && Number.isFinite(cmd.position)) {
+        v.currentTime = Math.max(0, Math.min(v.duration || cmd.position, cmd.position));
+        setCurrentTime(v.currentTime);
+        flashHint(`📱 手机跳转至 ${formatDuration(v.currentTime)}`);
+      } else if (cmd.action === 'seek_by' && Number.isFinite(cmd.delta)) {
+        seekBy(cmd.delta);
+      } else if (cmd.action === 'cycle_speed') {
+        cycleSpeed();
+      } else if (cmd.action === 'channel_step') {
+        stepTvChannel(cmd.step);
+      } else if (cmd.action === 'channel_next_ep') {
+        jumpNextQueueEpisode();
+      } else if (cmd.action === 'send_danmaku' && episode && loc) {
+        const clean = (cmd.text || '').trim();
+        if (!clean) return;
+        const created = addEpisodeMoment({
+          fileId: episode.fileId,
+          rootId: curRootId,
+          seasonKey: loc.season.key,
+          timeSec: Math.floor(v?.currentTime || currentTime || 0),
+          text: clean,
+          tag: '手机弹幕',
+        });
+        if (created) {
+          launchDanmakuBullets([created], true);
+          flashHint(`💬 ${cmd.author || created.author}：${clean}`);
+        }
+      }
+    };
+    window.addEventListener('jyc-player-remote-cmd', onPlayerRemote);
+    return () => window.removeEventListener('jyc-player-remote-cmd', onPlayerRemote);
+  }, [
+    addEpisodeMoment,
+    curRootId,
+    currentTime,
+    cycleSpeed,
+    episode,
+    flashHint,
+    jumpNextQueueEpisode,
+    launchDanmakuBullets,
+    loc,
+    persistProgress,
+    seekBy,
+    stepTvChannel,
+    togglePlay,
+  ]);
+
   // 切集或关闭弹幕时重置已发射队列
   useEffect(() => {
     firedDanmakuRef.current.clear();
@@ -1369,7 +1624,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
       if (!episode || !loc) return;
       const added = addEpisodeMoment({
         fileId: episode.fileId,
-        rootId,
+        rootId: curRootId,
         seasonKey: loc.season.key,
         timeSec: momentDraftTime,
         text,
@@ -1384,7 +1639,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         flashHint(`💬 已发送滚动弹幕 · ${formatDuration(added.timeSec)}`);
       }
     },
-    [addEpisodeMoment, closeMomentsModal, episode, flashHint, launchDanmakuBullets, loc, momentDraftTime, rootId]
+    [addEpisodeMoment, closeMomentsModal, curRootId, episode, flashHint, launchDanmakuBullets, loc, momentDraftTime]
   );
 
   const jumpToMoment = useCallback(
@@ -2061,7 +2316,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           if (cur > 0 && episode && loc) {
             latestPlaybackRef.current = {
               fileId: episode.fileId,
-              rootId,
+              rootId: curRootId,
               seasonKey: loc.season.key,
               position: cur,
               duration: dur || 0,
@@ -2089,10 +2344,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
             setSleepTriggeredMsg('本集已播完，已为你自动停止播放 · 晚安 🌙');
             return;
           }
-          if (prefs.autoNext && nextTarget) {
-            showToast(`即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`);
+          if ((prefs.autoNext || Boolean(activeTvChannelId)) && nextTarget) {
+            showToast(
+              activeChannelMeta
+                ? `${activeChannelMeta.badge} 连播下一期：${nextTarget.episode.title}`
+                : `即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`
+            );
+            setCurRootId(nextTarget.rootId);
             setCurSeasonKey(nextTarget.seasonKey);
             setCurFileId(nextTarget.episode.fileId);
+            if (activeChannelMeta) {
+              showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, nextTarget.episode.title);
+            }
           } else {
             setEndedOverlayOpen(true);
             setHudVisible(true);
@@ -2122,6 +2385,28 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           }
         }}
       />
+
+      {/* 📺 四宝电视台常驻复古台标角标（轻量半透明，绝不遮挡字幕） */}
+      {activeChannelMeta && !inPipMode && !error && (
+        <div className="pointer-events-none absolute right-4 top-4 z-[17] flex items-center gap-1.5 rounded-full border border-white/25 px-2.5 py-1 text-[10.5px] font-extrabold text-white shadow-lg backdrop-blur-md" style={{ backgroundColor: 'rgba(12, 18, 28, 0.52)' }}>
+          <span className="h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: activeChannelMeta.accent }} />
+          <span>{activeChannelMeta.badge}</span>
+          <span className="opacity-85">{activeChannelMeta.shortName}</span>
+        </div>
+      )}
+
+      {/* 📺 复古电视换台 OSD 横幅（切台时弹出 3.2 秒后淡出） */}
+      {channelOsdBanner && !inPipMode && (
+        <div className="pointer-events-none absolute left-5 top-16 z-30 max-w-md rounded-2xl border border-amber-300/45 px-4 py-3 text-white shadow-2xl backdrop-blur-md space-y-0.5" style={{ backgroundColor: 'rgba(12, 20, 32, 0.86)' }}>
+          <div className="flex items-center gap-2 text-xs font-extrabold text-amber-300">
+            <Radio className="h-3.5 w-3.5 animate-pulse" />
+            <span>{channelOsdBanner.badge} · {channelOsdBanner.name}</span>
+          </div>
+          {channelOsdBanner.epTitle && (
+            <div className="text-xs font-bold text-white/90 truncate">正在播出：{channelOsdBanner.epTitle}</div>
+          )}
+        </div>
+      )}
 
       {/* 💬 家庭专属滚动弹幕层：从屏幕最右侧匀速向左滚屏飘过，暂停时定格、绝不遮挡底部字幕 */}
       {danmakuEnabled && flyingDanmaku.length > 0 && !error && !castingDevice && !inPipMode && (
@@ -2641,7 +2926,39 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 >
                   {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
                 </button>
-                {nextTarget && (
+                {activeChannelMeta && (
+                  <>
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      data-tv-hud-btn="true"
+                      data-tv-hud-role="tv-channel"
+                      onClick={() => {
+                        clearHudFocus();
+                        setTvChannelModalOpen(true);
+                      }}
+                      className="flex h-7 px-2 items-center gap-1 rounded-lg bg-violet-500/35 border border-violet-300/60 hover:bg-violet-500/50 text-[11px] font-extrabold text-violet-100 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Tv className="h-3.5 w-3.5 shrink-0" />
+                      <span>换台</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      data-tv-hud-btn="true"
+                      data-tv-hud-role="tv-shuffle-next"
+                      onClick={() => {
+                        clearHudFocus();
+                        jumpNextQueueEpisode();
+                      }}
+                      className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Shuffle className="h-3.5 w-3.5 shrink-0" />
+                      <span>换一集</span>
+                    </button>
+                  </>
+                )}
+                {nextTarget && !activeChannelMeta && (
                   <button
                     type="button"
                     data-tv-focusable="true"
@@ -2649,9 +2966,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                     data-tv-hud-role="next"
                     onClick={() => {
                       clearHudFocus();
-                      persistProgress(true);
-                      setCurSeasonKey(nextTarget.seasonKey);
-                      setCurFileId(nextTarget.episode.fileId);
+                      jumpNextQueueEpisode();
                     }}
                     className="flex h-7 px-2 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
                   >
@@ -2679,6 +2994,22 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
                   <span>{episodeMoments.length > 0 ? `高能 ${episodeMoments.length}` : '吐槽'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  data-tv-hud-btn="true"
+                  data-tv-hud-role="playlist"
+                  onClick={() => {
+                    clearHudFocus();
+                    setPlaylistPickerOpen(true);
+                  }}
+                  className="flex h-7 items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 border border-transparent px-2 text-[11px] font-extrabold text-white cursor-pointer whitespace-nowrap shrink-0"
+                  aria-label="加入家庭片单"
+                  title="把本集加入家庭共享片单"
+                >
+                  <ListPlus className="h-3.5 w-3.5 shrink-0" />
+                  <span>片单</span>
                 </button>
                 <button
                   type="button"
@@ -3564,7 +3895,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
         open={reviewModalOpen}
         onClose={() => setReviewModalOpen(false)}
         fileId={episode.fileId}
-        rootId={rootId}
+        rootId={curRootId}
         seasonKey={loc.season.key}
         episodeTitle={`${loc.index + 1}、${episode.title}`}
         showTitle={showDisplayTitle || show.root.name}
@@ -3736,6 +4067,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
                   data-tv-focusable="true"
                   onClick={() => {
                     setEndedOverlayOpen(false);
+                    setCurRootId(nextTarget.rootId);
                     setCurSeasonKey(nextTarget.seasonKey);
                     setCurFileId(nextTarget.episode.fileId);
                   }}
@@ -3771,6 +4103,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
           </div>
         </div>
       )}
+
+      {/* 📺 四宝电视台选台弹窗 */}
+      <TvChannelModal
+        open={tvChannelModalOpen}
+        onClose={() => setTvChannelModalOpen(false)}
+        activeChannelId={activeTvChannelId}
+        onSelectChannel={(chId) => switchTvChannel(chId)}
+      />
+
+      {/* 📋 加入家庭共享片单弹窗 */}
+      <PlaylistPickerModal
+        open={playlistPickerOpen}
+        onClose={() => setPlaylistPickerOpen(false)}
+        target={
+          episode && loc
+            ? { rootId: curRootId, seasonKey: loc.season.key, fileId: episode.fileId }
+            : null
+        }
+        targetLabel={episode ? `${showDisplayTitle} · ${episode.title}` : undefined}
+      />
 
       {/* 投影仪退出播放二次确认弹窗（默认光标停在「确定」） */}
       {exitConfirmOpen && (

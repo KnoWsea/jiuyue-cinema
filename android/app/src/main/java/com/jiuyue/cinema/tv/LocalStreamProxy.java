@@ -43,6 +43,7 @@ import java.util.regex.Pattern;
 public final class LocalStreamProxy {
 
     public static final int CHUNK_SIZE = 512 * 1024;               // 512 KB
+    public static final int PREFERRED_PORT = 19847;                // 手机无线遥控优先固定端口（占用时自动退回随机端口）
     private static final int FETCH_SPAN_CHUNKS = 8;                // 每次上游流式拉取 4 MB（8 片）
     private static final int WARM_SPAN_CHUNKS = 8;
     private static final int PREFETCH_TRIGGER_AHEAD = 4;           // 前方 <= 2 MB 时触发下一 4 MB 流
@@ -166,11 +167,31 @@ public final class LocalStreamProxy {
         }
     }
 
+    public interface RemoteCommandListener {
+        void onRemoteCommand(String cmdJson);
+    }
+
+    private static final class HttpHead {
+        final String header;
+        final byte[] leftover;
+
+        HttpHead(String header, byte[] leftover) {
+            this.header = header;
+            this.leftover = leftover;
+        }
+    }
+
     private final ServerSocket serverSocket;
     private final int port;
     private final File diskCacheDir;
     private final String lanToken = UUID.randomUUID().toString().replace("-", "");
     private final AtomicBoolean running = new AtomicBoolean(true);
+    private volatile String remotePairCode = "0000";
+    private volatile String remoteDeviceName = "四宝投影仪";
+    private volatile boolean remoteIsTv = true;
+    private volatile String remoteStateJson = "{}";
+    private final AtomicLong lastRemoteActiveMs = new AtomicLong(0);
+    private volatile RemoteCommandListener remoteListener = null;
     private final ExecutorService clientPool = Executors.newCachedThreadPool();
     // 3 路前台连续 4 MB 流（预留 1 路给快速 Seek/尾置 moov 切换，避免旧连接收尾阻塞）+ 1 路串行后台磁盘热缓存
     private final ExecutorService fgPool = Executors.newFixedThreadPool(3);
@@ -194,7 +215,13 @@ public final class LocalStreamProxy {
         if (this.diskCacheDir != null && !this.diskCacheDir.exists()) {
             this.diskCacheDir.mkdirs();
         }
-        this.serverSocket = new ServerSocket(0, 32);
+        ServerSocket ss;
+        try {
+            ss = new ServerSocket(PREFERRED_PORT, 32);
+        } catch (IOException e) {
+            ss = new ServerSocket(0, 32);
+        }
+        this.serverSocket = ss;
         this.port = this.serverSocket.getLocalPort();
 
         Thread acceptThread = new Thread(this::acceptLoop, "SibaoStreamProxy-Accept");
@@ -204,6 +231,27 @@ public final class LocalStreamProxy {
 
     public int getPort() {
         return port;
+    }
+
+    public void configureRemote(String pairCode, String deviceName, boolean isTv, RemoteCommandListener listener) {
+        if (pairCode != null && !pairCode.trim().isEmpty()) {
+            this.remotePairCode = pairCode.trim();
+        }
+        if (deviceName != null && !deviceName.trim().isEmpty()) {
+            this.remoteDeviceName = deviceName.trim();
+        }
+        this.remoteIsTv = isTv;
+        this.remoteListener = listener;
+    }
+
+    public void setRemoteStateJson(String json) {
+        if (json != null && !json.trim().isEmpty()) {
+            this.remoteStateJson = json;
+        }
+    }
+
+    public long getLastRemoteActiveMs() {
+        return lastRemoteActiveMs.get();
     }
 
     private static Mp4Layout detectMp4Layout(byte[] chunk0, long totalSize) {
@@ -630,8 +678,9 @@ public final class LocalStreamProxy {
             InputStream in = client.getInputStream();
             OutputStream out = client.getOutputStream();
 
-            String reqHeader = readHttpHeader(in);
-            if (reqHeader == null || reqHeader.isEmpty()) return;
+            HttpHead head = readHttpHead(in);
+            if (head == null || head.header == null || head.header.isEmpty()) return;
+            String reqHeader = head.header;
 
             String[] lines = reqHeader.split("\r\n");
             if (lines.length == 0) return;
@@ -643,6 +692,12 @@ public final class LocalStreamProxy {
 
             if ("OPTIONS".equals(method)) {
                 writeSimpleResponse(out, "204 No Content", null, 0);
+                return;
+            }
+
+            // 手机局域网无线遥控器端点（/remote/ping 开放自动发现，/remote/state & /remote/cmd 必须校验 4 位配对码）
+            if (target.startsWith("/remote/")) {
+                handleRemoteEndpoint(method, target, lines, in, head.leftover, out);
                 return;
             }
 
@@ -1185,18 +1240,118 @@ public final class LocalStreamProxy {
         }
     }
 
-    private static String readHttpHeader(InputStream in) throws IOException {
-        byte[] buf = new byte[4096];
+    private void handleRemoteEndpoint(
+        String method,
+        String target,
+        String[] lines,
+        InputStream in,
+        byte[] leftover,
+        OutputStream out
+    ) throws IOException {
+        if (target.startsWith("/remote/ping")) {
+            String escapedDev = remoteDeviceName.replace("\\", "\\\\").replace("\"", "\\\"");
+            String body = "{\"app\":\"sibao-cinema\",\"device\":\"" + escapedDev + "\",\"isTv\":" + remoteIsTv
+                + ",\"port\":" + port + ",\"ts\":" + System.currentTimeMillis() + "}";
+            writeJsonResponse(out, "200 OK", body);
+            return;
+        }
+
+        String code = parseQueryParam(target, "code");
+        if (code == null || !remotePairCode.equals(code.trim())) {
+            writeJsonResponse(out, "403 Forbidden", "{\"ok\":false,\"error\":\"配对码不正确\"}");
+            return;
+        }
+
+        lastRemoteActiveMs.set(System.currentTimeMillis());
+
+        if (target.startsWith("/remote/state")) {
+            String snap = remoteStateJson;
+            if (snap == null || snap.trim().isEmpty()) snap = "{}";
+            writeJsonResponse(out, "200 OK", snap);
+            return;
+        }
+
+        if (target.startsWith("/remote/cmd") && "POST".equals(method)) {
+            int contentLen = 0;
+            for (int i = 1; i < lines.length; i++) {
+                int idx = lines[i].indexOf(':');
+                if (idx <= 0) continue;
+                String hName = lines[i].substring(0, idx).trim();
+                if ("Content-Length".equalsIgnoreCase(hName)) {
+                    try {
+                        contentLen = Math.min(32768, Math.max(0, Integer.parseInt(lines[i].substring(idx + 1).trim())));
+                    } catch (Exception ignored) {}
+                    break;
+                }
+            }
+            byte[] bodyBytes = readFixedBody(in, leftover, contentLen);
+            final String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8).trim();
+            final RemoteCommandListener l = remoteListener;
+            if (l != null && !bodyStr.isEmpty()) {
+                clientPool.execute(() -> {
+                    try {
+                        l.onRemoteCommand(bodyStr);
+                    } catch (Exception ignored) {}
+                });
+            }
+            writeJsonResponse(out, "200 OK", "{\"ok\":true}");
+            return;
+        }
+
+        writeJsonResponse(out, "404 Not Found", "{\"ok\":false,\"error\":\"unknown endpoint\"}");
+    }
+
+    private static HttpHead readHttpHead(InputStream in) throws IOException {
+        byte[] buf = new byte[8192];
         int total = 0;
         while (total < buf.length) {
             int n = in.read(buf, total, buf.length - total);
             if (n <= 0) break;
             total += n;
-            String s = new String(buf, 0, total, StandardCharsets.US_ASCII);
-            int idx = s.indexOf("\r\n\r\n");
-            if (idx >= 0) return s.substring(0, idx);
+            for (int i = Math.max(0, total - n - 3); i <= total - 4; i++) {
+                if (buf[i] == '\r' && buf[i + 1] == '\n' && buf[i + 2] == '\r' && buf[i + 3] == '\n') {
+                    String hdr = new String(buf, 0, i, StandardCharsets.US_ASCII);
+                    int bodyStart = i + 4;
+                    int leftLen = total - bodyStart;
+                    byte[] left = leftLen > 0 ? Arrays.copyOfRange(buf, bodyStart, total) : new byte[0];
+                    return new HttpHead(hdr, left);
+                }
+            }
         }
-        return total > 0 ? new String(buf, 0, total, StandardCharsets.US_ASCII) : "";
+        return total > 0 ? new HttpHead(new String(buf, 0, total, StandardCharsets.US_ASCII), new byte[0]) : null;
+    }
+
+    private static byte[] readFixedBody(InputStream in, byte[] leftover, int contentLength) throws IOException {
+        if (contentLength <= 0) return new byte[0];
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(contentLength);
+        if (leftover != null && leftover.length > 0) {
+            int take = Math.min(leftover.length, contentLength);
+            bos.write(leftover, 0, take);
+        }
+        byte[] tmp = new byte[4096];
+        while (bos.size() < contentLength) {
+            int need = Math.min(tmp.length, contentLength - bos.size());
+            int n = in.read(tmp, 0, need);
+            if (n <= 0) break;
+            bos.write(tmp, 0, n);
+        }
+        return bos.toByteArray();
+    }
+
+    private static void writeJsonResponse(OutputStream out, String status, String json) throws IOException {
+        byte[] bytes = (json != null ? json : "{}").getBytes(StandardCharsets.UTF_8);
+        StringBuilder sb = new StringBuilder();
+        sb.append("HTTP/1.1 ").append(status).append("\r\n");
+        sb.append("Content-Type: application/json; charset=utf-8\r\n");
+        sb.append("Content-Length: ").append(bytes.length).append("\r\n");
+        sb.append("Access-Control-Allow-Origin: *\r\n");
+        sb.append("Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n");
+        sb.append("Access-Control-Allow-Headers: Range, Content-Type\r\n");
+        sb.append("Cache-Control: no-store\r\n");
+        sb.append("Connection: close\r\n\r\n");
+        out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
+        out.write(bytes);
+        out.flush();
     }
 
     private static String parseQueryParam(String target, String paramName) {
@@ -1227,8 +1382,8 @@ public final class LocalStreamProxy {
         }
         sb.append("Content-Length: ").append(contentLength).append("\r\n");
         sb.append("Access-Control-Allow-Origin: *\r\n");
-        sb.append("Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n");
-        sb.append("Access-Control-Allow-Headers: Range\r\n");
+        sb.append("Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n");
+        sb.append("Access-Control-Allow-Headers: Range, Content-Type\r\n");
         sb.append("Connection: close\r\n\r\n");
         out.write(sb.toString().getBytes(StandardCharsets.US_ASCII));
         out.flush();

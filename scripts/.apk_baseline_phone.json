@@ -1,16 +1,22 @@
 {
-  "apkVersion": "2.1.3",
-  "apkVersionCode": 213,
+  "apkVersion": "2.2.0",
+  "apkVersionCode": 220,
   "files": {
-    "index.html": "0227b03a6ab1cc00d2a109055e44f3fd298dd8d51de2e8e80e0ca669d2fd1ce9",
+    "index.html": "4da1b99a0a26e396032b0cb0267a8cc19597141fcb91125cf83078215baa6a71",
     "manifest.webmanifest": "f52237c60df8379e1fb608fca296f1598ce166ac1953ac214397f136cec07c14",
     "sw.js": "3b6cd7b8718786f3b90197d9d801d682581192a5c4b411b528708bb60469af01",
-    "assets/index-C17aHJao.css": "74a9c70bf043ef1b2012035c6aceb5b7c8092a4c82030974c9994865726cf42a",
-    "assets/index-CrxxK_rr.js": "3458444430e2187a61520fb3c6363d84c0a6b8964e04f927aa8ca4c9db334e5d",
-    "assets/index-legacy-BG3F4MuU.js": "e101d950d715b84f0cabf13c492b706d9dfb599fbec715ba5d9abb34a1632cd6",
-    "assets/polyfills-DyirRsKd.js": "ba134c3f670ad96e96de4d81b440b588c22f8b22e313b6e35ad8c9b32716d061",
-    "assets/polyfills-legacy-BpilucVP.js": "f80ef8c081f111d9bdafb9b4348efccc6013469df906727577dd333a1c95c9a9",
-    "assets/web-CXKdkPz1.js": "2dd6d583c3c92ce3de3230dde6a1f3d828aaf59c9c4e1490f4db6c4d2020f807",
-    "assets/web-legacy-C_B7IL1h.js": "507f961abcd5baac5d2c0ff3dd260be3325f969f2e01207ad7c698a0a0ad475d"
+    "assets/index-Bg2S0fQV.css": "41f82cc0f46ec5280d372e060e072374dea62dbdebcbc545b743953b7d684a9c",
+    "assets/index-CcO6tUJ-.js": "033e0b0d5cf677196dcf6993633283ac4a18b0cca344f5901785f42c6e684e58",
+    "assets/index-legacy-CZk8Ijd-.js": "4c6a7c78940446f8cd78a57420ae5620d0a49cbc5665ed3598ba5a5fd65e22a1",
+    "assets/polyfills-C6ocqTqB.js": "fa11918bb64c837efb814e7e814c63162986e0c59ea255a429e1621d1ea0c0ab",
+    "assets/polyfills-legacy-Dc6AhlfP.js": "d9ee7d52a26b0cd1a5d1a46e5437a10bde0891b75617e0a50d6cdf08342574d5",
+    "assets/web-El6oG-pT.js": "c4591a517f73eabe95596c2311f266c26bd60a28a5a68b5e2b7cbed6d3856367",
+    "assets/web-legacy-BJ90bXT9.js": "e087cc131a040a55b31903923c6882aca2dd98baf7c3b80765c6b80b44554459",
+    "mascots/sibao-detective.jpg": "a269a6b3063dc96466e899e54d1346dcca29ea4eead74dad0e0fa179c7af6917",
+    "mascots/sibao-director.jpg": "ed0c64320de33a1c420f30f54464842c783cfc4119a5a7830c95a0444b31793b",
+    "mascots/sibao-foodie.jpg": "da7a93d608480ac02c3d061203407a7dec87311301f7d9956b0afe88eff69de2",
+    "mascots/sibao-king.jpg": "f163b26f8e0e75d0ff281b09e956fa6e05ed2a917c13d281c24bfddf2da27c90",
+    "mascots/sibao-nightowl.jpg": "f8c437d8e647487f0704169070c50fb35a6d24c826c8b2859dd5dc02a93eb54f",
+    "mascots/sibao-vip3d.jpg": "7467ca1b2a7d8f9ce8491d5c827684e13a2ee2638acb5b6506635723fd241d64"
   }
 }

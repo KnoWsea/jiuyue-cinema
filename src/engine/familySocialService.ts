@@ -4,7 +4,9 @@ import type {
   EpisodeMoment,
   EpisodeReview,
   FamilyMemberProgress,
+  FamilyPlaylist,
   FamilySocialData,
+  MemberMascotProfile,
   PlaybackProgress,
   Season,
   ShowData,
@@ -43,6 +45,8 @@ export function createEmptySocialData(): FamilySocialData {
     updatedAt: 0,
     moments: [],
     reviews: {},
+    playlists: [],
+    profiles: {},
   };
 }
 
@@ -69,6 +73,8 @@ export function loadLocalFamilySocial(): FamilySocialData {
       updatedAt: Number(parsed.updatedAt) || 0,
       moments: Array.isArray(parsed.moments) ? parsed.moments : [],
       reviews: parsed.reviews && typeof parsed.reviews === 'object' ? parsed.reviews : {},
+      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      profiles: parsed.profiles && typeof parsed.profiles === 'object' ? parsed.profiles : {},
     };
   } catch {
     return createEmptySocialData();
@@ -160,12 +166,50 @@ export function mergeFamilySocialData(
     return (a.createdAt || 0) - (b.createdAt || 0);
   });
 
+  // 合并家庭共享片单（按 updatedAt + deleted tombstone 冲突安全合并）
+  const playlistMap = new Map<string, FamilyPlaylist>();
+  for (const pl of remote.playlists || []) {
+    if (pl?.id) playlistMap.set(pl.id, pl);
+  }
+  for (const pl of local.playlists || []) {
+    if (!pl?.id) continue;
+    const r = playlistMap.get(pl.id);
+    if (!r) {
+      playlistMap.set(pl.id, pl);
+      changedFromRemote = true;
+    } else if (pl.deleted && !r.deleted && (pl.updatedAt || 0) >= (r.updatedAt || 0)) {
+      playlistMap.set(pl.id, pl);
+      changedFromRemote = true;
+    } else if ((pl.updatedAt || 0) > (r.updatedAt || 0)) {
+      playlistMap.set(pl.id, pl);
+      changedFromRemote = true;
+    }
+  }
+  const mergedPlaylists = Array.from(playlistMap.values()).sort(
+    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+  );
+
+  // 合并各成员四宝称号/装扮偏好
+  const mergedProfiles: Record<string, MemberMascotProfile> = { ...(remote.profiles || {}) };
+  for (const [k, lp] of Object.entries(local.profiles || {})) {
+    if (!lp?.usernameKey) continue;
+    const rp = mergedProfiles[k];
+    if (!rp || (lp.updatedAt || 0) > (rp.updatedAt || 0)) {
+      mergedProfiles[k] = lp;
+      if (!rp || lp.equippedOutfitId !== rp.equippedOutfitId) {
+        changedFromRemote = true;
+      }
+    }
+  }
+
   return {
     merged: {
       schemaVersion: 1,
       updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0, Date.now()),
       moments: mergedMoments,
       reviews: mergedReviews,
+      playlists: mergedPlaylists,
+      profiles: mergedProfiles,
     },
     changedFromRemote,
   };
@@ -597,8 +641,9 @@ export function computeCinemaStats(params: {
   familyMembers: FamilyMemberProgress[];
   scope: 'self' | 'family';
   selfUsernameKey?: string | null;
+  sinceTimestamp?: number;
 }): CinemaStatsSummary {
-  const { shows, progressMap, social, familyMembers, scope, selfUsernameKey } = params;
+  const { shows, progressMap, social, familyMembers, scope, selfUsernameKey, sinceTimestamp = 0 } = params;
 
   // 合并进度列表（个人模式只看自己，家庭模式合并每人统计）
   const progressSources: Array<Record<string, PlaybackProgress>> =
@@ -639,6 +684,7 @@ export function computeCinemaStats(params: {
   for (const src of progressSources) {
     for (const p of Object.values(src || {})) {
       if (!p || !p.fileId) continue;
+      if (sinceTimestamp > 0 && (p.updatedAt || 0) < sinceTimestamp) continue;
       const watched = isEpisodeWatched(p);
       if (!watched && (p.position || 0) < 10) continue;
 

@@ -173,11 +173,49 @@ export interface EpisodeReview {
   updatedAt: number;
 }
 
+export type TvChannelId = 'all_hot' | 'monitoring' | 'prank' | 'god_picks' | 'random_mix';
+
+export type MascotOutfitId =
+  | 'vip'
+  | 'foodie'
+  | 'guest'
+  | 'detective'
+  | 'director'
+  | 'nightowl'
+  | 'grandmaster';
+
+export interface PlaylistEpisodeRef {
+  rootId: string;
+  seasonKey: string;
+  fileId: string;
+  addedAt?: number;
+}
+
+export interface FamilyPlaylist {
+  id: string;
+  name: string;
+  emoji: string;
+  description?: string;
+  items: PlaylistEpisodeRef[];
+  createdBy: string;
+  createdByKey: string;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+export interface MemberMascotProfile {
+  usernameKey: string;
+  equippedOutfitId: MascotOutfitId;
+  updatedAt: number;
+}
+
 export interface FamilySocialData {
   schemaVersion: 1;
   updatedAt: number;
   moments: EpisodeMoment[];
   reviews: Record<string, EpisodeReview>; // key = `${authorKey}:${fileId}`
+  playlists?: FamilyPlaylist[];
+  profiles?: Record<string, MemberMascotProfile>; // key = usernameKey
 }
 
 export interface FamilyMemberProgress {
@@ -193,4 +231,13 @@ export type Route =
   | { name: 'mine' }
   | { name: 'settings' }
   | { name: 'show'; rootId: string }
-  | { name: 'player'; rootId: string; seasonKey: string; fileId: string; startAt?: number };
+  | {
+      name: 'player';
+      rootId: string;
+      seasonKey: string;
+      fileId: string;
+      startAt?: number;
+      tvChannelId?: TvChannelId;
+      playlistTitle?: string;
+      playlistItems?: PlaylistEpisodeRef[];
+    };

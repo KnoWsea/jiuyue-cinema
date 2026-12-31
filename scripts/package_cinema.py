@@ -159,10 +159,12 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "超大 4h SP 全索引缓存 + 天翼 503 节点自愈（v2.1.3）"
+        title = "四宝电视台 + 无线遥控投影仪 + 四宝换装衣橱（v2.2.0）"
         notes = [
-            "双端 MP4 moov 索引落盘上限由 16 MB 提升至 24 MB（安卓磁盘热缓存上限同步扩至 300 MB / 800 片，桌面扩至 720 MB），100% 完整罩住全库 2～4 小时超长 SP（最大 23.09 MB）",
-            "强化天翼云盘 OBS 503 / 5xx 临时繁忙自愈：代理层遇 5xx 立刻强制 Connection: close 换新节点并阶梯退避重试，前端支持 2 轮换链自动续播并给出清晰提示",
+            "新增「四宝电视台」24 小时无限轮播（5 大频道含全库随机混播台），支持复古台标、换台 OSD 与一键换集",
+            "新增「手机无线遥控投影仪」：同 Wi-Fi 一键搜到投影仪，手机搜片点播、换台、拖进度、直接打字发弹幕上大屏",
+            "新增「历史上的今天」「主题宇宙合集 & 家庭共享片单」与「搜台词空降名场面」字幕全文检索",
+            "「我的」重磅升级：爆米花成长系统 + 7 套四宝专属卡通装扮形象与称号佩戴 + 年度/月度观影报告长图一键导出",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,10 +172,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "超大 4h SP 全索引缓存 + 天翼 503 节点自愈（v2.1.3）"
+        title = "四宝电视台 + 手机无线遥控配对 + 四宝换装衣橱（v2.2.0）"
         notes = [
-            "MP4 moov 落盘上限提至 24 MB（磁盘热缓存扩至 300 MB），4 小时超长 SP 索引完整落盘秒开",
-            "遇天翼对象存储 503 繁忙立刻强制换新连接重试 + 前端双轮自动换链续播",
+            "新增「四宝电视台」5 大轮播频道（含全库随机混播台），打开投影仪像看电视一样随手换台",
+            "内置局域网手机无线遥控服务（端口 19847 + 4 位安全配对码），手机搜片、换台、发弹幕实时投上投影仪大屏",
+            "新增历史上的今天、主题宇宙合集/家庭共享片单、搜台词空降，以及「我的」7 套四宝卡通装扮形象与称号系统",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

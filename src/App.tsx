@@ -81,6 +81,9 @@ const MainShell: React.FC = () => {
             seasonKey={route.seasonKey}
             fileId={route.fileId}
             startAt={route.startAt}
+            tvChannelId={route.tvChannelId}
+            playlistTitle={route.playlistTitle}
+            playlistItems={route.playlistItems}
           />
         )}
       </main>

@@ -7,6 +7,7 @@ import {
   Dices,
   Eye,
   Film,
+  ListPlus,
   Loader2,
   MessageSquare,
   Play,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { PlaylistPickerModal } from '../components/CollectionsAndPlaylistsModal';
 import { EpisodeReviewModal } from '../components/EpisodeReviewModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
@@ -73,6 +75,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
   const [showGachaOpen, setShowGachaOpen] = useState(false);
   const [showMomentsOpen, setShowMomentsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
   const [epSearchQuery, setEpSearchQuery] = useState('');
   const [, setDurationTick] = useState(0);
 
@@ -141,6 +144,10 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
       }
       if (reviewOpen) {
         setReviewOpen(false);
+        return true;
+      }
+      if (playlistPickerOpen) {
+        setPlaylistPickerOpen(false);
         return true;
       }
       if (showMomentsOpen) {
@@ -667,6 +674,16 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
               >
                 <Award className="h-4 w-4 text-amber-300 shrink-0" />
                 <span>神回打分</span>
+              </button>
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => setPlaylistPickerOpen(true)}
+                className="rounded-full border border-emerald-300/40 bg-emerald-500/18 hover:bg-emerald-500/28 px-4 py-2.5 text-xs font-extrabold text-emerald-100 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ListPlus className="h-4 w-4 text-emerald-300 shrink-0" />
+                <span>加入片单</span>
               </button>
 
               {showMomentsList.length > 0 && (
@@ -1367,6 +1384,25 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
           </div>
         </div>
       )}
+      {/* 加入家庭共享片单弹窗 */}
+      <PlaylistPickerModal
+        open={playlistPickerOpen}
+        onClose={() => setPlaylistPickerOpen(false)}
+        target={
+          resumeTarget
+            ? {
+                rootId: root.id,
+                seasonKey: resumeTarget.season.key,
+                fileId: resumeTarget.episode.fileId,
+              }
+            : null
+        }
+        targetLabel={
+          resumeTarget
+            ? `${displayTitle} · ${resumeTarget.season.label} · ${resumeTarget.episode.title}`
+            : displayTitle
+        }
+      />
     </div>
   );
 };

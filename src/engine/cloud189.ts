@@ -98,6 +98,19 @@ interface Cloud189Native {
   }): Promise<{ ok: boolean }>;
   dlnaControl?(options: { deviceId: string; action: DlnaControlAction; value?: number }): Promise<{ ok: boolean }>;
   dlnaStatus?(options: { deviceId: string }): Promise<DlnaStatus>;
+  getRemoteServerInfo?(): Promise<{
+    lanIp: string;
+    port: number;
+    pairCode: string;
+    deviceName: string;
+    isTv: boolean;
+    lastRemoteActiveMs: number;
+  }>;
+  updateRemoteState?(options: { stateJson: string }): Promise<void>;
+  scanLanRemotes?(options?: { port?: number }): Promise<{
+    lanIp: string;
+    devices: Array<{ host: string; port: number; device: string; isTv: boolean }>;
+  }>;
 }
 
 const CapacitorCloud189 = registerPlugin<Cloud189Native>('Cloud189');
@@ -232,6 +245,25 @@ export const Cloud189: Cloud189Native = {
       return { state: 'UNKNOWN', position: 0, duration: 0, volume: -1 };
     }
     return impl.dlnaStatus(opts);
+  },
+  getRemoteServerInfo: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.getRemoteServerInfo !== 'function') {
+      return { lanIp: '', port: 0, pairCode: '', deviceName: '', isTv: false, lastRemoteActiveMs: 0 };
+    }
+    return impl.getRemoteServerInfo();
+  },
+  updateRemoteState: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.updateRemoteState !== 'function') return;
+    await impl.updateRemoteState(opts);
+  },
+  scanLanRemotes: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.scanLanRemotes !== 'function') {
+      return { lanIp: '', devices: [] };
+    }
+    return impl.scanLanRemotes(opts || {});
   },
 };
 

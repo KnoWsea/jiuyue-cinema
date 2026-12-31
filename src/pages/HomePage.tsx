@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Award,
   BarChart3,
+  CalendarHeart,
   Check,
   CheckCircle2,
   Cloud,
@@ -13,24 +14,38 @@ import {
   Film,
   FolderHeart,
   ImageDown,
+  Layers,
+  ListPlus,
   Loader2,
   LogIn,
   MessageSquare,
+  MessageSquareText,
   Play,
   RefreshCw,
+  Smartphone,
   Sparkles,
   Star,
+  Tv,
   User,
   UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
 import { CloudImage } from '../components/CloudImage';
+import { CollectionDetailModal } from '../components/CollectionsAndPlaylistsModal';
 import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { PetMascot } from '../components/PetMascot';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
+import { RemoteControlModal } from '../components/RemoteControlModal';
 import { SearchBar } from '../components/SearchBar';
+import { SubtitleSearchModal } from '../components/SubtitleSearchModal';
+import { TvChannelModal } from '../components/TvChannelModal';
 import { prefetchEpisodeStream } from '../engine/cloud189';
+import {
+  buildUniverseCollections,
+  collectOnThisDayEpisodes,
+  type UniverseCollection,
+} from '../engine/discoveryEngine';
 import { estimateResumeByteOffset, estimateResumeRatio } from '../engine/hotStreamCache';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import {
@@ -44,7 +59,7 @@ import { formatProgressDurationPair } from '../engine/progressService';
 import { searchLibrary } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema } from '../store/useCinemaStore';
-import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
+import type { Episode, FamilyPlaylist, PlaybackProgress, Season, ShowData } from '../types';
 
 interface ContinueItem {
   show: ShowData;
@@ -101,8 +116,28 @@ export const HomePage: React.FC = () => {
   const [restoredHighlightKey, setRestoredHighlightKey] = useState<string | null>(null);
   const [coverBtnHovered, setCoverBtnHovered] = useState(false);
   const [gachaOpen, setGachaOpen] = useState(false);
+  const [tvModalOpen, setTvModalOpen] = useState(false);
+  const [subSearchOpen, setSubSearchOpen] = useState(false);
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
+  const [activeUniverse, setActiveUniverse] = useState<UniverseCollection | null>(null);
+  const [activePlaylist, setActivePlaylist] = useState<FamilyPlaylist | null>(null);
   const [recentSortMode, setRecentSortMode] = useState<'upload' | 'aired'>('upload');
   const godSectionRef = useRef<HTMLElement | null>(null);
+
+  const onThisDay = useMemo(
+    () => (cloudLoggedIn ? collectOnThisDayEpisodes(shows) : null),
+    [cloudLoggedIn, shows]
+  );
+
+  const universeCollections = useMemo(
+    () => (cloudLoggedIn ? buildUniverseCollections(shows, progressMap) : []),
+    [cloudLoggedIn, progressMap, shows]
+  );
+
+  const activeFamilyPlaylists = useMemo(
+    () => (familySocial.playlists || []).filter((p) => !p.deleted),
+    [familySocial.playlists]
+  );
 
   const openFromHome = useCallback(
     (focusKey: string, nextRoute: Parameters<typeof navigate>[0]) => {
@@ -203,6 +238,15 @@ export const HomePage: React.FC = () => {
       if (exitAppModalOpen) {
         setExitAppModalOpen(false);
         window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+        return true;
+      }
+      if (tvModalOpen || subSearchOpen || remoteModalOpen || activeUniverse || activePlaylist || gachaOpen) {
+        setTvModalOpen(false);
+        setSubSearchOpen(false);
+        setRemoteModalOpen(false);
+        setActiveUniverse(null);
+        setActivePlaylist(null);
+        setGachaOpen(false);
         return true;
       }
       if (searchQuery.trim()) {
@@ -604,9 +648,19 @@ export const HomePage: React.FC = () => {
                 placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
               />
 
-              {/* 快捷趣味功能条：下饭抽一集 / 神回精选 / 观影报告 */}
+              {/* 快捷趣味功能条：四宝电视台 / 下饭抽一集 / 搜台词空降 / 无线遥控 / 神回精选 / 观影报告 */}
               {!trimmedQuery && (
                 <div data-tv-row="true" className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setTvModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-violet-300/45 bg-violet-500/20 hover:bg-violet-500/30 px-3.5 py-2 text-xs font-extrabold text-violet-100 shadow-sm cursor-pointer transition-colors"
+                  >
+                    <Tv className="h-3.5 w-3.5 text-violet-200 shrink-0" />
+                    <span>四宝电视台</span>
+                  </button>
+
                   <button
                     type="button"
                     data-tv-focusable="true"
@@ -615,6 +669,26 @@ export const HomePage: React.FC = () => {
                   >
                     <Dices className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                     <span>下饭抽一集</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setSubSearchOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-sky-300/40 bg-sky-500/16 hover:bg-sky-500/26 px-3.5 py-2 text-xs font-extrabold text-sky-100 shadow-sm cursor-pointer transition-colors"
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                    <span>搜台词空降</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setRemoteModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-emerald-300/40 bg-emerald-500/16 hover:bg-emerald-500/26 px-3.5 py-2 text-xs font-extrabold text-emerald-100 shadow-sm cursor-pointer transition-colors"
+                  >
+                    <Smartphone className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+                    <span>{isTv ? '手机遥控配对' : '遥控投影仪'}</span>
                   </button>
 
                   <button
@@ -637,10 +711,10 @@ export const HomePage: React.FC = () => {
                     type="button"
                     data-tv-focusable="true"
                     onClick={() => switchTab('mine')}
-                    className="inline-flex items-center gap-1.5 rounded-2xl border border-sky-300/35 bg-sky-400/14 hover:bg-sky-400/22 px-3.5 py-2 text-xs font-extrabold text-sky-100 shadow-sm cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-2xl border border-white/25 bg-white/10 hover:bg-white/18 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm cursor-pointer transition-colors"
                   >
-                    <BarChart3 className="h-3.5 w-3.5 text-sky-300 shrink-0" />
-                    <span>观影报告</span>
+                    <BarChart3 className="h-3.5 w-3.5 text-amber-200 shrink-0" />
+                    <span>四宝装扮 &amp; 报告</span>
                   </button>
                 </div>
               )}
@@ -1127,6 +1201,166 @@ export const HomePage: React.FC = () => {
             </section>
           )}
 
+          {/* 📅 历史上的今天 · 往年今日综艺盲盒 */}
+          {onThisDay && onThisDay.items.length > 0 && (
+            <section className={isTv ? 'space-y-1.5' : 'space-y-3'}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-base font-extrabold text-white flex items-center gap-1.5 shrink-0">
+                    <CalendarHeart className="h-4 w-4 text-amber-300" />
+                    <span>历史上的今天</span>
+                  </h2>
+                  <span className="truncate rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[10.5px] font-extrabold text-amber-100">
+                    {onThisDay.label}
+                  </span>
+                </div>
+                <span className="hidden sm:inline text-[11px] font-bold text-white/60 shrink-0">往年同日回忆杀</span>
+              </div>
+
+              <HorizontalScrollRow
+                isTv={isTv}
+                dataTvEntry="first"
+                className={
+                  isTv
+                    ? 'flex gap-4 overflow-x-auto pt-3.5 pb-4 px-3 -mx-3 no-scrollbar'
+                    : 'flex gap-4 overflow-x-auto pb-2.5 pt-1 no-scrollbar'
+                }
+              >
+                {onThisDay.items.map((item) => {
+                  const focusKey = `otd:${item.episode.fileId}`;
+                  const openEp = () =>
+                    openFromHome(focusKey, {
+                      name: 'player',
+                      rootId: item.show.root.id,
+                      seasonKey: item.season.key,
+                      fileId: item.episode.fileId,
+                    });
+                  return (
+                    <div
+                      key={item.episode.fileId}
+                      ref={(el) => {
+                        cardRefs.current[focusKey] = el;
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      data-tv-focusable="true"
+                      onClick={openEp}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                          e.preventDefault();
+                          openEp();
+                        }
+                      }}
+                      className={`tv-card group shrink-0 bistro-card overflow-hidden text-left cursor-pointer block border-amber-300/30 ${
+                        isTv ? 'w-64' : 'w-56 sm:w-64'
+                      }`}
+                      style={isTv ? { borderRadius: '14px' } : undefined}
+                    >
+                      <div className={`relative w-full overflow-hidden bg-[#141F2C] ${isTv ? 'h-36' : 'aspect-video'}`}>
+                        <CloudImage
+                          fileId={item.episode.coverFileId}
+                          directUrl={item.episode.thumbUrl}
+                          fallbackUrl={item.show.fallbackImage}
+                          alt={item.episode.title}
+                          className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          placeholder={<Film className="h-6 w-6 text-white/45" />}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                        <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-[#141E2B] shadow tabular-nums">
+                          {item.yearsAgo > 0 ? `${item.yearsAgo}年前 · ${item.airYear}` : `${item.airYear}年`}
+                        </span>
+                        <span className="absolute left-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold text-white max-w-[90%] truncate">
+                          {item.showTitle} · {item.airMonth}月{item.airDay}日
+                        </span>
+                      </div>
+                      <div className="tv-card-body p-2.5 space-y-0.5">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {item.index + 1}、{item.episode.title}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-200/80 truncate tabular-nums">
+                          {item.airYear}-{String(item.airMonth).padStart(2, '0')}-{String(item.airDay).padStart(2, '0')} 播出
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </HorizontalScrollRow>
+            </section>
+          )}
+
+          {/* 🎞️ 主题宇宙合集 & 家庭共享片单（支持一键顺序连播整套系列） */}
+          {(universeCollections.length > 0 || activeFamilyPlaylists.length > 0) && (
+            <section className={isTv ? 'space-y-1.5' : 'space-y-3'}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-white flex items-center gap-1.5">
+                  <Layers className="h-4 w-4 text-emerald-300" />
+                  <span>主题宇宙合集 &amp; 家庭共享片单</span>
+                </h2>
+                <span className="text-[11px] font-bold text-white/60">一键连播整套企划</span>
+              </div>
+
+              <HorizontalScrollRow
+                isTv={isTv}
+                dataTvEntry="first"
+                className={
+                  isTv
+                    ? 'flex gap-3.5 overflow-x-auto pt-3 pb-3.5 px-3 -mx-3 no-scrollbar'
+                    : 'flex gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar'
+                }
+              >
+                {activeFamilyPlaylists.map((pl) => (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setActivePlaylist(pl)}
+                    className="tv-card shrink-0 w-56 sm:w-60 rounded-2xl border border-emerald-300/45 p-3.5 text-left cursor-pointer space-y-1.5 shadow-md"
+                    style={{
+                      background:
+                        'linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, rgba(15, 23, 42, 0.88) 100%)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xl leading-none">{pl.emoji}</span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/25 border border-emerald-300/40 px-2 py-0.5 text-[10px] font-extrabold text-emerald-100 tabular-nums">
+                        <ListPlus className="h-2.5 w-2.5" />
+                        共享片单 · {pl.items.length} 集
+                      </span>
+                    </div>
+                    <div className="text-sm font-extrabold text-white truncate">{pl.name}</div>
+                    <div className="text-[10.5px] font-bold text-white/70 truncate">
+                      {pl.createdBy} 创建 · 点击查看或一键连播
+                    </div>
+                  </button>
+                ))}
+
+                {universeCollections.map((col) => (
+                  <button
+                    key={col.id}
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => setActiveUniverse(col)}
+                    className="tv-card shrink-0 w-56 sm:w-60 rounded-2xl border border-white/20 p-3.5 text-left cursor-pointer space-y-1.5 shadow-md"
+                    style={{
+                      background: `linear-gradient(135deg, ${col.accentFrom}AA 0%, ${col.accentTo}DD 100%)`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xl leading-none">{col.emoji}</span>
+                      <span className="rounded-full bg-black/35 border border-white/20 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                        {col.items.length} 集宇宙
+                      </span>
+                    </div>
+                    <div className="text-sm font-extrabold text-white truncate">{col.title}</div>
+                    <div className="text-[10.5px] font-bold text-white/80 line-clamp-1">
+                      {col.subtitle}
+                    </div>
+                  </button>
+                ))}
+              </HorizontalScrollRow>
+            </section>
+          )}
+
           {/* 🏆 我们的神回精选（家人收藏打分 ≥4星或贴标签后自动呈现） */}
           {godEpisodes.length > 0 && (
             <section ref={godSectionRef} className={isTv ? 'space-y-1.5' : 'space-y-3'}>
@@ -1366,6 +1600,38 @@ export const HomePage: React.FC = () => {
             fileId: ref.episode.fileId,
           })
         }
+      />
+
+      {/* 📺 四宝电视台 5 频道选台大厅 */}
+      <TvChannelModal open={tvModalOpen} onClose={() => setTvModalOpen(false)} />
+
+      {/* 📝 搜台词空降名场面 */}
+      <SubtitleSearchModal
+        open={subSearchOpen}
+        onClose={() => setSubSearchOpen(false)}
+        onJumpToHit={(hit) =>
+          openFromHome(`subhit:${hit.fileId}`, {
+            name: 'player',
+            rootId: hit.rootId,
+            seasonKey: hit.seasonKey,
+            fileId: hit.fileId,
+            startAt: hit.timeSec,
+          })
+        }
+      />
+
+      {/* 📱 手机无线遥控投影仪 / 投影仪配对弹窗 */}
+      <RemoteControlModal open={remoteModalOpen} onClose={() => setRemoteModalOpen(false)} />
+
+      {/* 🎞️ 主题宇宙合集 / 家庭共享片单详情与一键连播 */}
+      <CollectionDetailModal
+        open={Boolean(activeUniverse || activePlaylist)}
+        onClose={() => {
+          setActiveUniverse(null);
+          setActivePlaylist(null);
+        }}
+        universe={activeUniverse}
+        playlist={activePlaylist}
       />
 
       {/* 投影仪主页退出 App 确认弹窗（默认光标停在「退出」） */}
