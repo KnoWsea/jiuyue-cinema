@@ -159,9 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "精简移除「家庭共享片单」模块（v2.2.7）"
+        title = "移除电视台播放页左侧浮窗，观影视野更纯净（v2.2.8）"
         notes = [
-            "移除「系列」页中的「家庭共享片单」区域，以及详情页与播放页的「加入片单」按钮，整体界面更纯粹干练",
+            "移除四宝电视台播放页左上角遮挡画面的「正在播出」大浮窗，保留右上角轻量半透明台标角标，画面零遮挡",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "精简移除「家庭共享片单」模块（v2.2.7）"
+        title = "移除电视台播放页左侧浮窗（v2.2.8）"
         notes = [
-            "移除「系列」页、详情页与播放页的「家庭共享片单」入口，投影仪界面更清爽聚焦",
+            "移除四宝电视台播放页左侧遮挡画面的浮窗，保留右上角轻量台标，大屏观影更纯净",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

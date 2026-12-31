@@ -15,7 +15,6 @@ import {
   Pause,
   PictureInPicture2,
   Play,
-  Radio,
   RefreshCw,
   Rewind,
   Send,
@@ -152,8 +151,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   const [queueTitle, setQueueTitle] = useState<string | undefined>(playlistTitle);
   const [queueItems, setQueueItems] = useState<PlaylistEpisodeRef[]>(playlistItems || []);
   const [tvChannelModalOpen, setTvChannelModalOpen] = useState(false);
-  const [channelOsdBanner, setChannelOsdBanner] = useState<{ badge: string; name: string; epTitle: string } | null>(null);
-  const channelOsdTimerRef = useRef<number | null>(null);
 
   // 路由入参变化（如收到手机无线遥控推送新剧集或切台）时同步播放器当前状态
   useEffect(() => {
@@ -1053,10 +1050,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
-      if (channelOsdTimerRef.current !== null) {
-        window.clearTimeout(channelOsdTimerRef.current);
-        channelOsdTimerRef.current = null;
-      }
       clearPendingSeek();
       persistProgress(true);
     };
@@ -1380,15 +1373,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     });
   }, []);
 
-  const showChannelOsd = useCallback((badge: string, name: string, epTitle: string) => {
-    setChannelOsdBanner({ badge, name, epTitle });
-    if (channelOsdTimerRef.current !== null) window.clearTimeout(channelOsdTimerRef.current);
-    channelOsdTimerRef.current = window.setTimeout(() => {
-      channelOsdTimerRef.current = null;
-      setChannelOsdBanner(null);
-    }, 3200);
-  }, []);
-
   const switchTvChannel = useCallback(
     (nextChId: TvChannelId) => {
       const q = buildTvChannelQueue(nextChId, shows, familySocial, progressMap);
@@ -1399,18 +1383,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       persistProgress(true);
       const meta = getTvChannelMeta(nextChId);
       const first = q[0];
-      const firstShow = shows[first.rootId];
-      const firstLoc = firstShow ? findEpisode(firstShow, first.seasonKey, first.fileId) : null;
-      const firstEpTitle = firstLoc ? firstLoc.season.episodes[firstLoc.index]?.title || '' : '';
       setActiveTvChannelId(nextChId);
       setQueueTitle(`${meta.badge} ${meta.name}`);
       setQueueItems(q);
       setCurRootId(first.rootId);
       setCurSeasonKey(first.seasonKey);
       setCurFileId(first.fileId);
-      showChannelOsd(meta.badge, meta.name, firstEpTitle);
+      showToast(`已切至 ${meta.badge} ${meta.shortName}`);
     },
-    [familySocial, persistProgress, progressMap, showChannelOsd, showToast, shows]
+    [familySocial, persistProgress, progressMap, showToast, shows]
   );
 
   const stepTvChannel = useCallback(
@@ -1430,18 +1411,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     setCurRootId(nextTarget.rootId);
     setCurSeasonKey(nextTarget.seasonKey);
     setCurFileId(nextTarget.episode.fileId);
-    if (activeChannelMeta) {
-      showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, nextTarget.episode.title);
-    }
-  }, [activeChannelMeta, nextTarget, persistProgress, showChannelOsd]);
-
-  // 初次进入四宝电视台时自动亮出 3.2 秒复古换台 OSD
-  useEffect(() => {
-    if (activeChannelMeta && episode) {
-      showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, episode.title);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTvChannelId]);
+  }, [nextTarget, persistProgress]);
 
   // 投影仪端每 2 秒向局域网遥控服务同步实时播放状态，并响应手机发来的遥控控制与弹幕
   useEffect(() => {
@@ -2350,9 +2320,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
             setCurRootId(nextTarget.rootId);
             setCurSeasonKey(nextTarget.seasonKey);
             setCurFileId(nextTarget.episode.fileId);
-            if (activeChannelMeta) {
-              showChannelOsd(activeChannelMeta.badge, activeChannelMeta.name, nextTarget.episode.title);
-            }
           } else {
             setEndedOverlayOpen(true);
             setHudVisible(true);
@@ -2389,19 +2356,6 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           <span className="h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: activeChannelMeta.accent }} />
           <span>{activeChannelMeta.badge}</span>
           <span className="opacity-85">{activeChannelMeta.shortName}</span>
-        </div>
-      )}
-
-      {/* 📺 复古电视换台 OSD 横幅（切台时弹出 3.2 秒后淡出） */}
-      {channelOsdBanner && !inPipMode && (
-        <div className="pointer-events-none absolute left-5 top-16 z-30 max-w-md rounded-2xl border border-amber-300/45 px-4 py-3 text-white shadow-2xl backdrop-blur-md space-y-0.5" style={{ backgroundColor: 'rgba(12, 20, 32, 0.86)' }}>
-          <div className="flex items-center gap-2 text-xs font-extrabold text-amber-300">
-            <Radio className="h-3.5 w-3.5 animate-pulse" />
-            <span>{channelOsdBanner.badge} · {channelOsdBanner.name}</span>
-          </div>
-          {channelOsdBanner.epTitle && (
-            <div className="text-xs font-bold text-white/90 truncate">正在播出：{channelOsdBanner.epTitle}</div>
-          )}
         </div>
       )}
 
