@@ -159,10 +159,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "精选主题系列重磅扩容至 15 大主题宇宙 + 专属电影海报墙（v2.2.5）"
+        title = "精简「系列」页顶部冗余标题，直出 15 大海报墙（v2.2.6）"
         notes = [
-            "精选主题系列由 6 个重磅扩容至 15 大跨综艺主题宇宙：新增透明 KTV 飙歌、大胃王深夜美食、连环机关整蛊、猎人极限生存、环游世界远征、一流盲测鉴定、萌娃情侣高甜、动物奇遇萌宠、高空极限运动会",
-            "全新 9 张同风格 16:9 暗黑电影感定制插画海报，支持手机/投影仪/桌面三端浏览与一键顺序连播",
+            "移除「系列」Tab 顶部冗余的「精选主题系列」标题栏，与「电视台」Tab 对齐，切换后直接呈现 15 大电影感海报墙，视觉更清爽紧凑",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +169,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "精选主题系列扩容至 15 大主题宇宙（v2.2.5）"
+        title = "精简「系列」页顶部冗余标题（v2.2.6）"
         notes = [
-            "精选主题系列重磅扩容至 15 大主题宇宙，新增 9 张 16:9 专属电影感插画海报，投影仪 3 列 5 行齐整排版",
+            "移除「系列」Tab 顶部冗余标题栏，直出 15 大主题海报墙，排版与「电视台」Tab 保持一致",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

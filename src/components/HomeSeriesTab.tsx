@@ -4,7 +4,6 @@ import {
   CalendarHeart,
   ChevronRight,
   Film,
-  Layers,
   ListPlus,
   MessageSquare,
   Play,
@@ -49,25 +48,8 @@ export const HomeSeriesTab: React.FC<HomeSeriesTabProps> = ({
 }) => {
   return (
     <div className="space-y-6">
-      {/* 🎬 15 大精选主题宇宙系列（定制电影感插画海报墙） */}
+      {/* 🎬 15 大精选主题宇宙系列（定制电影感插画海报墙，直出卡片对齐电视台 Tab） */}
       <section className="space-y-3.5">
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
-              <Layers className="h-4 w-4 text-amber-300 shrink-0" />
-              <span>精选主题系列</span>
-            </h2>
-            <p className="mt-0.5 text-[11px] font-bold text-white/65">
-              跨年份自动聚合高能企划宇宙，点开看全集或一键顺序连播
-            </p>
-          </div>
-          {universeCollections.length > 0 && (
-            <span className="shrink-0 rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[11px] font-extrabold text-white/80 tabular-nums">
-              {universeCollections.length} 大系列
-            </span>
-          )}
-        </div>
-
         {universeCollections.length === 0 ? (
           <div className="bistro-card p-8 text-center space-y-1.5">
             <div className="text-sm font-extrabold text-white">暂未匹配到主题系列</div>
