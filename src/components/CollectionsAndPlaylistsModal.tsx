@@ -215,54 +215,73 @@ export const CollectionDetailModal: React.FC<CollectionDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className={`w-full ${isTv ? 'max-w-4xl' : 'max-w-2xl'} rounded-[28px] border border-white/20 p-5 text-white shadow-2xl backdrop-blur-xl flex flex-col max-h-[88vh]`}
+        className={`w-full ${isTv ? 'max-w-4xl' : 'max-w-2xl'} rounded-[28px] border border-white/20 overflow-hidden text-white shadow-2xl backdrop-blur-xl flex flex-col max-h-[88vh]`}
         style={{ backgroundColor: 'rgba(15, 24, 38, 0.97)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/12">
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-white truncate">{title}</h2>
-            <p className="mt-0.5 text-[11px] font-bold text-white/65">{subtitle}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {resolvedItems.length > 0 && (
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => handlePlayAll(0)}
-                className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>连播全部（{resolvedItems.length}）</span>
-              </button>
-            )}
-            {playlist && (
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => {
-                  deleteFamilyPlaylist(playlist.id);
-                  onClose();
+        <div className="relative overflow-hidden border-b border-white/12 p-5">
+          {universe?.artImage && (
+            <>
+              <img
+                src={universe.artImage}
+                alt={universe.title}
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55"
+              />
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(95deg, rgba(13, 21, 34, 0.94) 0%, rgba(13, 21, 34, 0.78) 58%, rgba(13, 21, 34, 0.45) 100%)',
                 }}
-                className="rounded-xl border border-rose-400/40 bg-rose-500/18 px-2.5 py-2 text-xs font-extrabold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
-                title="删除此片单"
+              />
+            </>
+          )}
+          <div className="relative z-10 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-extrabold text-white truncate drop-shadow">{title}</h2>
+              <p className="mt-0.5 text-[11px] font-bold text-white/75">{subtitle}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {resolvedItems.length > 0 && (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => handlePlayAll(0)}
+                  className="bistro-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-extrabold"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>连播全部（{resolvedItems.length}）</span>
+                </button>
+              )}
+              {playlist && (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => {
+                    deleteFamilyPlaylist(playlist.id);
+                    onClose();
+                  }}
+                  className="rounded-xl border border-rose-400/40 bg-rose-500/18 px-2.5 py-2 text-xs font-extrabold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+                  title="删除此片单"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={onClose}
+                className="bistro-btn-soft flex h-9 w-9 items-center justify-center"
+                aria-label="关闭"
               >
-                <Trash2 className="h-4 w-4" />
+                <X className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              data-tv-focusable="true"
-              onClick={onClose}
-              className="bistro-btn-soft flex h-9 w-9 items-center justify-center"
-              aria-label="关闭"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            </div>
           </div>
         </div>
 
-        <div className="mt-3 flex-1 overflow-y-auto space-y-2 pr-1">
+        <div className="p-5 pt-3 flex-1 overflow-y-auto space-y-2">
           {resolvedItems.length === 0 ? (
             <div className="py-12 text-center text-xs font-bold text-white/65">
               该片单暂无剧集，可在节目详情页或播放页随时点击「加入片单」收藏进来。

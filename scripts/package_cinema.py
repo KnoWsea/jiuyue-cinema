@@ -159,12 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "四宝电视台 + 无线遥控投影仪 + 四宝换装衣橱（v2.2.0）"
+        title = "全新左右滑动 3 Tab 影院排版 + 定制系列/电视台海报（v2.2.1）"
         notes = [
-            "新增「四宝电视台」24 小时无限轮播（5 大频道含全库随机混播台），支持复古台标、换台 OSD 与一键换集",
-            "新增「手机无线遥控投影仪」：同 Wi-Fi 一键搜到投影仪，手机搜片点播、换台、拖进度、直接打字发弹幕上大屏",
-            "新增「历史上的今天」「主题宇宙合集 & 家庭共享片单」与「搜台词空降名场面」字幕全文检索",
-            "「我的」重磅升级：爆米花成长系统 + 7 套四宝专属卡通装扮形象与称号佩戴 + 年度/月度观影报告长图一键导出",
+            "首页重塑为支持左右滑动切换的 3 大 Tab 页：第 1 页「片库」（下饭抽一集 · 继续观看 · 最新入库 · 我的片库），第 2 页「系列」，第 3 页「电视台」",
+            "全新手绘定制 11 张 16:9 电影感海报：6 大精选主题宇宙系列与 5 大四宝电视台频道专属视觉大厅，卡片质感与可读性大幅提升",
+            "精简清爽：移除四宝装扮、观影报告长图与遥控器入口，搜索栏内嵌紧凑「搜台词」按钮，手机/投影仪/电脑三端免重装极速热更新",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -172,11 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "四宝电视台 + 手机无线遥控配对 + 四宝换装衣橱（v2.2.0）"
+        title = "全新 3 Tab 影院大屏排版 + 定制系列/电视台海报（v2.2.1）"
         notes = [
-            "新增「四宝电视台」5 大轮播频道（含全库随机混播台），打开投影仪像看电视一样随手换台",
-            "内置局域网手机无线遥控服务（端口 19847 + 4 位安全配对码），手机搜片、换台、发弹幕实时投上投影仪大屏",
-            "新增历史上的今天、主题宇宙合集/家庭共享片单、搜台词空降，以及「我的」7 套四宝卡通装扮形象与称号系统",
+            "首页重构为清晰 3 Tab 大屏布局：「片库」（下饭抽一集 · 继续观看 · 最新入库 · 我的片库）、「系列」（6 大定制海报合集）、「电视台」（5 频道直播大厅）",
+            "移除四宝装扮、观影报告与遥控器配对入口，界面更纯粹；搜索栏方向右键直达「搜台词」，免重装极速热更新",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

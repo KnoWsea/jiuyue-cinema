@@ -154,10 +154,13 @@ export interface CoverCacheJobState {
   allCached: boolean;
 }
 
+export type HomeSubTab = 'home' | 'series' | 'tv';
+
 export interface HomeReturnSnapshot {
   scrollY: number;
   searchQuery: string;
   focusKey: string;
+  subTab?: HomeSubTab;
   pendingRestore: boolean;
 }
 
@@ -169,7 +172,7 @@ interface CinemaContextValue {
   navigate: (next: Route) => void;
   goBack: () => boolean;
   switchTab: (tab: 'home' | 'library' | 'mine') => void;
-  saveHomeReturnState: (patch: { scrollY?: number; searchQuery?: string; focusKey?: string }) => void;
+  saveHomeReturnState: (patch: { scrollY?: number; searchQuery?: string; focusKey?: string; subTab?: HomeSubTab }) => void;
   peekHomeReturnState: () => HomeReturnSnapshot | null;
   consumeHomeReturnState: () => void;
 
@@ -584,7 +587,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const saveHomeReturnState = useCallback(
-    (patch: { scrollY?: number; searchQuery?: string; focusKey?: string }) => {
+    (patch: { scrollY?: number; searchQuery?: string; focusKey?: string; subTab?: HomeSubTab }) => {
       const sy =
         typeof patch.scrollY === 'number'
           ? patch.scrollY
@@ -593,6 +596,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         scrollY: Math.max(0, sy),
         searchQuery: patch.searchQuery ?? homeReturnRef.current?.searchQuery ?? '',
         focusKey: patch.focusKey ?? homeReturnRef.current?.focusKey ?? '',
+        subTab: patch.subTab ?? homeReturnRef.current?.subTab ?? 'home',
         pendingRestore: true,
       };
     },
@@ -625,6 +629,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           scrollY: sy,
           searchQuery: homeReturnRef.current?.searchQuery || '',
           focusKey: homeReturnRef.current?.focusKey || '',
+          subTab: homeReturnRef.current?.subTab || 'home',
           pendingRestore: true,
         };
       }

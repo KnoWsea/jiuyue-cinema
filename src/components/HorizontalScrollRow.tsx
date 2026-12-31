@@ -210,6 +210,7 @@ export const HorizontalScrollRow: React.FC<HorizontalScrollRowProps> = ({
     <div ref={wrapperRef} className="relative group/hrow">
       <div
         ref={setMergedRef}
+        data-hscroll="true"
         data-tv-row={dataTvRow ? 'true' : undefined}
         data-tv-entry={dataTvEntry}
         onScroll={updateEdges}

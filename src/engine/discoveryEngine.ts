@@ -42,6 +42,7 @@ export interface UniverseCollection {
   subtitle: string;
   accentFrom: string;
   accentTo: string;
+  artImage: string;
   items: ResolvedEpisodeRef[];
 }
 
@@ -55,6 +56,7 @@ export interface TvChannelMeta {
   emoji: string;
   accent: string;
   badgeBg: string;
+  artImage: string;
 }
 
 export const TV_CHANNELS: TvChannelMeta[] = [
@@ -68,6 +70,7 @@ export const TV_CHANNELS: TvChannelMeta[] = [
     emoji: '🍚',
     accent: '#F59E0B',
     badgeBg: 'rgba(245, 158, 11, 0.90)',
+    artImage: './art/tv-hot.jpg',
   },
   {
     id: 'monitoring',
@@ -79,6 +82,7 @@ export const TV_CHANNELS: TvChannelMeta[] = [
     emoji: '👀',
     accent: '#FB7185',
     badgeBg: 'rgba(244, 63, 94, 0.90)',
+    artImage: './art/tv-monitoring.jpg',
   },
   {
     id: 'prank',
@@ -90,6 +94,7 @@ export const TV_CHANNELS: TvChannelMeta[] = [
     emoji: '💥',
     accent: '#FB923C',
     badgeBg: 'rgba(234, 88, 12, 0.90)',
+    artImage: './art/tv-prank.jpg',
   },
   {
     id: 'god_picks',
@@ -101,6 +106,7 @@ export const TV_CHANNELS: TvChannelMeta[] = [
     emoji: '🏆',
     accent: '#34D399',
     badgeBg: 'rgba(16, 185, 129, 0.90)',
+    artImage: './art/tv-god.jpg',
   },
   {
     id: 'random_mix',
@@ -112,6 +118,7 @@ export const TV_CHANNELS: TvChannelMeta[] = [
     emoji: '🎲',
     accent: '#A78BFA',
     badgeBg: 'rgba(124, 58, 237, 0.90)',
+    artImage: './art/tv-random.jpg',
   },
 ];
 
@@ -261,6 +268,7 @@ export function buildUniverseCollections(
     subtitle: string;
     accentFrom: string;
     accentTo: string;
+    artImage: string;
     match: (ref: ResolvedEpisodeRef) => boolean;
     sortAscDate?: boolean;
   }> = [
@@ -271,6 +279,7 @@ export function buildUniverseCollections(
       subtitle: '星期三的Downtown 封神悬疑推理连载全集',
       accentFrom: '#1D4ED8',
       accentTo: '#312E81',
+      artImage: './art/series-detective.jpg',
       sortAscDate: true,
       match: (r) => /名侦探|名探偵|津田/.test(`${r.episode.title} ${r.episode.fileName}`),
     },
@@ -281,6 +290,7 @@ export function buildUniverseCollections(
       subtitle: '灵异停车场 · 闹鬼旅馆 · 胆小鬼名场面合集',
       accentFrom: '#6D28D9',
       accentTo: '#1E1B4B',
+      artImage: './art/series-spooky.jpg',
       match: (r) => /灵异|闹鬼|鬼屋|幽灵|怪谈|停车场|凶案|恐怖|胆量|惊魂/.test(`${r.episode.title} ${r.episode.fileName}`),
     },
     {
@@ -290,6 +300,7 @@ export function buildUniverseCollections(
       subtitle: '周末长假专属，一次看爽超长 SP 大制作',
       accentFrom: '#B45309',
       accentTo: '#7C2D12',
+      artImage: './art/series-megasp.jpg',
       match: (r) => {
         const dur = r.episode.duration || progressMap[r.episode.fileId]?.duration || getCachedEpisodeDuration(r.episode.fileId) || 0;
         const text = `${r.episode.title} ${r.episode.fileName}`;
@@ -303,6 +314,7 @@ export function buildUniverseCollections(
       subtitle: '大咖潜入校园/街头/理发店，笑中带泪高甜回',
       accentFrom: '#BE185D',
       accentTo: '#4C1D95',
+      artImage: './art/series-disguise.jpg',
       match: (r) => /变装|假扮|潜入|圆梦|惊喜|初恋|透明|换脸|逆龄/.test(`${r.episode.title} ${r.episode.fileName}`),
     },
     {
@@ -312,6 +324,7 @@ export function buildUniverseCollections(
       subtitle: '月曜夜未央桐谷大叔与日本各地奇人爆笑采访',
       accentFrom: '#0F766E',
       accentTo: '#1E3A8A',
+      artImage: './art/series-street.jpg',
       match: (r) => /桐谷|股东券|街头|采访|费弗尔|夜未央|地方|神人/.test(`${r.episode.title} ${r.episode.fileName} ${r.showTitle}`),
     },
     {
@@ -321,6 +334,7 @@ export function buildUniverseCollections(
       subtitle: '历年元旦、圣诞与年末压轴狂欢大特番',
       accentFrom: '#B91C1C',
       accentTo: '#92400E',
+      artImage: './art/series-holiday.jpg',
       match: (r) => {
         const text = `${r.episode.title} ${r.episode.fileName}`;
         if (/新春|新年|元旦|跨年|圣诞|年末|岁末/.test(text)) return true;
@@ -347,6 +361,7 @@ export function buildUniverseCollections(
       subtitle: def.subtitle,
       accentFrom: def.accentFrom,
       accentTo: def.accentTo,
+      artImage: def.artImage,
       items: hits,
     });
   }

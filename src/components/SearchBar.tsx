@@ -7,6 +7,7 @@ interface SearchBarProps {
   placeholder: string;
   isTv?: boolean;
   compact?: boolean;
+  rightSlot?: React.ReactNode;
 }
 
 function isTvMenuKeyEvent(e: KeyboardEvent | React.KeyboardEvent): boolean {
@@ -33,6 +34,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   placeholder,
   isTv = false,
   compact = false,
+  rightSlot,
 }) => {
   const [tvEditing, setTvEditing] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -292,6 +294,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           {isTv && <span>清空</span>}
         </button>
       )}
+
+      {rightSlot}
     </div>
   );
 };

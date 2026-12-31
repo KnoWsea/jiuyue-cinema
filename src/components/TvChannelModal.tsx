@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Radio, Shuffle, Tv, X } from 'lucide-react';
+import { Play, Radio, Shuffle, Tv, X } from 'lucide-react';
 import { TV_CHANNELS, buildTvChannelQueue } from '../engine/discoveryEngine';
 import { useCinema } from '../store/useCinemaStore';
 import type { TvChannelId } from '../types';
@@ -40,12 +40,12 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
     <div
       data-tv-modal="true"
       className="fixed inset-0 z-[70] flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(8, 14, 24, 0.78)' }}
+      style={{ backgroundColor: 'rgba(8, 14, 24, 0.80)' }}
       onClick={onClose}
     >
       <div
         className={`w-full ${isTv ? 'max-w-3xl' : 'max-w-lg'} rounded-[28px] border border-white/20 p-5 text-white shadow-2xl backdrop-blur-xl space-y-4 max-h-[88vh] overflow-y-auto`}
-        style={{ backgroundColor: 'rgba(16, 26, 40, 0.96)' }}
+        style={{ backgroundColor: 'rgba(14, 22, 34, 0.97)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -77,7 +77,7 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
           </button>
         </div>
 
-        <div className={`grid gap-2.5 ${isTv ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <div className={`grid gap-3 ${isTv ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {TV_CHANNELS.map((ch) => {
             const count = channelCounts[ch.id] || 0;
             const isCurrent = activeChannelId === ch.id;
@@ -88,43 +88,55 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
                 type="button"
                 data-tv-focusable="true"
                 onClick={() => handlePick(ch.id)}
-                className={`group relative overflow-hidden rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
+                className={`group relative overflow-hidden rounded-2xl border text-left transition-all cursor-pointer min-h-[104px] ${
                   isCurrent
-                    ? 'border-amber-300/80 bg-amber-400/18 ring-1 ring-amber-300/50'
-                    : isRandom
-                      ? 'border-violet-300/45 bg-violet-500/14 hover:bg-violet-500/22'
-                      : 'border-white/15 bg-white/7 hover:bg-white/14'
+                    ? 'border-amber-300/90 ring-2 ring-amber-300/50 shadow-lg'
+                    : 'border-white/18 hover:border-white/35'
                 } ${isTv && isRandom ? 'col-span-2' : ''}`}
+                style={{ backgroundColor: '#111A27' }}
               >
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="flex h-11 w-14 shrink-0 flex-col items-center justify-center rounded-xl text-white shadow font-extrabold"
-                      style={{ backgroundColor: ch.badgeBg }}
-                    >
-                      <span className="text-[10px] leading-none opacity-90">{ch.badge}</span>
-                      <span className="text-base leading-tight mt-0.5">{ch.emoji}</span>
+                <img
+                  src={ch.artImage}
+                  alt={ch.name}
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(95deg, rgba(11, 18, 28, 0.94) 0%, rgba(11, 18, 28, 0.78) 54%, rgba(11, 18, 28, 0.28) 100%)',
+                  }}
+                />
+                <div className="relative z-10 flex h-full items-center justify-between gap-3 p-3.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-extrabold text-white shadow"
+                        style={{ backgroundColor: ch.badgeBg }}
+                      >
+                        {isRandom && <Shuffle className="h-2.5 w-2.5" />}
+                        {ch.badge}
+                      </span>
+                      {isCurrent && (
+                        <span className="rounded-full bg-amber-300 px-2 py-0.5 text-[9.5px] font-extrabold text-[#141E2B]">
+                          播出中
+                        </span>
+                      )}
+                      <span className="rounded-full bg-black/45 border border-white/15 px-2 py-0.5 text-[10px] font-bold text-white/85 tabular-nums">
+                        {count} 集片单
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-extrabold text-white truncate">{ch.name}</span>
-                        {isCurrent && (
-                          <span className="rounded-full bg-amber-300 px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#141E2B]">
-                            播出中
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 text-[11px] font-bold text-white/70 line-clamp-1">
-                        {ch.desc}
-                      </div>
+                    <div className="text-sm sm:text-base font-extrabold text-white truncate drop-shadow">
+                      {ch.name}
+                    </div>
+                    <div className="text-[11px] font-bold text-white/80 line-clamp-1">
+                      {ch.desc}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <div className="inline-flex items-center gap-1 rounded-full bg-white/12 px-2.5 py-1 text-[10.5px] font-extrabold text-white/90 tabular-nums">
-                      {isRandom && <Shuffle className="h-3 w-3 text-violet-200" />}
-                      <span>{count} 集片单</span>
-                    </div>
-                  </div>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/90 text-[#141E2B] shadow-lg group-hover:scale-105 transition-transform">
+                    <Play className="h-4 w-4 fill-current ml-0.5" />
+                  </span>
                 </div>
               </button>
             );
