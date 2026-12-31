@@ -46,7 +46,15 @@ interface Cloud189Native {
     url: string;
     totalSize?: number;
     warmup?: boolean;
-  }): Promise<{ proxyUrl: string; totalSize: number; contentType?: string }>;
+    warmupHeadChunks?: number;
+    warmupOffsetBytes?: number;
+    warmupResumeChunks?: number;
+    backgroundPriority?: boolean;
+  }): Promise<{ proxyUrl: string; totalSize: number; contentType?: string; cachedHeadChunks?: number }>;
+  hasStreamChunks?(options: {
+    key: string;
+    chunks: number[];
+  }): Promise<{ allHit: boolean; hitCount: number; total: number }>;
   getCachedImagePath(options: { key: string }): Promise<{ hit: boolean; path?: string; size?: number }>;
   cacheImage(options: { key: string; url: string }): Promise<{ path: string; size?: number; cached?: boolean }>;
   clearImageCache(): Promise<{ removed: number }>;
@@ -109,9 +117,20 @@ export const Cloud189: Cloud189Native = {
   prepareStream: async (opts) => {
     const impl = getDesktopBridge() || CapacitorCloud189;
     if (typeof impl.prepareStream !== 'function') {
-      return { proxyUrl: opts.url, totalSize: opts.totalSize || 0, contentType: 'video/mp4' };
+      return { proxyUrl: opts.url, totalSize: opts.totalSize || 0, contentType: 'video/mp4', cachedHeadChunks: 0 };
     }
     return impl.prepareStream(opts);
+  },
+  hasStreamChunks: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.hasStreamChunks !== 'function') {
+      return { allHit: false, hitCount: 0, total: opts.chunks.length };
+    }
+    try {
+      return await impl.hasStreamChunks(opts);
+    } catch {
+      return { allHit: false, hitCount: 0, total: opts.chunks.length };
+    }
   },
   getCachedImagePath: (opts) => (getDesktopBridge() || CapacitorCloud189).getCachedImagePath(opts),
   cacheImage: (opts) => (getDesktopBridge() || CapacitorCloud189).cacheImage(opts),
@@ -561,46 +580,114 @@ async function resolvePlayEntry(fileId: string, forceRefresh = false): Promise<R
   }
 }
 
+export const STREAM_CHUNK_SIZE = 512 * 1024;
+
+export interface PrefetchStreamOptions {
+  warmupBytes?: boolean;
+  /** 落盘预热的片头分片数（每片 512 KB，16 片 = 8 MB ≈ 15～20 秒） */
+  warmupHeadChunks?: number;
+  /** 续播点估算字节偏移（用于「继续观看」精准落盘续播位置往后 15～20 秒） */
+  warmupOffsetBytes?: number;
+  /** 续播位置起落盘预热的分片数 */
+  warmupResumeChunks?: number;
+  /** 是否走低优先级后台通道（当前有播放时自动礼让） */
+  backgroundPriority?: boolean;
+  /** 先纯本地查磁盘缓存（0 网络请求），全命中则直接跳过 */
+  skipIfDiskCached?: boolean;
+}
+
+function buildTargetChunkIndices(opts: PrefetchStreamOptions): number[] {
+  const set = new Set<number>();
+  const addRange = (start: number, count: number) => {
+    const safe = Math.max(0, Math.min(32, Math.floor(count)));
+    for (let i = 0; i < safe; i++) {
+      if (start + i >= 0) set.add(start + i);
+    }
+  };
+  if (opts.warmupHeadChunks && opts.warmupHeadChunks > 0) {
+    addRange(0, opts.warmupHeadChunks);
+  } else if (opts.warmupBytes) {
+    addRange(0, 2);
+  }
+  if (opts.warmupOffsetBytes && opts.warmupOffsetBytes > 0 && opts.warmupResumeChunks && opts.warmupResumeChunks > 0) {
+    addRange(0, 4);
+    const offChunk = Math.max(0, Math.floor(opts.warmupOffsetBytes / STREAM_CHUNK_SIZE));
+    addRange(offChunk, opts.warmupResumeChunks);
+  }
+  return Array.from(set);
+}
+
 /**
- * 静默预热指定剧集的播放地址与本机并发代理（可选预读首片与末尾 moov 索引）：
- * - 在首页「继续观看」、详情页主播放/焦点集、当前集播起来后的下一集调用
- * - 真正点播放时 0ms 跳过接口与 302 跳转，秒进视频首帧
+ * 静默预热指定剧集的播放地址与本地磁盘热缓存：
+ * - 支持纯本地磁盘命中快检（skipIfDiskCached=true），已落盘剧集 0 网络请求直接跳过
+ * - 在首页「继续观看」「最近上新」、详情页主播放/焦点集、当前集播起来后的下一集调用
+ * - 真正点播放时直接从本地硬盘 < 1ms 读取前 15～20 秒，实现真正零等待秒开
  */
-export async function prefetchEpisodeStream(fileId: string, warmupBytes = false): Promise<void> {
-  if (!isNativeCloud() || !fileId) return;
+export async function prefetchEpisodeStream(
+  fileId: string,
+  warmupOrOpts: boolean | PrefetchStreamOptions = false
+): Promise<{ skippedDiskHit: boolean; warmed: boolean }> {
+  if (!isNativeCloud() || !fileId) return { skippedDiskHit: false, warmed: false };
+  const opts: PrefetchStreamOptions =
+    typeof warmupOrOpts === 'boolean' ? { warmupBytes: warmupOrOpts } : warmupOrOpts;
+
+  const targetChunks = buildTargetChunkIndices(opts);
+  const needDiskWarm =
+    Boolean(opts.warmupBytes) ||
+    Boolean(opts.warmupHeadChunks && opts.warmupHeadChunks > 0) ||
+    Boolean(opts.warmupOffsetBytes && opts.warmupResumeChunks && opts.warmupResumeChunks > 0);
+
+  if (opts.skipIfDiskCached && targetChunks.length > 0) {
+    const chk = await Cloud189.hasStreamChunks?.({ key: fileId, chunks: targetChunks });
+    if (chk?.allHit) {
+      return { skippedDiskHit: true, warmed: false };
+    }
+  }
+
   try {
     const entry = await resolvePlayEntry(fileId, false);
-    if (warmupBytes) {
+    if (needDiskWarm) {
       const prepared = await Cloud189.prepareStream?.({
         key: fileId,
         url: entry.directUrl,
         totalSize: entry.totalSize,
-        warmup: true,
+        warmup: Boolean(opts.warmupBytes || !opts.warmupHeadChunks),
+        warmupHeadChunks: opts.warmupHeadChunks || 0,
+        warmupOffsetBytes: opts.warmupOffsetBytes || 0,
+        warmupResumeChunks: opts.warmupResumeChunks || 0,
+        backgroundPriority: opts.backgroundPriority ?? true,
       });
       if (prepared?.proxyUrl) {
         entry.proxyUrl = prepared.proxyUrl;
         if (prepared.totalSize > 0) entry.totalSize = prepared.totalSize;
       }
     }
+    return { skippedDiskHit: false, warmed: true };
   } catch {
     // 后台预取失败静默忽略，不影响正常交互
+    return { skippedDiskHit: false, warmed: false };
   }
 }
 
 /**
- * 取网页版在线播放地址（原画），并自动挂载本机 6 线程并发 Range 加速代理（支持 32~64MB 内存预读与秒拖）。
+ * 取网页版在线播放地址（原画），并自动挂载本机多线程并发 Range 加速代理（支持本地磁盘热缓存秒开与秒拖）。
  */
 export async function getPlayableUrl(
   fileId: string,
-  forceRefresh = false
+  forceRefresh = false,
+  opts?: { resumeOffsetBytes?: number }
 ): Promise<{ url: string; directUrl: string; kbps?: number }> {
   const entry = await resolvePlayEntry(fileId, forceRefresh);
   try {
+    const resumeOff = opts?.resumeOffsetBytes && opts.resumeOffsetBytes > 0 ? Math.floor(opts.resumeOffsetBytes) : 0;
     const prepared = await Cloud189.prepareStream?.({
       key: fileId,
       url: entry.directUrl,
       totalSize: entry.totalSize,
       warmup: true,
+      warmupOffsetBytes: resumeOff,
+      warmupResumeChunks: resumeOff > 0 ? 4 : 0,
+      backgroundPriority: false,
     });
     if (prepared?.proxyUrl) {
       entry.proxyUrl = prepared.proxyUrl;

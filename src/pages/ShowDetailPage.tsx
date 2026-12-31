@@ -22,6 +22,7 @@ import { HorizontalScrollRow } from '../components/HorizontalScrollRow';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
+import { estimateResumeByteOffset } from '../engine/hotStreamCache';
 import {
   getCachedEpisodeDuration,
   probeEpisodeDuration,
@@ -421,15 +422,32 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return null;
   }, [show, progressMap, rootId, activeSeason]);
 
-  // 进入详情页自动预热「继续播放」目标集的直链与头尾索引，点主按钮即刻秒开
+  // 进入详情页自动预热「继续播放」目标集的直链与本地磁盘热缓存（片头或续播点 15～20 秒），点主按钮即刻秒开
   const resumeFileId = resumeTarget?.episode.fileId || '';
+  const resumeEpSize = resumeTarget?.episode.size || 0;
+  const resumeEpDur = resumeTarget?.progress?.duration || resumeTarget?.episode.duration || 0;
+  const resumeEpPos = resumeTarget?.progress?.position || 0;
   useEffect(() => {
     if (!resumeFileId) return;
     const t = window.setTimeout(() => {
-      void prefetchEpisodeStream(resumeFileId, true);
+      const offsetBytes = estimateResumeByteOffset(resumeEpSize, resumeEpPos, resumeEpDur);
+      if (offsetBytes > 2 * 1024 * 1024) {
+        void prefetchEpisodeStream(resumeFileId, {
+          warmupOffsetBytes: offsetBytes,
+          warmupResumeChunks: 14,
+          backgroundPriority: true,
+          skipIfDiskCached: true,
+        });
+      } else {
+        void prefetchEpisodeStream(resumeFileId, {
+          warmupHeadChunks: 16,
+          backgroundPriority: true,
+          skipIfDiskCached: true,
+        });
+      }
     }, 450);
     return () => window.clearTimeout(t);
-  }, [resumeFileId]);
+  }, [resumeEpDur, resumeEpPos, resumeEpSize, resumeFileId]);
 
   if (!root) {
     return (

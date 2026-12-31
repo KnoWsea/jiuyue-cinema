@@ -67,11 +67,12 @@ public class Cloud189Plugin extends Plugin {
     private static volatile LocalStreamProxy STREAM_PROXY = null;
     private static final Object STREAM_PROXY_LOCK = new Object();
 
-    private static LocalStreamProxy ensureStreamProxy() throws Exception {
+    private LocalStreamProxy ensureStreamProxy() throws Exception {
         if (STREAM_PROXY != null) return STREAM_PROXY;
         synchronized (STREAM_PROXY_LOCK) {
             if (STREAM_PROXY == null) {
-                STREAM_PROXY = new LocalStreamProxy();
+                File streamDir = new File(getContext().getCacheDir(), "stream_cache");
+                STREAM_PROXY = new LocalStreamProxy(streamDir);
             }
             return STREAM_PROXY;
         }
@@ -279,6 +280,38 @@ public class Cloud189Plugin extends Plugin {
     }
 
     @PluginMethod
+    public void hasStreamChunks(PluginCall call) {
+        final String key = call.getString("key");
+        final java.util.ArrayList<Long> list = new java.util.ArrayList<>();
+        try {
+            JSArray arr = call.getArray("chunks");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    list.add(arr.getLong(i));
+                }
+            }
+        } catch (Exception ignored) {}
+
+        IO.execute(() -> {
+            try {
+                LocalStreamProxy proxy = ensureStreamProxy();
+                LocalStreamProxy.ChunkCheckResult r = proxy.checkCachedChunks(key, list);
+                JSObject res = new JSObject();
+                res.put("allHit", r.allHit);
+                res.put("hitCount", r.hitCount);
+                res.put("total", r.total);
+                call.resolve(res);
+            } catch (Exception e) {
+                JSObject res = new JSObject();
+                res.put("allHit", false);
+                res.put("hitCount", 0);
+                res.put("total", list.size());
+                call.resolve(res);
+            }
+        });
+    }
+
+    @PluginMethod
     public void prepareStream(PluginCall call) {
         final String key = call.getString("key");
         final String url = call.getString("url");
@@ -287,23 +320,42 @@ public class Cloud189Plugin extends Plugin {
             return;
         }
         long knownTotalSize = 0L;
+        long warmupOffset = 0L;
         try {
             Object rawTs = call.getData().opt("totalSize");
             if (rawTs instanceof Number) {
                 knownTotalSize = ((Number) rawTs).longValue();
             }
+            Object rawOff = call.getData().opt("warmupOffsetBytes");
+            if (rawOff instanceof Number) {
+                warmupOffset = ((Number) rawOff).longValue();
+            }
         } catch (Exception ignored) {}
         final long totalSizeArg = knownTotalSize;
+        final long warmupOffsetArg = warmupOffset;
         final boolean warmup = Boolean.TRUE.equals(call.getBoolean("warmup", false));
+        final int warmupHeadChunks = call.getInt("warmupHeadChunks", 0);
+        final int warmupResumeChunks = call.getInt("warmupResumeChunks", 0);
+        final boolean backgroundPriority = Boolean.TRUE.equals(call.getBoolean("backgroundPriority", false));
 
         IO.execute(() -> {
             try {
                 LocalStreamProxy proxy = ensureStreamProxy();
-                LocalStreamProxy.PreparedResult r = proxy.prepareStream(key, url, totalSizeArg, warmup);
+                LocalStreamProxy.PreparedResult r = proxy.prepareStream(
+                    key,
+                    url,
+                    totalSizeArg,
+                    warmup,
+                    warmupHeadChunks,
+                    warmupOffsetArg,
+                    warmupResumeChunks,
+                    backgroundPriority
+                );
                 JSObject res = new JSObject();
                 res.put("proxyUrl", r.proxyUrl);
                 res.put("totalSize", r.totalSize);
                 res.put("contentType", r.contentType);
+                res.put("cachedHeadChunks", r.cachedHeadChunks);
                 call.resolve(res);
             } catch (Exception e) {
                 // 若代理起服异常，平滑降级返回原直链，绝不阻塞播放
@@ -311,6 +363,7 @@ public class Cloud189Plugin extends Plugin {
                 fallback.put("proxyUrl", url);
                 fallback.put("totalSize", totalSizeArg);
                 fallback.put("contentType", "video/mp4");
+                fallback.put("cachedHeadChunks", 0);
                 call.resolve(fallback);
             }
         });

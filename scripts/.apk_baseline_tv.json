@@ -1,16 +1,16 @@
 {
-  "apkVersion": "1.8.9",
-  "apkVersionCode": 189,
+  "apkVersion": "2.1.0",
+  "apkVersionCode": 210,
   "files": {
-    "index.html": "8a2fdeed412ef20b6add832cf91dbe28faf3716ebc1d5bb5176ae8a41c94df6b",
+    "index.html": "768eafffd597f1a085eb48c129997d7f92e4ffc6a1ada84274855c9e4524a6c9",
     "manifest.webmanifest": "f52237c60df8379e1fb608fca296f1598ce166ac1953ac214397f136cec07c14",
     "sw.js": "3b6cd7b8718786f3b90197d9d801d682581192a5c4b411b528708bb60469af01",
-    "assets/index-BW4Srjh8.js": "77cca3b968131d5fdd431b247c7689dab9df75c882259bbbca9d2e70143c65cd",
-    "assets/index-g_lR1OEs.css": "fe1b5ed50b64bbddd0b650dbe5479d87c85538e5882c655f5776270837686018",
-    "assets/index-legacy-BPxqWT0y.js": "7d0d43270f0bd415cf448fb409f6f0b848dacfbe8729fa60608feb60644177c0",
-    "assets/polyfills-DYYtEvTN.js": "90a5ffca98daf772a2020e23a002df436aec9728e0f72394b97a71bba60f1348",
-    "assets/polyfills-legacy-CUEUZkCS.js": "781fe9af9203db1caca026e83bebdb56495495f7b97330a70cdf1577dc74fb39",
-    "assets/web-JdOaCSUO.js": "2e358f58bf90d01ca45ef4c5e317e7f6687b6906820f389dbbbcd7b3a3b962d5",
-    "assets/web-legacy-h0tkPrJc.js": "149b09309dbd96e21b94848f37e40e4fed3b23b2e10494ce8a31729ff9eb918e"
+    "assets/index-C17aHJao.css": "74a9c70bf043ef1b2012035c6aceb5b7c8092a4c82030974c9994865726cf42a",
+    "assets/index-legacy-Ct-GyKEw.js": "3ea5cc432e12d6a74113e2b7c21539e2e4265515031dbeb9b9f5b477a4b5ae59",
+    "assets/index-WeQrOffr.js": "6faea358190b5721a232201e61b1388611b0bc3e762efe2529debe62a27d3298",
+    "assets/polyfills-DyirRsKd.js": "ba134c3f670ad96e96de4d81b440b588c22f8b22e313b6e35ad8c9b32716d061",
+    "assets/polyfills-legacy-BpilucVP.js": "f80ef8c081f111d9bdafb9b4348efccc6013469df906727577dd333a1c95c9a9",
+    "assets/web-Cy68ld6e.js": "110d6f0bead7ff059e6c2099429621062b88224cfa2f8b6e3b00c9ce72808fde",
+    "assets/web-legacy-D-7l-HEu.js": "369fdb05a40b6de2a55297302bd7107421f156b860bb9bffa662749cf169a84e"
   }
 }

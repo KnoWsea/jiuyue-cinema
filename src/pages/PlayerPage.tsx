@@ -46,6 +46,7 @@ import {
   type DlnaDevice,
 } from '../engine/cloud189';
 import { saveEpisodeDuration } from '../engine/durationCache';
+import { estimateResumeByteOffset } from '../engine/hotStreamCache';
 import {
   PRESET_MOMENT_STAMPS,
   getEpisodeMoments,
@@ -561,6 +562,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     [duration, episode, loc, recordProgress, rootId]
   );
 
+  const episodeMetaRef = useRef<{ fileId: string; size: number; duration: number } | null>(null);
+  episodeMetaRef.current = episode
+    ? { fileId: episode.fileId, size: episode.size || 0, duration: episode.duration || duration || 0 }
+    : null;
+
   const fetchStream = useCallback(async (targetFileId: string, resumeAt: number, forceRefresh = false) => {
     setLoading(true);
     setFirstFrameReady(false);
@@ -568,7 +574,16 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     setError('');
     resumePosRef.current = resumeAt;
     try {
-      const res = await getPlayableUrl(targetFileId, forceRefresh);
+      const meta = episodeMetaRef.current;
+      const resumeOffsetBytes =
+        meta && meta.fileId === targetFileId
+          ? estimateResumeByteOffset(meta.size, resumeAt, meta.duration)
+          : 0;
+      const res = await getPlayableUrl(
+        targetFileId,
+        forceRefresh,
+        resumeOffsetBytes > 2 * 1024 * 1024 ? { resumeOffsetBytes } : undefined
+      );
       setStreamUrl(res.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : '获取播放地址失败');
@@ -576,13 +591,17 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ rootId, seasonKey, fileI
     }
   }, []);
 
-  // 当前集首帧播起来 3 秒后，后台静默预热下一集直链与头尾索引，实现切集秒播
+  // 当前集首帧稳态播放 6 秒后，后台低优先级将下一集开头 15～20 秒（8 MB）落盘缓存，实现切集秒播且不抢当前带宽
   const nextEpisodeFileId = nextTarget?.episode.fileId || '';
   useEffect(() => {
     if (!firstFrameReady || !nextEpisodeFileId) return;
     const t = window.setTimeout(() => {
-      void prefetchEpisodeStream(nextEpisodeFileId, true);
-    }, 3000);
+      void prefetchEpisodeStream(nextEpisodeFileId, {
+        warmupHeadChunks: 16,
+        backgroundPriority: true,
+        skipIfDiskCached: true,
+      });
+    }, 6000);
     return () => window.clearTimeout(t);
   }, [firstFrameReady, nextEpisodeFileId]);
 

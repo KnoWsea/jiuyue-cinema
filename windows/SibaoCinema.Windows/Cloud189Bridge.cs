@@ -69,7 +69,8 @@ public sealed class Cloud189Bridge
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
-        _streamProxy = new LocalStreamProxy(_http, _vault, Log);
+        var streamCacheDir = Path.Combine(Path.GetDirectoryName(_coversDir) ?? _coversDir, "stream_cache");
+        _streamProxy = new LocalStreamProxy(_http, _vault, streamCacheDir, Log);
     }
 
     public void Shutdown()
@@ -102,6 +103,7 @@ public sealed class Cloud189Bridge
             request: function(opts) { return call('request', opts); },
             resolveRedirect: function(opts) { return call('resolveRedirect', opts); },
             prepareStream: function(opts) { return call('prepareStream', opts); },
+            hasStreamChunks: function(opts) { return call('hasStreamChunks', opts); },
             getCachedImagePath: function(opts) { return call('getCachedImagePath', opts); },
             cacheImage: function(opts) { return call('cacheImage', opts); },
             clearImageCache: function() { return call('clearImageCache', {}); },
@@ -161,6 +163,7 @@ public sealed class Cloud189Bridge
                     "request" => await HandleRequestAsync(payload),
                     "resolveRedirect" => await HandleResolveRedirectAsync(payload),
                     "prepareStream" => await HandlePrepareStreamAsync(payload),
+                    "hasStreamChunks" => HandleHasStreamChunks(payload),
                     "getCachedImagePath" => HandleGetCachedImagePath(payload),
                     "cacheImage" => await HandleCacheImageAsync(payload),
                     "clearImageCache" => HandleClearImageCache(),
@@ -275,6 +278,23 @@ public sealed class Cloud189Bridge
         return new { renewed = ok };
     }
 
+    private object HandleHasStreamChunks(JsonElement payload)
+    {
+        var key = GetString(payload, "key");
+        var list = new List<long>();
+        if (payload.ValueKind == JsonValueKind.Object &&
+            payload.TryGetProperty("chunks", out var arr) &&
+            arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in arr.EnumerateArray())
+            {
+                if (el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out var idx)) list.Add(idx);
+            }
+        }
+        var (allHit, hitCount, total) = _streamProxy.CheckCachedChunks(key ?? "", list);
+        return new { allHit, hitCount, total };
+    }
+
     private async Task<object> HandlePrepareStreamAsync(JsonElement payload)
     {
         var key = GetString(payload, "key");
@@ -283,13 +303,29 @@ public sealed class Cloud189Bridge
             throw new ArgumentException("缺少 key 或 url");
 
         long totalSize = 0;
-        if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("totalSize", out var tsEl))
+        long warmupOffsetBytes = 0;
+        if (payload.ValueKind == JsonValueKind.Object)
         {
-            if (tsEl.ValueKind == JsonValueKind.Number && tsEl.TryGetInt64(out var v)) totalSize = v;
+            if (payload.TryGetProperty("totalSize", out var tsEl) && tsEl.ValueKind == JsonValueKind.Number && tsEl.TryGetInt64(out var v))
+                totalSize = v;
+            if (payload.TryGetProperty("warmupOffsetBytes", out var offEl) && offEl.ValueKind == JsonValueKind.Number && offEl.TryGetInt64(out var ov))
+                warmupOffsetBytes = ov;
         }
         bool warmup = GetBool(payload, "warmup", false);
-        var (proxyUrl, resolvedSize, ct) = await _streamProxy.PrepareStreamAsync(key!, url!, totalSize, warmup);
-        return new { proxyUrl, totalSize = resolvedSize, contentType = ct };
+        int warmupHeadChunks = GetInt(payload, "warmupHeadChunks", 0);
+        int warmupResumeChunks = GetInt(payload, "warmupResumeChunks", 0);
+        bool backgroundPriority = GetBool(payload, "backgroundPriority", false);
+
+        var (proxyUrl, resolvedSize, ct, cachedHeadChunks) = await _streamProxy.PrepareStreamAsync(
+            key!,
+            url!,
+            totalSize,
+            warmup,
+            warmupHeadChunks,
+            warmupOffsetBytes,
+            warmupResumeChunks,
+            backgroundPriority);
+        return new { proxyUrl, totalSize = resolvedSize, contentType = ct, cachedHeadChunks };
     }
 
     private async Task<object> HandleOpenLoginAsync(JsonElement payload)

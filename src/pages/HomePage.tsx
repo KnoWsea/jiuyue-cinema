@@ -31,6 +31,7 @@ import { PetMascot } from '../components/PetMascot';
 import { RandomEpisodeModal } from '../components/RandomEpisodeModal';
 import { SearchBar } from '../components/SearchBar';
 import { prefetchEpisodeStream } from '../engine/cloud189';
+import { estimateResumeByteOffset } from '../engine/hotStreamCache';
 import { getCachedEpisodeDuration } from '../engine/durationCache';
 import {
   collectGodEpisodes,
@@ -282,15 +283,33 @@ export const HomePage: React.FC = () => {
 
   const hasFamily = familyMembers.length > 0;
 
-  // 静默预热首页「继续观看」首条剧集的 CDN 直链与头尾索引，点击即可秒播
-  const topContinueFileId = continueList[0]?.episode.fileId || '';
+  // 静默预热首页「继续观看」首条剧集的直链与续播点本地磁盘缓存，点击即可秒播
+  const topContinue = continueList[0];
+  const topContinueFileId = topContinue?.episode.fileId || '';
+  const topContinueSize = topContinue?.episode.size || 0;
+  const topContinuePos = topContinue?.progress.position || 0;
+  const topContinueDur = topContinue?.progress.duration || topContinue?.episode.duration || 0;
   useEffect(() => {
     if (!cloudLoggedIn || !topContinueFileId) return;
     const t = window.setTimeout(() => {
-      void prefetchEpisodeStream(topContinueFileId, true);
+      const offsetBytes = estimateResumeByteOffset(topContinueSize, topContinuePos, topContinueDur);
+      if (offsetBytes > 2 * 1024 * 1024) {
+        void prefetchEpisodeStream(topContinueFileId, {
+          warmupOffsetBytes: offsetBytes,
+          warmupResumeChunks: 14,
+          backgroundPriority: true,
+          skipIfDiskCached: true,
+        });
+      } else {
+        void prefetchEpisodeStream(topContinueFileId, {
+          warmupHeadChunks: 16,
+          backgroundPriority: true,
+          skipIfDiskCached: true,
+        });
+      }
     }, 800);
     return () => window.clearTimeout(t);
-  }, [cloudLoggedIn, topContinueFileId]);
+  }, [cloudLoggedIn, topContinueDur, topContinueFileId, topContinuePos, topContinueSize]);
 
   return (
     <div

@@ -51,6 +51,7 @@ import {
   precacheMissingCovers,
   type CoverCacheFailure,
 } from '../engine/imageCache';
+import { scheduleHotEpisodesWarmup } from '../engine/hotStreamCache';
 import {
   DEFAULT_BACKUP_FOLDER_NAME,
   createCachedListFn,
@@ -1905,6 +1906,25 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       signal.cancelled = true;
     };
   }, [anyScanningNow, authStatus, shows]);
+
+  // 后台智能热剧秒开缓存：片库就绪且未在播放时，把「继续观看」续播点与「最近上新」前 15～20 秒静默落盘，二次打开零等待
+  const isOnPlayerRoute = route.name === 'player';
+  useEffect(() => {
+    if (authStatus !== 'logged_in' || anyScanningNow || isOnPlayerRoute) return;
+    if (Object.keys(shows).length === 0) return;
+    let cancelWarmup: (() => void) | null = null;
+    const timer = window.setTimeout(() => {
+      cancelWarmup = scheduleHotEpisodesWarmup({
+        shows: showsRef.current,
+        progressMap: progressRef.current,
+        isPlayingVideo: () => routeStackRef.current[routeStackRef.current.length - 1]?.name === 'player',
+      });
+    }, 2200);
+    return () => {
+      window.clearTimeout(timer);
+      if (cancelWarmup) cancelWarmup();
+    };
+  }, [anyScanningNow, authStatus, isOnPlayerRoute, shows]);
 
   const dismissCoverCacheFailures = useCallback(() => {
     setCoverCacheState((prev) => ({ ...prev, failed: 0, failedItems: [] }));
