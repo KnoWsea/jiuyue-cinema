@@ -20,10 +20,27 @@ export interface IndexedSubtitleEpisode {
   indexedAt: number;
 }
 
+export type SubtitleFailureKind = 'server_503' | 'not_found' | 'rate_limit' | 'empty' | 'network';
+
+export interface SubtitleIndexFailure {
+  fileId: string;
+  rootId: string;
+  seasonKey: string;
+  subtitleFileId: string;
+  showTitle: string;
+  seasonLabel: string;
+  episodeTitle: string;
+  date?: string;
+  kind: SubtitleFailureKind;
+  reason: string;
+  failedAt: number;
+}
+
 export interface SubtitleIndexStore {
   version: 1;
   updatedAt: number;
   episodes: Record<string, IndexedSubtitleEpisode>; // key = fileId
+  failures?: Record<string, SubtitleIndexFailure>; // key = fileId
 }
 
 export interface SubtitleSearchHit {
@@ -47,14 +64,16 @@ export interface SubtitleBuildProgress {
   indexedEpisodes: number;
   totalLines: number;
   failed: number;
+  failedItems: SubtitleIndexFailure[];
   currentTitle: string;
 }
 
 let memoryIndex: SubtitleIndexStore | null = null;
 let loadingPromise: Promise<SubtitleIndexStore> | null = null;
+let persistChain: Promise<void> = Promise.resolve();
 
 function createEmptyStore(): SubtitleIndexStore {
-  return { version: 1, updatedAt: 0, episodes: {} };
+  return { version: 1, updatedAt: 0, episodes: {}, failures: {} };
 }
 
 export async function loadSubtitleIndex(): Promise<SubtitleIndexStore> {
@@ -64,6 +83,9 @@ export async function loadSubtitleIndex(): Promise<SubtitleIndexStore> {
     try {
       const saved = await idbGet<SubtitleIndexStore>(SUB_INDEX_IDB_KEY);
       if (saved && saved.episodes && typeof saved.episodes === 'object') {
+        if (!saved.failures || typeof saved.failures !== 'object') {
+          saved.failures = {};
+        }
         memoryIndex = saved;
         return saved;
       }
@@ -80,10 +102,16 @@ export async function loadSubtitleIndex(): Promise<SubtitleIndexStore> {
   }
 }
 
+/**
+ * 串行落盘 IndexedDB，防止多路并发 worker 重叠触发 50 MB 对象克隆写盘
+ */
 async function persistSubtitleIndex(store: SubtitleIndexStore): Promise<void> {
   store.updatedAt = Date.now();
   memoryIndex = store;
-  await idbSet(SUB_INDEX_IDB_KEY, store);
+  persistChain = persistChain
+    .catch(() => {})
+    .then(() => idbSet(SUB_INDEX_IDB_KEY, store));
+  await persistChain;
 }
 
 function compactCues(cues: SubtitleCue[]): Array<[number, string]> {
@@ -96,6 +124,26 @@ function compactCues(cues: SubtitleCue[]): Array<[number, string]> {
     out.push([Math.max(0, Math.floor(c.start)), clean]);
   }
   return out;
+}
+
+function classifySubtitleError(err: unknown): { kind: SubtitleFailureKind; reason: string } {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  if (/503|ServiceUnavailable/i.test(msg)) {
+    return { kind: 'server_503', reason: '云盘存储节点暂时维护 (503)' };
+  }
+  if (/404|410|FileNotFound|FileNotExist|不存在|已移除|已删除/i.test(msg)) {
+    return { kind: 'not_found', reason: '云端文件已变动，请点首页「刷新」' };
+  }
+  if (/429|限流|TooMany/i.test(msg)) {
+    return { kind: 'rate_limit', reason: '云盘请求限流，稍后可重试' };
+  }
+  if (/登录已失效|SessionExpired/i.test(msg)) {
+    return { kind: 'network', reason: '天翼云盘登录态已过期，请重新登录' };
+  }
+  if (msg.trim()) {
+    return { kind: 'network', reason: msg.trim().slice(0, 48) };
+  }
+  return { kind: 'network', reason: '网络超时或读取失败' };
 }
 
 /**
@@ -128,10 +176,13 @@ export async function recordEpisodeSubtitlesToIndex(params: {
     lines,
     indexedAt: Date.now(),
   };
+  if (store.failures?.[params.fileId]) {
+    delete store.failures[params.fileId];
+  }
   await persistSubtitleIndex(store);
 }
 
-export function collectSubtitleCandidates(shows: Record<string, ShowData>): Array<{
+export interface SubtitleCandidate {
   fileId: string;
   rootId: string;
   seasonKey: string;
@@ -140,17 +191,10 @@ export function collectSubtitleCandidates(shows: Record<string, ShowData>): Arra
   seasonLabel: string;
   episodeTitle: string;
   date?: string;
-}> {
-  const list: Array<{
-    fileId: string;
-    rootId: string;
-    seasonKey: string;
-    subtitleFileId: string;
-    showTitle: string;
-    seasonLabel: string;
-    episodeTitle: string;
-    date?: string;
-  }> = [];
+}
+
+export function collectSubtitleCandidates(shows: Record<string, ShowData>): SubtitleCandidate[] {
+  const list: SubtitleCandidate[] = [];
   for (const show of Object.values(shows)) {
     const showTitle = getShowDisplayTitles(show.root.name, show.meta).primary;
     for (const season of show.seasons) {
@@ -172,29 +216,86 @@ export function collectSubtitleCandidates(shows: Record<string, ShowData>): Arra
   return list;
 }
 
+function isCandidateIndexed(store: SubtitleIndexStore, c: SubtitleCandidate): boolean {
+  const ex = store.episodes[c.fileId];
+  return Boolean(ex && ex.subtitleFileId === c.subtitleFileId && ex.lines?.length > 0);
+}
+
+function getActiveFailures(
+  store: SubtitleIndexStore,
+  cands: SubtitleCandidate[]
+): SubtitleIndexFailure[] {
+  const failures = store.failures || {};
+  const list: SubtitleIndexFailure[] = [];
+  for (const c of cands) {
+    if (isCandidateIndexed(store, c)) continue;
+    const f = failures[c.fileId];
+    if (f && f.subtitleFileId === c.subtitleFileId) {
+      list.push(f);
+    }
+  }
+  return list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.showTitle.localeCompare(b.showTitle, 'zh-CN'));
+}
+
+function pruneStaleEntries(store: SubtitleIndexStore, shows: Record<string, ShowData>, cands: SubtitleCandidate[]): boolean {
+  const loadedRoots = new Set<string>();
+  for (const show of Object.values(shows)) {
+    if (show.seasons && show.seasons.length > 0) {
+      loadedRoots.add(show.root.id);
+    }
+  }
+  if (loadedRoots.size === 0) return false;
+  const candByFileId = new Map(cands.map((c) => [c.fileId, c]));
+  let changed = false;
+
+  for (const [fid, ep] of Object.entries(store.episodes)) {
+    if (!loadedRoots.has(ep.rootId)) continue;
+    const cur = candByFileId.get(fid);
+    if (!cur || cur.subtitleFileId !== ep.subtitleFileId) {
+      delete store.episodes[fid];
+      changed = true;
+    }
+  }
+  if (store.failures) {
+    for (const [fid, fail] of Object.entries(store.failures)) {
+      if (!loadedRoots.has(fail.rootId)) continue;
+      const cur = candByFileId.get(fid);
+      if (!cur || cur.subtitleFileId !== fail.subtitleFileId || isCandidateIndexed(store, cur)) {
+        delete store.failures[fid];
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 export async function getSubtitleIndexStats(shows: Record<string, ShowData>): Promise<{
   indexedEpisodes: number;
   totalSubtitleEpisodes: number;
   totalLines: number;
+  failedItems: SubtitleIndexFailure[];
 }> {
   const store = await loadSubtitleIndex();
   const cands = collectSubtitleCandidates(shows);
   let totalLines = 0;
   let indexedInLib = 0;
-  const candIds = new Set(cands.map((c) => c.fileId));
-  for (const ep of Object.values(store.episodes)) {
-    totalLines += ep.lines?.length || 0;
-    if (candIds.has(ep.fileId)) indexedInLib++;
+  for (const c of cands) {
+    const ex = store.episodes[c.fileId];
+    if (ex && ex.subtitleFileId === c.subtitleFileId && ex.lines?.length > 0) {
+      indexedInLib++;
+      totalLines += ex.lines.length;
+    }
   }
   return {
-    indexedEpisodes: Math.max(indexedInLib, Object.keys(store.episodes).length),
+    indexedEpisodes: indexedInLib,
     totalSubtitleEpisodes: cands.length,
     totalLines,
+    failedItems: getActiveFailures(store, cands),
   };
 }
 
 /**
- * 增量构建全库台词索引（3 路并发拉取 .zh.srt，每 10 集自动断点落盘，支持随时取消）
+ * 增量构建全库台词索引（3 路并发拉取 .zh.srt，每 25 集串行断点落盘，支持随时暂停与失败明细追踪）
  */
 export async function buildSubtitleIndex(
   shows: Record<string, ShowData>,
@@ -202,27 +303,40 @@ export async function buildSubtitleIndex(
   signal?: AbortSignal
 ): Promise<SubtitleBuildProgress> {
   const store = await loadSubtitleIndex();
+  if (!store.failures) store.failures = {};
   const cands = collectSubtitleCandidates(shows);
-  const missing = cands.filter((c) => {
-    const ex = store.episodes[c.fileId];
-    return !ex || ex.subtitleFileId !== c.subtitleFileId || !ex.lines?.length;
-  });
+  const pruned = pruneStaleEntries(store, shows, cands);
 
-  const countLines = () =>
-    Object.values(store.episodes).reduce((sum, e) => sum + (e.lines?.length || 0), 0);
+  const missing = cands.filter((c) => !isCandidateIndexed(store, c));
+
+  const computeStats = () => {
+    let indexedEpisodes = 0;
+    let totalLines = 0;
+    for (const c of cands) {
+      const ex = store.episodes[c.fileId];
+      if (ex && ex.subtitleFileId === c.subtitleFileId && ex.lines?.length > 0) {
+        indexedEpisodes++;
+        totalLines += ex.lines.length;
+      }
+    }
+    const failedItems = getActiveFailures(store, cands);
+    return { indexedEpisodes, totalLines, failedItems };
+  };
 
   let done = cands.length - missing.length;
-  let failed = 0;
-  let dirtySinceSave = 0;
+  let dirtySinceSave = pruned ? 1 : 0;
+  let lastSavedAt = Date.now();
 
   const emit = (running: boolean, currentTitle: string) => {
+    const { indexedEpisodes, totalLines, failedItems } = computeStats();
     const prog: SubtitleBuildProgress = {
       running,
       done,
       total: cands.length,
-      indexedEpisodes: Object.keys(store.episodes).length,
-      totalLines: countLines(),
-      failed,
+      indexedEpisodes,
+      totalLines,
+      failed: failedItems.length,
+      failedItems,
       currentTitle,
     };
     onProgress(prog);
@@ -230,6 +344,9 @@ export async function buildSubtitleIndex(
   };
 
   if (missing.length === 0) {
+    if (dirtySinceSave > 0) {
+      await persistSubtitleIndex(store);
+    }
     return emit(false, '');
   }
 
@@ -251,17 +368,40 @@ export async function buildSubtitleIndex(
             lines,
             indexedAt: Date.now(),
           };
+          if (store.failures?.[item.fileId]) {
+            delete store.failures[item.fileId];
+          }
+          dirtySinceSave++;
+        } else {
+          store.failures![item.fileId] = {
+            ...item,
+            kind: 'empty',
+            reason: '字幕内容为空或格式暂不支持',
+            failedAt: Date.now(),
+          };
           dirtySinceSave++;
         }
-      } catch {
-        failed++;
+      } catch (err) {
+        if (signal?.aborted) return;
+        const info = classifySubtitleError(err);
+        store.failures![item.fileId] = {
+          ...item,
+          kind: info.kind,
+          reason: info.reason,
+          failedAt: Date.now(),
+        };
+        dirtySinceSave++;
       } finally {
-        done++;
-        if (dirtySinceSave >= 10) {
-          dirtySinceSave = 0;
-          await persistSubtitleIndex(store);
+        if (!signal?.aborted) {
+          done++;
+          const now = Date.now();
+          if (dirtySinceSave >= 25 || (dirtySinceSave >= 5 && now - lastSavedAt >= 8000)) {
+            dirtySinceSave = 0;
+            lastSavedAt = now;
+            await persistSubtitleIndex(store);
+          }
+          emit(true, item.episodeTitle);
         }
-        emit(true, item.episodeTitle);
       }
     }
   });
@@ -294,8 +434,13 @@ export async function searchSubtitleAndMoments(params: {
     .split(/\s+/)
     .filter(Boolean);
   const store = await loadSubtitleIndex();
-  const totalSubtitleEpisodes = collectSubtitleCandidates(shows).length;
-  const indexedEpisodes = Object.keys(store.episodes).length;
+  const cands = collectSubtitleCandidates(shows);
+  const totalSubtitleEpisodes = cands.length;
+
+  let indexedEpisodes = 0;
+  for (const c of cands) {
+    if (isCandidateIndexed(store, c)) indexedEpisodes++;
+  }
 
   if (tokens.length === 0) {
     return { hits: [], totalMatched: 0, indexedEpisodes, totalSubtitleEpisodes };
@@ -344,10 +489,11 @@ export async function searchSubtitleAndMoments(params: {
     }
   }
 
-  // 2. 全文检索所有已缓存的 .zh.srt 字幕行（每集最多返回前 4 条匹配防刷屏）
-  const allIndexed = Object.values(store.episodes).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  // 2. 全文检索所有已缓存且仍在当前片库中的 .zh.srt 字幕行（每集最多返回前 4 条匹配防刷屏）
+  const allIndexed = Object.values(store.episodes)
+    .filter((ep) => epLookup.has(ep.fileId))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   for (const ep of allIndexed) {
-    if (!shows[ep.rootId]) continue;
     let perEp = 0;
     for (const [sec, text] of ep.lines) {
       const low = text.toLowerCase();

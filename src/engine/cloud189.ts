@@ -521,21 +521,81 @@ export async function getFileUrl(fileId: string, forceRefresh = false): Promise<
   return cdn;
 }
 
+function isCloudErrorDocument(body: string): { isErr: boolean; code?: string } {
+  const head = (body || '').slice(0, 600).trim();
+  if (!head) return { isErr: false };
+  if (/^<\?xml[\s\S]*?<Error>/i.test(head) || /^<Error>/i.test(head)) {
+    const m = head.match(/<Code>([^<]+)<\/Code>/i);
+    return { isErr: true, code: m ? m[1].trim() : 'CloudError' };
+  }
+  if (/^<!doctype\s+html/i.test(head) || /^<html[\s>]/i.test(head)) {
+    return { isErr: true, code: 'HtmlErrorPage' };
+  }
+  return { isErr: false };
+}
+
 export async function getFileText(fileId: string): Promise<string> {
   // 文本小文件（tvshow.nfo / .srt）直接向官方下载接口取一次直链并用 followRedirects 读取正文，
-  // 避免 resolveRedirect 的 Range: bytes=0-0 消耗一次性下载票据导致部分天翼 CDN 节点拒绝二次请求
-  const d = await apiGet(`/api/open/file/getFileDownloadUrl.action?fileId=${encodeURIComponent(fileId)}`);
-  const raw = String(d?.fileDownloadUrl || '').replace(/&amp;/g, '&');
-  if (!raw) throw new Error(d?.res_message || '获取文件地址失败');
-  const r = await Cloud189.request({ url: raw, followRedirects: true, timeout: 20000 });
-  if (r.status >= 200 && r.status < 300 && r.body) {
-    return r.body;
+  // 避免 resolveRedirect 的 Range: bytes=0-0 消耗一次性下载票据或遇到 OBS 503 时白白阻塞 24 秒。
+  const fetchOnce = async (): Promise<{ status: number; body: string }> => {
+    const d = await apiGet(`/api/open/file/getFileDownloadUrl.action?fileId=${encodeURIComponent(fileId)}`);
+    const resCode = String(d?.res_code ?? d?.errorCode ?? '');
+    if (resCode === 'FileNotFound' || resCode === 'FileNotExist' || /不存在|已删除/.test(String(d?.res_message || ''))) {
+      throw new Error('HTTP 404：云端文件已变动或被移除');
+    }
+    const raw = String(d?.fileDownloadUrl || '').replace(/&amp;/g, '&');
+    if (!raw) throw new Error(d?.res_message || '获取文件地址失败');
+    const r = await Cloud189.request({ url: raw, followRedirects: true, timeout: 15000 });
+    return { status: r.status, body: r.body || '' };
+  };
+
+  let lastStatus = 0;
+  let lastErrCode = '';
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, lastStatus === 429 ? 1200 : 550));
+    }
+    const r = await fetchOnce();
+    lastStatus = r.status;
+
+    if (r.status >= 200 && r.status < 300) {
+      const check = isCloudErrorDocument(r.body);
+      if (!check.isErr) {
+        return r.body;
+      }
+      lastErrCode = check.code || 'CloudError';
+      if (/ServiceUnavailable/i.test(lastErrCode)) {
+        lastStatus = 503;
+        continue;
+      }
+      if (/NoSuchKey|NotFound/i.test(lastErrCode)) {
+        throw new Error('HTTP 404：云端文件已变动或被移除');
+      }
+      continue;
+    }
+
+    // 404 / 410 直接快速失败，避免无意义重试
+    if (r.status === 404 || r.status === 410) {
+      throw new Error(`HTTP ${r.status}：云端文件已变动或被移除`);
+    }
+    // 503 / 429 / 5xx 仅快速重试 1 次（直接重取下载链接，不走慢速 resolveRedirect）
+    if (r.status === 503 || r.status === 429 || r.status >= 500) {
+      continue;
+    }
+    break;
   }
-  // 兜底重试一次走解析后的 CDN 地址
-  const url = await getFileUrl(fileId, true);
-  const r2 = await Cloud189.request({ url, followRedirects: true, timeout: 20000 });
-  if (r2.status >= 400) throw new Error(`读取文件失败（HTTP ${r2.status}）`);
-  return r2.body || '';
+
+  if (lastStatus === 503) {
+    throw new Error('HTTP 503：云盘存储节点暂时维护不可用');
+  }
+  if (lastStatus === 429) {
+    throw new Error('HTTP 429：云盘请求限流，请稍后重试');
+  }
+  if (lastErrCode) {
+    throw new Error(`云盘返回异常内容（${lastErrCode}）`);
+  }
+  throw new Error(`读取文件失败（HTTP ${lastStatus || '网络异常'}）`);
 }
 
 // ---------------- 视频播放地址（带 20 分钟直链缓存、单飞合并、DNS 预连接与本机多线程并发代理） ----------------

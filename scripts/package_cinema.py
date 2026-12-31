@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全新白天/深夜主题（跟随系统）+ 弹窗排版与返回原位全对齐（v2.2.3）"
+        title = "台词索引提速与失败明细可视化修复（v2.2.4）"
         notes = [
-            "新增「白天 / 深夜 / 跟随系统」外观主题切换（设置页可随时切换；手机默认跟随系统自动切换白天浅色与夜里深夜版，状态栏同步反色，播放页与详情页保持沉浸暗黑）",
-            "修复系列合集、搜台词、选台、目录与名场面弹窗顶部受挤压问题，标题与连播按钮舒展清晰不裁切",
-            "全 App 返回原位对齐：从系列/片单弹窗、搜台词弹窗、电视台或详情页点进播放再退出，精准回到原弹窗、原 Tab 与原滚动位置",
+            "修复「搜台词」构建索引遇到天翼云盘存储节点 503 维护或已去重旧集 404 时静默卡住、耗时长且不报错的问题（503/404 均秒级快速识别，不再白等 24 秒跳转重试）",
+            "新增「暂无法拉取剧集明细」折叠卡片与一键「重试失败 / 立即刷新片库」按钮，清楚展示具体哪部剧哪一集因何失败，节点恢复后一键补齐",
+            "修复台词索引在剧集替换/去重后计数失准与串行落盘稳定性，自动清理失效旧缓存并过滤已删除剧集的死链搜索结果",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "外观主题切换 + 弹窗排版与返回原位全对齐（v2.2.3）"
+        title = "台词索引提速与失败明细可视化修复（v2.2.4）"
         notes = [
-            "设置页新增「跟随系统 / 白天 / 深夜」外观主题切换（投影仪跟随系统默认保持护眼深夜版，也可手动切换白天版）",
-            "修复系列合集、搜台词等弹窗顶部挤压问题，并统一对齐系列弹窗、搜台词、电视台与详情页点进播放退出后的精准原位还原",
+            "修复「搜台词」构建索引遇到天翼云盘 503 节点维护或已去重旧集时静默卡住的问题，快速识别并展示失败剧集明细与一键重试入口",
+            "优化大库台词索引串行落盘稳定性，自动清理失效旧记录",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
