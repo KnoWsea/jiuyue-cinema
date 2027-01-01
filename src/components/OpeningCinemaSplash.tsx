@@ -100,9 +100,9 @@ const SPARK_BURST = Array.from({ length: 16 }, (_, i) => ({
 }));
 
 /**
- * 预烘焙丝绒红幕贴图（仅创建 1 次，避免每帧重复分配 14 个 LinearGradient 导致移动端掉帧）
+ * 预烘焙幕布贴图（深夜丝绒红幕 / 白天日光香槟麻幕，各仅创建 1 次，避免每帧重复分配渐变导致移动端掉帧）
  */
-function buildCurtainSprite(): HTMLCanvasElement | null {
+function buildCurtainSprite(isLight: boolean): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 224;
@@ -114,22 +114,36 @@ function buildCurtainSprite(): HTMLCanvasElement | null {
   for (let i = 0; i < folds; i++) {
     const fx = i * fw;
     const g = gctx.createLinearGradient(fx, 0, fx + fw, 0);
-    g.addColorStop(0, '#3a0610');
-    g.addColorStop(0.38, '#7f1124');
-    g.addColorStop(0.65, '#9d172d');
-    g.addColorStop(1, '#2a040b');
+    if (isLight) {
+      g.addColorStop(0, '#cfc3b1');
+      g.addColorStop(0.36, '#efe8dc');
+      g.addColorStop(0.66, '#faf6ee');
+      g.addColorStop(1, '#c5b7a3');
+    } else {
+      g.addColorStop(0, '#3a0610');
+      g.addColorStop(0.38, '#7f1124');
+      g.addColorStop(0.65, '#9d172d');
+      g.addColorStop(1, '#2a040b');
+    }
     gctx.fillStyle = g;
     gctx.fillRect(fx, 0, fw + 1, c.height);
   }
   return c;
 }
 
-let cachedCurtainSprite: HTMLCanvasElement | null | undefined;
-function getCurtainSprite(): HTMLCanvasElement | null {
-  if (cachedCurtainSprite === undefined) {
-    cachedCurtainSprite = buildCurtainSprite();
+let cachedCurtainDark: HTMLCanvasElement | null | undefined;
+let cachedCurtainLight: HTMLCanvasElement | null | undefined;
+function getCurtainSprite(isLight: boolean): HTMLCanvasElement | null {
+  if (isLight) {
+    if (cachedCurtainLight === undefined) {
+      cachedCurtainLight = buildCurtainSprite(true);
+    }
+    return cachedCurtainLight;
   }
-  return cachedCurtainSprite;
+  if (cachedCurtainDark === undefined) {
+    cachedCurtainDark = buildCurtainSprite(false);
+  }
+  return cachedCurtainDark;
 }
 
 function playOptionalSfx(variant: OpeningSplashVariant): void {
@@ -213,16 +227,26 @@ function drawCurtainBackdrop(
   t: number,
   beamFromBottom: boolean,
   anchorY: number,
-  propScale: number
+  propScale: number,
+  isLight: boolean
 ): { beamP: number; flicker: number } {
   const screenWake = easeOutCubic(clamp((t - 0.3) / 1.4));
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.44, 10, w * 0.5, h * 0.44, Math.max(w, h) * 0.72);
-  bg.addColorStop(
-    0,
-    `rgb(${Math.round(18 + 38 * screenWake)}, ${Math.round(22 + 34 * screenWake)}, ${Math.round(36 + 32 * screenWake)})`
-  );
-  bg.addColorStop(0.65, '#0c111d');
-  bg.addColorStop(1, '#04060b');
+  if (isLight) {
+    bg.addColorStop(
+      0,
+      `rgb(${Math.round(248 + 7 * screenWake)}, ${Math.round(244 + 9 * screenWake)}, ${Math.round(235 + 14 * screenWake)})`
+    );
+    bg.addColorStop(0.62, '#f5efe4');
+    bg.addColorStop(1, '#e8e0d2');
+  } else {
+    bg.addColorStop(
+      0,
+      `rgb(${Math.round(18 + 38 * screenWake)}, ${Math.round(22 + 34 * screenWake)}, ${Math.round(36 + 32 * screenWake)})`
+    );
+    bg.addColorStop(0.65, '#0c111d');
+    bg.addColorStop(1, '#04060b');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -234,9 +258,15 @@ function drawCurtainBackdrop(
       const ox = w * 0.5;
       const oy = anchorY - 44 * propScale;
       const bGrad = ctx.createLinearGradient(ox, oy, ox, 0);
-      bGrad.addColorStop(0, `rgba(255, 244, 210, ${0.62 * beamP * flicker})`);
-      bGrad.addColorStop(0.55, `rgba(251, 191, 36, ${0.22 * beamP * flicker})`);
-      bGrad.addColorStop(1, 'rgba(251, 191, 36, 0.03)');
+      if (isLight) {
+        bGrad.addColorStop(0, `rgba(235, 162, 46, ${0.36 * beamP * flicker})`);
+        bGrad.addColorStop(0.55, `rgba(245, 184, 72, ${0.15 * beamP * flicker})`);
+        bGrad.addColorStop(1, 'rgba(245, 184, 72, 0)');
+      } else {
+        bGrad.addColorStop(0, `rgba(255, 244, 210, ${0.62 * beamP * flicker})`);
+        bGrad.addColorStop(0.55, `rgba(251, 191, 36, ${0.22 * beamP * flicker})`);
+        bGrad.addColorStop(1, 'rgba(251, 191, 36, 0.03)');
+      }
       ctx.fillStyle = bGrad;
       ctx.beginPath();
       ctx.moveTo(ox - 10 * propScale, oy);
@@ -247,9 +277,15 @@ function drawCurtainBackdrop(
       ctx.fill();
     } else {
       const bGrad = ctx.createLinearGradient(w * 0.5, -10, w * 0.5, anchorY);
-      bGrad.addColorStop(0, `rgba(255, 244, 210, ${0.56 * beamP * flicker})`);
-      bGrad.addColorStop(0.52, `rgba(251, 191, 36, ${0.22 * beamP * flicker})`);
-      bGrad.addColorStop(1, 'rgba(251, 191, 36, 0.04)');
+      if (isLight) {
+        bGrad.addColorStop(0, `rgba(235, 162, 46, ${0.32 * beamP * flicker})`);
+        bGrad.addColorStop(0.52, `rgba(245, 184, 72, ${0.14 * beamP * flicker})`);
+        bGrad.addColorStop(1, 'rgba(245, 184, 72, 0)');
+      } else {
+        bGrad.addColorStop(0, `rgba(255, 244, 210, ${0.56 * beamP * flicker})`);
+        bGrad.addColorStop(0.52, `rgba(251, 191, 36, ${0.22 * beamP * flicker})`);
+        bGrad.addColorStop(1, 'rgba(251, 191, 36, 0.04)');
+      }
       ctx.fillStyle = bGrad;
       ctx.beginPath();
       ctx.moveTo(w * 0.47, -10);
@@ -261,9 +297,15 @@ function drawCurtainBackdrop(
 
       const orbR = 40 * propScale * beamP;
       const orb = ctx.createRadialGradient(w * 0.5, 4, 1, w * 0.5, 4, orbR);
-      orb.addColorStop(0, `rgba(255, 252, 235, ${0.92 * beamP})`);
-      orb.addColorStop(0.4, `rgba(253, 210, 110, ${0.38 * beamP})`);
-      orb.addColorStop(1, 'rgba(253, 210, 110, 0)');
+      if (isLight) {
+        orb.addColorStop(0, `rgba(245, 166, 35, ${0.72 * beamP})`);
+        orb.addColorStop(0.45, `rgba(251, 191, 36, ${0.26 * beamP})`);
+        orb.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      } else {
+        orb.addColorStop(0, `rgba(255, 252, 235, ${0.92 * beamP})`);
+        orb.addColorStop(0.4, `rgba(253, 210, 110, ${0.38 * beamP})`);
+        orb.addColorStop(1, 'rgba(253, 210, 110, 0)');
+      }
       ctx.fillStyle = orb;
       ctx.fillRect(w * 0.5 - orbR, 0, orbR * 2, orbR + 12);
     }
@@ -279,7 +321,7 @@ function drawCurtainBackdrop(
       const dx = Math.abs(mx - w * 0.5) / Math.max(14, coneR);
       if (dx > 1) continue;
       const al = (1 - dx) * beamP * (0.35 + 0.55 * Math.abs(Math.sin(t * 2.6 + m.ph)));
-      ctx.fillStyle = `rgba(255, 243, 200, ${al})`;
+      ctx.fillStyle = isLight ? `rgba(186, 114, 18, ${al * 0.72})` : `rgba(255, 243, 200, ${al})`;
       ctx.beginPath();
       ctx.arc(mx, my, m.r * rScale, 0, Math.PI * 2);
       ctx.fill();
@@ -294,49 +336,80 @@ function drawCurtainSides(
   w: number,
   h: number,
   t: number,
-  beamP: number
+  beamP: number,
+  isLight: boolean
 ): void {
   const openP = easeInOutCubic(clamp((t - 0.1) / 1.5));
   const halfW = w * 0.52 * (1 - openP * 0.86);
-  const sprite = getCurtainSprite();
+  const sprite = getCurtainSprite(isLight);
   const rimAlpha = 0.42 * (0.3 + beamP * 0.7);
 
   for (let side = 0; side < 2; side++) {
     const isRight = side === 1;
     const startX = isRight ? w - halfW : 0;
+    const edgeX = isRight ? startX : startX + halfW;
+
+    if (isLight) {
+      // 白天丝麻幕布内缘投影，增强层次感
+      const shadowW = 10;
+      const sGrad = ctx.createLinearGradient(
+        isRight ? edgeX - shadowW : edgeX,
+        0,
+        isRight ? edgeX : edgeX + shadowW,
+        0
+      );
+      sGrad.addColorStop(isRight ? 0 : 1, 'rgba(22, 34, 48, 0)');
+      sGrad.addColorStop(isRight ? 1 : 0, 'rgba(22, 34, 48, 0.10)');
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(isRight ? edgeX - shadowW : edgeX, 0, shadowW, h);
+    }
+
     if (sprite) {
       ctx.drawImage(sprite, startX, 0, halfW + 1, h);
     } else {
-      ctx.fillStyle = '#7f1124';
+      ctx.fillStyle = isLight ? '#e8dfd1' : '#7f1124';
       ctx.fillRect(startX, 0, halfW + 1, h);
     }
-    const edgeX = isRight ? startX : startX + halfW;
-    ctx.fillStyle = `rgba(253, 224, 71, ${rimAlpha * 0.45})`;
+
+    ctx.fillStyle = isLight
+      ? `rgba(196, 134, 34, ${0.42 + beamP * 0.34})`
+      : `rgba(253, 224, 71, ${rimAlpha * 0.45})`;
     ctx.fillRect(edgeX - 2, 0, 4, h);
   }
 
   const topV = ctx.createLinearGradient(0, 0, 0, 32);
-  topV.addColorStop(0, 'rgba(18, 2, 6, 0.88)');
-  topV.addColorStop(1, 'rgba(18, 2, 6, 0)');
+  if (isLight) {
+    topV.addColorStop(0, 'rgba(110, 92, 68, 0.18)');
+    topV.addColorStop(1, 'rgba(110, 92, 68, 0)');
+  } else {
+    topV.addColorStop(0, 'rgba(18, 2, 6, 0.88)');
+    topV.addColorStop(1, 'rgba(18, 2, 6, 0)');
+  }
   ctx.fillStyle = topV;
   ctx.fillRect(0, 0, w, 32);
 }
 
 /** A1：幕布拉开 + 暖心双人观影背影 & 爆米花桶 */
-function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+function renderCurtainCouple(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  isLight: boolean
+): void {
   const isPortrait = h > w * 1.05;
   const propScale = Math.max(1.0, Math.min(w / 320, h / 220, 2.4));
   const anchorY = isPortrait ? h * 0.78 : h - 4;
 
-  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, false, anchorY, propScale);
-  drawCurtainSides(ctx, w, h, t, beamP);
+  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, false, anchorY, propScale, isLight);
+  drawCurtainSides(ctx, w, h, t, beamP, isLight);
 
-  ctx.fillStyle = '#070912';
+  ctx.fillStyle = isLight ? '#e2d9ca' : '#070912';
   ctx.fillRect(0, anchorY - 14 * propScale, w, h - (anchorY - 14 * propScale) + 4);
 
   const seatCount = isPortrait ? 5 : 9;
   const centerIdx = Math.floor(seatCount / 2);
-  ctx.fillStyle = '#0a0d17';
+  ctx.fillStyle = isLight ? '#d3c8b7' : '#0a0d17';
   for (let i = 0; i < seatCount; i++) {
     if (Math.abs(i - centerIdx) <= 1) continue;
     const sx = (i + 0.5) * (w / seatCount);
@@ -357,7 +430,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
 
   if (beamP > 0.1) {
     const halo = ctx.createRadialGradient(0, -34, 8, 0, -34, 72);
-    halo.addColorStop(0, `rgba(253, 224, 130, ${0.3 * beamP})`);
+    halo.addColorStop(0, isLight ? `rgba(245, 166, 35, ${0.24 * beamP})` : `rgba(253, 224, 130, ${0.3 * beamP})`);
     halo.addColorStop(1, 'rgba(253, 224, 130, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -365,25 +438,28 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.fill();
   }
 
-  ctx.fillStyle = '#121320';
-  ctx.strokeStyle = `rgba(253, 210, 110, ${0.28 * beamP})`;
+  ctx.fillStyle = isLight ? '#2d3b4d' : '#121320';
+  ctx.strokeStyle = isLight ? `rgba(217, 146, 40, ${0.42 * beamP + 0.16})` : `rgba(253, 210, 110, ${0.28 * beamP})`;
   ctx.lineWidth = 1.2;
   roundedRectPath(ctx, -62, -32, 124, 38, [12, 12, 0, 0]);
   ctx.fill();
   ctx.stroke();
 
+  const figureFill = isLight ? '#1d2a3a' : '#090b13';
+  const rimStroke = isLight ? `rgba(245, 174, 52, ${0.86 * beamP})` : `rgba(254, 232, 155, ${0.74 * beamP})`;
+
   // Left viewer
   ctx.save();
   ctx.translate(-26, -34);
   ctx.rotate(lean * 0.6);
-  ctx.fillStyle = '#090b13';
+  ctx.fillStyle = figureFill;
   ctx.beginPath();
   ctx.ellipse(0, 16, 22, 18, 0, Math.PI, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(0, -8, 15, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = `rgba(254, 232, 155, ${0.74 * beamP})`;
+  ctx.strokeStyle = rimStroke;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, -8, 15, -Math.PI * 0.85, -Math.PI * 0.15);
@@ -394,7 +470,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.save();
   ctx.translate(25, -31);
   ctx.rotate(-lean);
-  ctx.fillStyle = '#090b13';
+  ctx.fillStyle = figureFill;
   ctx.beginPath();
   ctx.ellipse(0, 15, 19, 16, 0, Math.PI, Math.PI * 2);
   ctx.fill();
@@ -404,7 +480,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.beginPath();
   ctx.arc(0, -7, 13.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = `rgba(254, 232, 155, ${0.74 * beamP})`;
+  ctx.strokeStyle = rimStroke;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, -7, 13.5, -Math.PI * 0.88, -Math.PI * 0.12);
@@ -414,7 +490,9 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   // Striped popcorn bucket
   ctx.save();
   ctx.translate(0, -24);
-  ctx.fillStyle = '#fef3c7';
+  ctx.fillStyle = isLight ? '#fde68a' : '#fef3c7';
+  ctx.strokeStyle = 'rgba(217, 119, 6, 0.52)';
+  ctx.lineWidth = 0.85;
   [
     [-5, -13, 4.5],
     [0, -15, 5],
@@ -425,6 +503,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.beginPath();
     ctx.arc(px, py, pr, 0, Math.PI * 2);
     ctx.fill();
+    if (isLight) ctx.stroke();
   });
   ctx.beginPath();
   ctx.moveTo(-10, -10);
@@ -432,27 +511,38 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.lineTo(7.5, 12);
   ctx.lineTo(-7.5, 12);
   ctx.closePath();
-  ctx.fillStyle = '#fffbeb';
+  ctx.fillStyle = isLight ? '#ffffff' : '#fffbeb';
   ctx.fill();
   ctx.save();
   ctx.clip();
   ctx.fillStyle = '#e11d48';
   [-8, -1.5, 5].forEach((sx) => ctx.fillRect(sx, -11, 3.2, 24));
   ctx.restore();
+  if (isLight) {
+    ctx.strokeStyle = 'rgba(29, 42, 58, 0.22)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
   ctx.restore();
 
   ctx.restore();
 }
 
 /** A2：幕布拉开 + 经典场记板「啪」清脆合板 */
-function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+function renderCurtainClapper(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  isLight: boolean
+): void {
   const isPortrait = h > w * 1.05;
   const propScale = Math.max(1.0, Math.min(w / 320, h / 220, 2.35));
   const anchorY = isPortrait ? h * 0.72 : h - 10;
   const centerY = anchorY - 46 * propScale;
 
-  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, false, anchorY, propScale);
-  drawCurtainSides(ctx, w, h, t, beamP);
+  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, false, anchorY, propScale, isLight);
+  drawCurtainSides(ctx, w, h, t, beamP, isLight);
 
   const cx = w * 0.5;
   const enterP = easeOutBack(clamp((t - 0.35) / 0.52));
@@ -477,12 +567,12 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
     const bt = clamp((t - 1.05) / 0.85);
     const burstY = centerY - 18 * propScale;
     ctx.save();
-    ctx.strokeStyle = `rgba(253, 224, 71, ${(1 - bt) * 0.65})`;
+    ctx.strokeStyle = isLight ? `rgba(217, 119, 6, ${(1 - bt) * 0.75})` : `rgba(253, 224, 71, ${(1 - bt) * 0.65})`;
     ctx.lineWidth = (2 * (1 - bt) + 0.5) * Math.min(1.4, propScale);
     ctx.beginPath();
     ctx.arc(cx, burstY, (18 + easeOutCubic(bt) * 70) * propScale, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = `rgba(254, 240, 138, ${(1 - bt) * 0.95})`;
+    ctx.fillStyle = isLight ? `rgba(234, 138, 22, ${(1 - bt) * 0.95})` : `rgba(254, 240, 138, ${(1 - bt) * 0.95})`;
     for (let i = 0; i < SPARK_BURST.length; i++) {
       const s = SPARK_BURST[i];
       const d = easeOutCubic(bt) * s.spd * propScale;
@@ -504,19 +594,19 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
     const bh = 58;
     const barH = 13;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.fillStyle = isLight ? 'rgba(22, 34, 48, 0.16)' : 'rgba(0,0,0,0.48)';
     ctx.beginPath();
     ctx.ellipse(0, bh / 2 + 8, 48, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#151924';
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillStyle = isLight ? '#1e293b' : '#151924';
+    ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.32)' : 'rgba(255,255,255,0.28)';
     ctx.lineWidth = 1.5;
     roundedRectPath(ctx, -bw / 2, -bh / 2 + barH, bw, bh - barH, [0, 0, 7, 7]);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(-bw / 2 + 8, -bh / 2 + barH + 14);
@@ -532,7 +622,7 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
     const drawStripedBar = (x: number, y: number, wBar: number, hBar: number, invert: boolean) => {
       ctx.save();
       roundedRectPath(ctx, x, y, wBar, hBar, 2.5);
-      ctx.fillStyle = '#11141c';
+      ctx.fillStyle = isLight ? '#1e293b' : '#11141c';
       ctx.fill();
       ctx.clip();
       ctx.fillStyle = '#f8fafc';
@@ -548,7 +638,7 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
         ctx.fill();
       }
       ctx.restore();
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.34)' : 'rgba(255,255,255,0.25)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x, y, wBar, hBar);
     };
@@ -559,7 +649,7 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.translate(-bw / 2 + 4, -bh / 2);
     ctx.rotate(armAngle);
     drawStripedBar(-4, -barH, bw, barH, true);
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = isLight ? '#f59e0b' : '#fbbf24';
     ctx.beginPath();
     ctx.arc(2, -barH / 2, 2.2, 0, Math.PI * 2);
     ctx.fill();
@@ -570,13 +660,19 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
 }
 
 /** A3：幕布拉开 + 经典双轮 35mm 放映机剪影 */
-function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+function renderCurtainProjector(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  isLight: boolean
+): void {
   const isPortrait = h > w * 1.05;
   const propScale = Math.max(1.0, Math.min(w / 320, h / 220, 2.35));
   const anchorY = isPortrait ? h * 0.78 : h - 6;
 
-  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, true, anchorY, propScale);
-  drawCurtainSides(ctx, w, h, t, beamP);
+  const { beamP } = drawCurtainBackdrop(ctx, w, h, t, true, anchorY, propScale, isLight);
+  drawCurtainSides(ctx, w, h, t, beamP, isLight);
 
   const cx = w * 0.5;
   const rise = easeOutCubic(clamp((t - 0.18) / 0.65));
@@ -590,21 +686,25 @@ function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: num
     ctx.save();
     ctx.translate(rx, ry);
     ctx.rotate(t * speed);
-    ctx.fillStyle = '#141824';
-    ctx.strokeStyle = `rgba(253, 210, 110, ${0.55 + 0.3 * beamP})`;
+    ctx.fillStyle = isLight ? '#1e293b' : '#141824';
+    ctx.strokeStyle = isLight
+      ? `rgba(202, 138, 4, ${0.72 + 0.25 * beamP})`
+      : `rgba(253, 210, 110, ${0.55 + 0.3 * beamP})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, rad, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = `rgba(253, 224, 130, ${0.26 + 0.25 * beamP})`;
+    ctx.fillStyle = isLight
+      ? 'rgba(250, 245, 235, 0.85)'
+      : `rgba(253, 224, 130, ${0.26 + 0.25 * beamP})`;
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       ctx.beginPath();
       ctx.arc(Math.cos(a) * rad * 0.54, Math.sin(a) * rad * 0.54, rad * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = isLight ? '#d97706' : '#fbbf24';
     ctx.beginPath();
     ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
     ctx.fill();
@@ -614,14 +714,16 @@ function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: num
   drawReel(-22, -46, 17, 3.6);
   drawReel(22, -44, 15, 4.2);
 
-  ctx.fillStyle = '#0f131f';
-  ctx.strokeStyle = `rgba(253, 210, 110, ${0.42 * beamP + 0.18})`;
+  ctx.fillStyle = isLight ? '#1b2636' : '#0f131f';
+  ctx.strokeStyle = isLight
+    ? `rgba(202, 138, 4, ${0.52 * beamP + 0.28})`
+    : `rgba(253, 210, 110, ${0.42 * beamP + 0.18})`;
   ctx.lineWidth = 1.4;
   roundedRectPath(ctx, -24, -34, 48, 28, 6);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#161b2a';
+  ctx.fillStyle = isLight ? '#243247' : '#161b2a';
   ctx.beginPath();
   ctx.moveTo(-8, -34);
   ctx.lineTo(8, -34);
@@ -632,15 +734,21 @@ function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: num
   ctx.stroke();
 
   const lg = ctx.createRadialGradient(0, -44, 1, 0, -44, 20);
-  lg.addColorStop(0, `rgba(255, 253, 235, ${0.96 * beamP})`);
-  lg.addColorStop(0.5, `rgba(251, 191, 36, ${0.5 * beamP})`);
-  lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  if (isLight) {
+    lg.addColorStop(0, `rgba(245, 158, 11, ${0.88 * beamP})`);
+    lg.addColorStop(0.5, `rgba(251, 191, 36, ${0.35 * beamP})`);
+    lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  } else {
+    lg.addColorStop(0, `rgba(255, 253, 235, ${0.96 * beamP})`);
+    lg.addColorStop(0.5, `rgba(251, 191, 36, ${0.5 * beamP})`);
+    lg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  }
   ctx.fillStyle = lg;
   ctx.beginPath();
   ctx.arc(0, -44, 20, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(253, 210, 110, 0.35)';
+  ctx.strokeStyle = isLight ? 'rgba(30, 41, 59, 0.58)' : 'rgba(253, 210, 110, 0.35)';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(-10, -6);
@@ -655,10 +763,16 @@ function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: num
 }
 
 /**
- * D：35mm 复古电影胶片片头 · 3 → 2 → 1 精准倒数
+ * D：35mm 复古电影胶片片头 · 3 → 2 → 1 精准倒数（支持深夜暗房 & 白天日光胶片双主题）
  * （零 shadowBlur、零 screen 混合模式 GPU 回读，在手机与老投影仪上全程锁死 60fps）
  */
-function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+function renderFilmCountdown(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  isLight: boolean
+): void {
   const stepDur = 0.78;
   const beatIdx = Math.min(2, Math.floor(t / stepDur));
   const digit = 3 - beatIdx;
@@ -671,11 +785,20 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   const jitterY = Math.cos(t * 83) * 0.7;
 
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
-  bg.addColorStop(
-    0,
-    `rgba(${Math.round(58 * flicker)}, ${Math.round(49 * flicker)}, ${Math.round(38 * flicker)}, 1)`
-  );
-  bg.addColorStop(1, '#0c0b0a');
+  if (isLight) {
+    const lf = 0.985 + (flicker - 0.93) * 0.2;
+    bg.addColorStop(
+      0,
+      `rgb(${Math.min(255, Math.round(252 * lf))}, ${Math.min(255, Math.round(248 * lf))}, ${Math.min(255, Math.round(240 * lf))})`
+    );
+    bg.addColorStop(1, '#e6ddd0');
+  } else {
+    bg.addColorStop(
+      0,
+      `rgba(${Math.round(58 * flicker)}, ${Math.round(49 * flicker)}, ${Math.round(38 * flicker)}, 1)`
+    );
+    bg.addColorStop(1, '#0c0b0a');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -686,21 +809,25 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   const pitch = Math.round(holeH * 1.85);
   const offset = (t * pitch * 4.5) % pitch;
 
-  ctx.fillStyle = '#070606';
+  ctx.fillStyle = isLight ? '#ddd4c5' : '#070606';
   ctx.fillRect(0, 0, stripW, h);
   ctx.fillRect(w - stripW, 0, stripW, h);
 
-  ctx.fillStyle = 'rgba(245, 226, 188, 0.26)';
+  ctx.fillStyle = isLight ? '#faf7f1' : 'rgba(245, 226, 188, 0.26)';
+  ctx.strokeStyle = 'rgba(184, 172, 153, 0.55)';
+  ctx.lineWidth = 0.8;
   const leftHoleX = (stripW - holeW) / 2;
   const rightHoleX = w - stripW + (stripW - holeW) / 2;
   for (let y = -pitch; y < h + pitch; y += pitch) {
     roundedRectPath(ctx, leftHoleX, y + offset, holeW, holeH, 3);
     ctx.fill();
+    if (isLight) ctx.stroke();
     roundedRectPath(ctx, rightHoleX, y + offset, holeW, holeH, 3);
     ctx.fill();
+    if (isLight) ctx.stroke();
   }
 
-  ctx.strokeStyle = 'rgba(255, 236, 200, 0.16)';
+  ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.16)' : 'rgba(255, 236, 200, 0.16)';
   ctx.lineWidth = 1;
   ctx.strokeRect(stripW + 6, 12, w - (stripW + 6) * 2, h - 24);
 
@@ -708,7 +835,7 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   const cy = h * 0.5 + jitterY;
   const rad = Math.max(58, Math.min(w - stripW * 2 - 48, h - 96) * 0.36);
 
-  ctx.strokeStyle = 'rgba(253, 230, 185, 0.24)';
+  ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.18)' : 'rgba(253, 230, 185, 0.24)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(stripW + 10, cy);
@@ -717,12 +844,12 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.lineTo(cx, h - 16);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(253, 230, 185, 0.56)';
+  ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.52)' : 'rgba(253, 230, 185, 0.56)';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(cx, cy, rad, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(253, 230, 185, 0.30)';
+  ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.26)' : 'rgba(253, 230, 185, 0.30)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.arc(cx, cy, rad * 0.78, 0, Math.PI * 2);
@@ -730,14 +857,14 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
 
   if (!inEndBloom) {
     const sweepAngle = -Math.PI / 2 + beatT * Math.PI * 2;
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.17)';
+    ctx.fillStyle = isLight ? 'rgba(217, 138, 28, 0.18)' : 'rgba(251, 191, 36, 0.17)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, rad, -Math.PI / 2, sweepAngle);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(254, 240, 195, 0.88)';
+    ctx.strokeStyle = isLight ? 'rgba(22, 34, 48, 0.78)' : 'rgba(254, 240, 195, 0.88)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -746,7 +873,7 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
 
     // Soft radial aura behind numeral (replaces slow Skia software shadowBlur!)
     const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad * 0.75);
-    aura.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+    aura.addColorStop(0, isLight ? 'rgba(245, 178, 56, 0.24)' : 'rgba(251, 191, 36, 0.28)');
     aura.addColorStop(1, 'rgba(251, 191, 36, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
@@ -762,19 +889,19 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `900 ${fontPx}px "SF Pro Display", "Helvetica Neue", Arial, sans-serif`;
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = isLight ? '#162230' : '#fef3c7';
     ctx.fillText(String(digit), 0, Math.round(fontPx * 0.04));
     ctx.restore();
 
     if (beatT < 0.11) {
       const fl = 1 - beatT / 0.11;
-      ctx.fillStyle = `rgba(255, 244, 214, ${fl * 0.22})`;
+      ctx.fillStyle = isLight ? `rgba(255, 255, 255, ${fl * 0.45})` : `rgba(255, 244, 214, ${fl * 0.22})`;
       ctx.fillRect(stripW + 6, 12, w - (stripW + 6) * 2, h - 24);
     }
   }
 
   const scratchSeed = Math.floor(t * 22);
-  ctx.strokeStyle = 'rgba(255, 244, 214, 0.14)';
+  ctx.strokeStyle = isLight ? 'rgba(92, 74, 52, 0.13)' : 'rgba(255, 244, 214, 0.14)';
   ctx.lineWidth = 0.9;
   for (let i = 0; i < 3; i++) {
     const sx =
@@ -792,17 +919,29 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   const lx = w * (0.9 - t * 0.16);
   const ly = h * 0.3;
   const lg1 = ctx.createRadialGradient(lx, ly, 8, lx, ly, Math.max(w, h) * 0.48);
-  lg1.addColorStop(0, `rgba(251, 146, 60, ${0.42 * leakP})`);
-  lg1.addColorStop(0.5, `rgba(225, 29, 72, ${0.18 * leakP})`);
-  lg1.addColorStop(1, 'rgba(225, 29, 72, 0)');
+  if (isLight) {
+    lg1.addColorStop(0, `rgba(245, 158, 11, ${0.26 * leakP})`);
+    lg1.addColorStop(0.5, `rgba(225, 29, 72, ${0.09 * leakP})`);
+    lg1.addColorStop(1, 'rgba(225, 29, 72, 0)');
+  } else {
+    lg1.addColorStop(0, `rgba(251, 146, 60, ${0.42 * leakP})`);
+    lg1.addColorStop(0.5, `rgba(225, 29, 72, ${0.18 * leakP})`);
+    lg1.addColorStop(1, 'rgba(225, 29, 72, 0)');
+  }
   ctx.fillStyle = lg1;
   ctx.fillRect(0, 0, w, h);
 
   if (inEndBloom) {
     const fg = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(w, h) * 0.72 * endP);
-    fg.addColorStop(0, `rgba(255, 248, 220, ${0.85 * endP})`);
-    fg.addColorStop(0.6, `rgba(251, 191, 36, ${0.35 * endP})`);
-    fg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    if (isLight) {
+      fg.addColorStop(0, `rgba(250, 247, 240, ${0.92 * endP})`);
+      fg.addColorStop(0.6, `rgba(245, 196, 108, ${0.22 * endP})`);
+      fg.addColorStop(1, 'rgba(245, 196, 108, 0)');
+    } else {
+      fg.addColorStop(0, `rgba(255, 248, 220, ${0.85 * endP})`);
+      fg.addColorStop(0.6, `rgba(251, 191, 36, ${0.35 * endP})`);
+      fg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    }
     ctx.fillStyle = fg;
     ctx.fillRect(0, 0, w, h);
   }
@@ -817,6 +956,7 @@ const VARIANT_DURATION: Record<OpeningSplashVariant, number> = {
 
 interface OpeningCinemaSplashProps {
   variant: OpeningSplashVariant;
+  theme?: 'light' | 'dark';
   soundEnabled?: boolean;
   /** 片头即将淡出前先通知外壳挂载主页，确保片头播放全程 100% 独占主线程零卡顿 */
   onRevealApp?: () => void;
@@ -825,15 +965,19 @@ interface OpeningCinemaSplashProps {
 
 export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
   variant,
+  theme = 'dark',
   soundEnabled = false,
   onRevealApp,
   onFinish,
 }) => {
+  const isLight = theme === 'light';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [fading, setFading] = useState(false);
   const doneRef = useRef(false);
+  const isLightRef = useRef(isLight);
   const onRevealRef = useRef(onRevealApp);
   const onFinishRef = useRef(onFinish);
+  isLightRef.current = isLight;
   onRevealRef.current = onRevealApp;
   onFinishRef.current = onFinish;
 
@@ -935,14 +1079,15 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
 
       ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
       const playT = Math.min(elapsed, dur);
+      const lightNow = isLightRef.current;
       if (variant === 'curtain_couple') {
-        renderCurtainCouple(ctx, logicalW, logicalH, playT);
+        renderCurtainCouple(ctx, logicalW, logicalH, playT, lightNow);
       } else if (variant === 'curtain_clapper') {
-        renderCurtainClapper(ctx, logicalW, logicalH, playT);
+        renderCurtainClapper(ctx, logicalW, logicalH, playT, lightNow);
       } else if (variant === 'curtain_projector') {
-        renderCurtainProjector(ctx, logicalW, logicalH, playT);
+        renderCurtainProjector(ctx, logicalW, logicalH, playT, lightNow);
       } else {
-        renderFilmCountdown(ctx, logicalW, logicalH, playT);
+        renderFilmCountdown(ctx, logicalW, logicalH, playT, lightNow);
       }
 
       if (elapsed >= dur) {
@@ -961,11 +1106,11 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
 
   return (
     <div
-      data-force-dark="true"
+      data-force-dark={isLight ? undefined : 'true'}
       onClick={() => triggerExit(true)}
-      className={`fixed inset-0 z-[120] bg-[#04060b] select-none cursor-pointer transition-opacity duration-300 ${
-        fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+      className={`fixed inset-0 z-[120] select-none cursor-pointer transition-opacity duration-300 ${
+        isLight ? 'bg-[#F5F2EC]' : 'bg-[#04060b]'
+      } ${fading ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
     >
       <canvas ref={canvasRef} className="block w-full h-full" />
       <button
@@ -974,7 +1119,11 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
           e.stopPropagation();
           triggerExit(true);
         }}
-        className="absolute right-5 bottom-6 safe-bottom rounded-full border border-white/20 bg-black/50 px-3 py-1 text-[11px] font-bold text-white/70 hover:text-white cursor-pointer"
+        className={`absolute right-5 bottom-6 safe-bottom rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer border ${
+          isLight
+            ? 'border-[#162230]/15 bg-white/80 text-[#162230]/75 hover:text-[#162230] shadow-xs'
+            : 'border-white/20 bg-black/50 text-white/70 hover:text-white'
+        }`}
       >
         跳过
       </button>

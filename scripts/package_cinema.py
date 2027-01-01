@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复开屏片头前 1 秒偶发卡顿，全程锁死 60fps 丝滑播放（v2.3.1）"
+        title = "开屏片头新增白天暖白 / 深夜暗黑双主题，自动跟随系统与外观设置变色（v2.3.2）"
         notes = [
-            "冷启动开屏片头期间自动隔离底层首页重型 DOM 与封面解码，彻底消除开屏前几秒抢占主线程导致的卡顿跳帧",
-            "优化开屏 Canvas 移动端渲染：丝绒幕布贴图预烘焙、去除高耗时软件模糊与 GPU 回读混合模式、加入 2 帧预热与单帧步进钳制，手机与老投影仪均全程 60fps 顺滑",
+            "4 款随机开屏电影片头（双人观影幕布 / 电影打板 / 35mm 放映机 / 3-2-1 倒数）全部升级白天暖白版与深夜暗黑版双主题，自动跟随系统深浅色或外观设置切换",
+            "冷启动首帧前置同步主题底色，白天模式从点击图标到开屏片头再淡入首页全程清爽无黑闪，同时保持 60fps 离屏预烘焙渲染",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复开屏片头前几秒偶发卡顿（v2.3.1）"
+        title = "开屏片头新增白天 / 深夜双主题，跟随外观设置自动变色（v2.3.2）"
         notes = [
-            "冷启动开屏片头期间主线程隔离 + 丝绒幕布预烘焙与零软件模糊优化，消除投影仪冷启动前几秒掉帧卡顿",
+            "4 款开屏电影片头全部支持白天暖白版与深夜暗黑版双主题，投影仪「跟随系统」默认护眼深夜版，手动切换白天版时开屏同步切换",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

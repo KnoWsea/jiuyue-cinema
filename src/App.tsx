@@ -73,7 +73,9 @@ const MainShell: React.FC = () => {
         : 'home';
 
   const rootBgClass = deferColdMain
-    ? 'bg-[#04060b]'
+    ? resolvedTheme === 'light'
+      ? 'bg-[#F5F2EC]'
+      : 'bg-[#04060b]'
     : showAuthGate
       ? 'bg-cinema-paper'
       : isShowDetail
@@ -86,6 +88,7 @@ const MainShell: React.FC = () => {
         <OpeningCinemaSplash
           key="opening-cinema-splash"
           variant={splashState.variant}
+          theme={resolvedTheme}
           soundEnabled={Boolean(prefs.openingSplashSound)}
           onRevealApp={handleSplashReveal}
           onFinish={handleSplashFinish}

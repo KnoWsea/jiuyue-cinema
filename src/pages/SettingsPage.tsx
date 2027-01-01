@@ -238,8 +238,8 @@ export const SettingsPage: React.FC = () => {
 
         <p className="text-[10.5px] font-bold text-white/60 leading-relaxed">
           {isTv
-            ? '投影仪在「跟随系统」下默认采用护眼深夜影院主题，也可随时手动切换为白天版。'
-            : '「跟随系统」会自动同步手机的深色/浅色外观（白天清爽浅色、夜里深邃影院），播放页始终保持暗黑观影模式。'}
+            ? '投影仪在「跟随系统」下默认采用护眼深夜影院主题，也可随时手动切换为白天版（开屏动画同步变色）。'
+            : '「跟随系统」会自动同步手机的深色/浅色外观（白天清爽浅色、夜里深邃影院），开屏动画也同步切换白/黑双主题；播放页始终保持暗黑观影模式。'}
         </p>
       </section>
 
@@ -251,7 +251,9 @@ export const SettingsPage: React.FC = () => {
             <h2 className="text-sm font-extrabold text-white">开屏电影片头</h2>
           </div>
           <span className="text-[11px] font-bold text-white/65">
-            {prefs.openingSplashEnabled === false ? '已关闭' : '4 款随机轮播'}
+            {prefs.openingSplashEnabled === false
+              ? '已关闭'
+              : `4 款随机 · 当前${resolvedTheme === 'light' ? '白天版' : '深夜版'}`}
           </span>
         </div>
 
@@ -299,7 +301,7 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         <p className="text-[10.5px] font-bold text-white/60 leading-relaxed">
-          每次冷启动随机播放「双人观影幕布 / 电影场记打板 / 旋转双轮放映机 / 35mm 3-2-1 倒数」四款纯画面影院片头，点击屏幕或按任意键可跳过。
+          每次冷启动随机播放「双人观影幕布 / 电影场记打板 / 旋转双轮放映机 / 35mm 3-2-1 倒数」四款纯画面片头，自动跟随外观主题切换白天暖白版与深夜暗黑版，点击屏幕或按任意键可跳过。
         </p>
       </section>
 
