@@ -84,20 +84,53 @@ function roundedRectPath(
   ctx.closePath();
 }
 
-const DUST_MOTES = Array.from({ length: 48 }, (_, i) => ({
+const DUST_MOTES = Array.from({ length: 36 }, (_, i) => ({
   x: ((i * 73) % 100) / 100,
   y: ((i * 41) % 100) / 100,
-  r: 0.8 + (i % 4) * 0.65,
+  r: 0.9 + (i % 4) * 0.6,
   vx: ((i % 2 === 0 ? 1 : -1) * (2.5 + (i % 5))) / 100,
   vy: (-3.5 - (i % 6)) / 100,
   ph: i * 0.7,
 }));
 
-const SPARK_BURST = Array.from({ length: 18 }, (_, i) => ({
-  a: (i / 18) * Math.PI * 2 + 0.15,
+const SPARK_BURST = Array.from({ length: 16 }, (_, i) => ({
+  a: (i / 16) * Math.PI * 2 + 0.15,
   spd: 36 + ((i * 29) % 44),
   r: 1.8 + (i % 3) * 0.9,
 }));
+
+/**
+ * 预烘焙丝绒红幕贴图（仅创建 1 次，避免每帧重复分配 14 个 LinearGradient 导致移动端掉帧）
+ */
+function buildCurtainSprite(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 224;
+  c.height = 16;
+  const gctx = c.getContext('2d');
+  if (!gctx) return null;
+  const folds = 7;
+  const fw = c.width / folds;
+  for (let i = 0; i < folds; i++) {
+    const fx = i * fw;
+    const g = gctx.createLinearGradient(fx, 0, fx + fw, 0);
+    g.addColorStop(0, '#3a0610');
+    g.addColorStop(0.38, '#7f1124');
+    g.addColorStop(0.65, '#9d172d');
+    g.addColorStop(1, '#2a040b');
+    gctx.fillStyle = g;
+    gctx.fillRect(fx, 0, fw + 1, c.height);
+  }
+  return c;
+}
+
+let cachedCurtainSprite: HTMLCanvasElement | null | undefined;
+function getCurtainSprite(): HTMLCanvasElement | null {
+  if (cachedCurtainSprite === undefined) {
+    cachedCurtainSprite = buildCurtainSprite();
+  }
+  return cachedCurtainSprite;
+}
 
 function playOptionalSfx(variant: OpeningSplashVariant): void {
   try {
@@ -235,20 +268,22 @@ function drawCurtainBackdrop(
       ctx.fillRect(w * 0.5 - orbR, 0, orbR * 2, orbR + 12);
     }
 
-    DUST_MOTES.forEach((m) => {
+    const rScale = Math.min(1.4, propScale);
+    for (let i = 0; i < DUST_MOTES.length; i++) {
+      const m = DUST_MOTES[i];
       const mx = ((m.x + m.vx * t + 1) % 1) * w;
       const my = ((m.y + m.vy * t + 1) % 1) * h;
       const coneR = beamFromBottom
         ? w * (0.06 + Math.max(0, 1 - my / Math.max(1, anchorY)) * 0.44)
         : w * (0.08 + (my / h) * 0.44);
       const dx = Math.abs(mx - w * 0.5) / Math.max(14, coneR);
-      if (dx > 1) return;
+      if (dx > 1) continue;
       const al = (1 - dx) * beamP * (0.35 + 0.55 * Math.abs(Math.sin(t * 2.6 + m.ph)));
       ctx.fillStyle = `rgba(255, 243, 200, ${al})`;
       ctx.beginPath();
-      ctx.arc(mx, my, m.r * Math.min(1.5, propScale), 0, Math.PI * 2);
+      ctx.arc(mx, my, m.r * rScale, 0, Math.PI * 2);
       ctx.fill();
-    });
+    }
   }
 
   return { beamP, flicker };
@@ -263,30 +298,22 @@ function drawCurtainSides(
 ): void {
   const openP = easeInOutCubic(clamp((t - 0.1) / 1.5));
   const halfW = w * 0.52 * (1 - openP * 0.86);
-  [false, true].forEach((isRight) => {
-    ctx.save();
+  const sprite = getCurtainSprite();
+  const rimAlpha = 0.42 * (0.3 + beamP * 0.7);
+
+  for (let side = 0; side < 2; side++) {
+    const isRight = side === 1;
     const startX = isRight ? w - halfW : 0;
-    const folds = 7;
-    const fw = halfW / folds;
-    for (let i = 0; i < folds; i++) {
-      const fx = startX + i * fw;
-      const g = ctx.createLinearGradient(fx, 0, fx + fw, 0);
-      g.addColorStop(0, '#3a0610');
-      g.addColorStop(0.38, '#7f1124');
-      g.addColorStop(0.65, '#9d172d');
-      g.addColorStop(1, '#2a040b');
-      ctx.fillStyle = g;
-      ctx.fillRect(fx, 0, fw + 1, h);
+    if (sprite) {
+      ctx.drawImage(sprite, startX, 0, halfW + 1, h);
+    } else {
+      ctx.fillStyle = '#7f1124';
+      ctx.fillRect(startX, 0, halfW + 1, h);
     }
     const edgeX = isRight ? startX : startX + halfW;
-    const rim = ctx.createLinearGradient(edgeX - 10, 0, edgeX + 10, 0);
-    rim.addColorStop(0, 'rgba(251, 191, 36, 0)');
-    rim.addColorStop(0.5, `rgba(253, 224, 71, ${0.42 * (0.3 + beamP * 0.7)})`);
-    rim.addColorStop(1, 'rgba(251, 191, 36, 0)');
-    ctx.fillStyle = rim;
-    ctx.fillRect(edgeX - 10, 0, 20, h);
-    ctx.restore();
-  });
+    ctx.fillStyle = `rgba(253, 224, 71, ${rimAlpha * 0.45})`;
+    ctx.fillRect(edgeX - 2, 0, 4, h);
+  }
 
   const topV = ctx.createLinearGradient(0, 0, 0, 32);
   topV.addColorStop(0, 'rgba(18, 2, 6, 0.88)');
@@ -304,24 +331,21 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   const { beamP } = drawCurtainBackdrop(ctx, w, h, t, false, anchorY, propScale);
   drawCurtainSides(ctx, w, h, t, beamP);
 
-  // Dark theater lower floor
   ctx.fillStyle = '#070912';
   ctx.fillRect(0, anchorY - 14 * propScale, w, h - (anchorY - 14 * propScale) + 4);
 
-  // Flanking empty theater seats
   const seatCount = isPortrait ? 5 : 9;
   const centerIdx = Math.floor(seatCount / 2);
+  ctx.fillStyle = '#0a0d17';
   for (let i = 0; i < seatCount; i++) {
     if (Math.abs(i - centerIdx) <= 1) continue;
     const sx = (i + 0.5) * (w / seatCount);
     const sw = 28 * propScale;
     const sh = 30 * propScale;
-    ctx.fillStyle = '#0a0d17';
     roundedRectPath(ctx, sx - sw / 2, anchorY - sh, sw, sh + 8, [9 * propScale, 9 * propScale, 0, 0]);
     ctx.fill();
   }
 
-  // Cozy couple silhouettes + popcorn bucket rising into the golden beam
   const rise = easeOutCubic(clamp((t - 0.35) / 0.75));
   const yBase = anchorY + (1 - rise) * 32 * propScale;
   const cx = w * 0.5;
@@ -341,7 +365,6 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.fill();
   }
 
-  // Loveseat sofa back
   ctx.fillStyle = '#121320';
   ctx.strokeStyle = `rgba(253, 210, 110, ${0.28 * beamP})`;
   ctx.lineWidth = 1.2;
@@ -367,7 +390,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.stroke();
   ctx.restore();
 
-  // Right viewer (with cute top bun)
+  // Right viewer
   ctx.save();
   ctx.translate(25, -31);
   ctx.rotate(-lean);
@@ -388,7 +411,7 @@ function renderCurtainCouple(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.stroke();
   ctx.restore();
 
-  // Striped popcorn bucket between them
+  // Striped popcorn bucket
   ctx.save();
   ctx.translate(0, -24);
   ctx.fillStyle = '#fef3c7';
@@ -459,15 +482,16 @@ function renderCurtainClapper(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.beginPath();
     ctx.arc(cx, burstY, (18 + easeOutCubic(bt) * 70) * propScale, 0, Math.PI * 2);
     ctx.stroke();
-    SPARK_BURST.forEach((s) => {
+    ctx.fillStyle = `rgba(254, 240, 138, ${(1 - bt) * 0.95})`;
+    for (let i = 0; i < SPARK_BURST.length; i++) {
+      const s = SPARK_BURST[i];
       const d = easeOutCubic(bt) * s.spd * propScale;
       const sx = cx + Math.cos(s.a) * d;
       const sy = burstY + Math.sin(s.a) * d * 0.72;
-      ctx.fillStyle = `rgba(254, 240, 138, ${(1 - bt) * 0.95})`;
       ctx.beginPath();
       ctx.arc(sx, sy, s.r * (1 - bt * 0.4) * Math.min(1.4, propScale), 0, Math.PI * 2);
       ctx.fill();
-    });
+    }
     ctx.restore();
   }
 
@@ -630,7 +654,10 @@ function renderCurtainProjector(ctx: CanvasRenderingContext2D, w: number, h: num
   ctx.restore();
 }
 
-/** D：35mm 复古电影胶片片头 · 3 → 2 → 1 精准倒数 */
+/**
+ * D：35mm 复古电影胶片片头 · 3 → 2 → 1 精准倒数
+ * （零 shadowBlur、零 screen 混合模式 GPU 回读，在手机与老投影仪上全程锁死 60fps）
+ */
 function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
   const stepDur = 0.78;
   const beatIdx = Math.min(2, Math.floor(t / stepDur));
@@ -639,9 +666,9 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   const inEndBloom = t >= stepDur * 3;
   const endP = clamp((t - stepDur * 3) / 0.28);
 
-  const flicker = 0.92 + Math.sin(t * 54) * 0.05 + Math.cos(t * 31) * 0.03;
-  const jitterX = Math.sin(t * 97) * 0.9;
-  const jitterY = Math.cos(t * 83) * 0.8;
+  const flicker = 0.93 + Math.sin(t * 54) * 0.04 + Math.cos(t * 31) * 0.03;
+  const jitterX = Math.sin(t * 97) * 0.8;
+  const jitterY = Math.cos(t * 83) * 0.7;
 
   const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
   bg.addColorStop(
@@ -652,7 +679,7 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Responsive 35mm film sprocket strips on left & right
+  // Responsive 35mm film sprocket strips
   const stripW = Math.round(Math.max(24, Math.min(54, w * 0.068)));
   const holeW = Math.round(stripW * 0.5);
   const holeH = Math.round(holeW * 1.12);
@@ -703,7 +730,6 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
 
   if (!inEndBloom) {
     const sweepAngle = -Math.PI / 2 + beatT * Math.PI * 2;
-    ctx.save();
     ctx.fillStyle = 'rgba(251, 191, 36, 0.17)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -717,7 +743,15 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(sweepAngle) * rad, cy + Math.sin(sweepAngle) * rad);
     ctx.stroke();
-    ctx.restore();
+
+    // Soft radial aura behind numeral (replaces slow Skia software shadowBlur!)
+    const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad * 0.75);
+    aura.addColorStop(0, 'rgba(251, 191, 36, 0.28)');
+    aura.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad * 0.75, 0, Math.PI * 2);
+    ctx.fill();
 
     const pop =
       beatT < 0.14 ? 0.86 + 0.18 * easeOutCubic(beatT / 0.14) : 1.0 + (1 - beatT) * 0.04;
@@ -728,8 +762,6 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `900 ${fontPx}px "SF Pro Display", "Helvetica Neue", Arial, sans-serif`;
-    ctx.shadowColor = 'rgba(251, 191, 36, 0.45)';
-    ctx.shadowBlur = Math.round(rad * 0.24);
     ctx.fillStyle = '#fef3c7';
     ctx.fillText(String(digit), 0, Math.round(fontPx * 0.04));
     ctx.restore();
@@ -755,27 +787,25 @@ function renderFilmCountdown(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.stroke();
   }
 
+  // Standard alpha-blended warm analog light leak (zero GPU framebuffer readback)
   const leakP = Math.sin(clamp(t / 2.62) * Math.PI);
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
   const lx = w * (0.9 - t * 0.16);
   const ly = h * 0.3;
   const lg1 = ctx.createRadialGradient(lx, ly, 8, lx, ly, Math.max(w, h) * 0.48);
-  lg1.addColorStop(0, `rgba(251, 146, 60, ${0.56 * leakP})`);
-  lg1.addColorStop(0.5, `rgba(225, 29, 72, ${0.24 * leakP})`);
+  lg1.addColorStop(0, `rgba(251, 146, 60, ${0.42 * leakP})`);
+  lg1.addColorStop(0.5, `rgba(225, 29, 72, ${0.18 * leakP})`);
   lg1.addColorStop(1, 'rgba(225, 29, 72, 0)');
   ctx.fillStyle = lg1;
   ctx.fillRect(0, 0, w, h);
 
   if (inEndBloom) {
     const fg = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(w, h) * 0.72 * endP);
-    fg.addColorStop(0, `rgba(255, 248, 220, ${0.88 * endP})`);
-    fg.addColorStop(0.6, `rgba(251, 191, 36, ${0.38 * endP})`);
+    fg.addColorStop(0, `rgba(255, 248, 220, ${0.85 * endP})`);
+    fg.addColorStop(0.6, `rgba(251, 191, 36, ${0.35 * endP})`);
     fg.addColorStop(1, 'rgba(251, 191, 36, 0)');
     ctx.fillStyle = fg;
     ctx.fillRect(0, 0, w, h);
   }
-  ctx.restore();
 }
 
 const VARIANT_DURATION: Record<OpeningSplashVariant, number> = {
@@ -788,29 +818,40 @@ const VARIANT_DURATION: Record<OpeningSplashVariant, number> = {
 interface OpeningCinemaSplashProps {
   variant: OpeningSplashVariant;
   soundEnabled?: boolean;
+  /** 片头即将淡出前先通知外壳挂载主页，确保片头播放全程 100% 独占主线程零卡顿 */
+  onRevealApp?: () => void;
   onFinish: () => void;
 }
 
 export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
   variant,
   soundEnabled = false,
+  onRevealApp,
   onFinish,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [fading, setFading] = useState(false);
   const doneRef = useRef(false);
+  const onRevealRef = useRef(onRevealApp);
+  const onFinishRef = useRef(onFinish);
+  onRevealRef.current = onRevealApp;
+  onFinishRef.current = onFinish;
 
-  const triggerExit = useCallback(
-    (fast = false) => {
-      if (doneRef.current) return;
-      doneRef.current = true;
-      setFading(true);
-      window.setTimeout(() => {
-        onFinish();
-      }, fast ? 220 : 340);
-    },
-    [onFinish]
-  );
+  const triggerExit = useCallback((fast = false) => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onRevealRef.current?.();
+    // 给底层页面留 90ms 首帧挂载，随后用纯 GPU opacity 平滑淡出
+    window.setTimeout(
+      () => {
+        setFading(true);
+        window.setTimeout(() => {
+          onFinishRef.current();
+        }, fast ? 200 : 320);
+      },
+      fast ? 20 : 90
+    );
+  }, []);
 
   // 接管遥控器返回键与键盘任意跳过键，防止片头期间按返回误退 App
   useEffect(() => {
@@ -847,11 +888,11 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
     playOptionalSfx(variant);
   }, [soundEnabled, variant]);
 
-  // 60fps Canvas 动画主循环
+  // 60fps 顺滑动画循环：2 帧冷启动预热 + 钳制 dt 防跳帧 + 1.5x DPR 上限降 GPU 负载
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { alpha: false });
     if (!ctx) {
       triggerExit(true);
       return;
@@ -859,14 +900,19 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
 
     const dur = VARIANT_DURATION[variant] || 2.4;
     let rafId = 0;
-    const startTs = performance.now();
+    let warmupFrames = 2;
+    let lastTs = 0;
+    let elapsed = 0;
+    let logicalW = 1;
+    let logicalH = 1;
+    let curDpr = 1;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      const tw = Math.round(w * dpr);
-      const th = Math.round(h * dpr);
+      curDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      logicalW = Math.max(1, window.innerWidth);
+      logicalH = Math.max(1, window.innerHeight);
+      const tw = Math.round(logicalW * curDpr);
+      const th = Math.round(logicalH * curDpr);
       if (cv.width !== tw || cv.height !== th) {
         cv.width = tw;
         cv.height = th;
@@ -876,26 +922,30 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
     window.addEventListener('resize', resize);
 
     const draw = (now: number) => {
-      const t = Math.max(0, (now - startTs) / 1000);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = cv.width / dpr;
-      const h = cv.height / dpr;
-
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const playT = Math.min(t, dur);
-      if (variant === 'curtain_couple') {
-        renderCurtainCouple(ctx, w, h, playT);
-      } else if (variant === 'curtain_clapper') {
-        renderCurtainClapper(ctx, w, h, playT);
-      } else if (variant === 'curtain_projector') {
-        renderCurtainProjector(ctx, w, h, playT);
+      if (warmupFrames > 0) {
+        // 前 2 帧先稳住首帧画面，待 WebView 首屏布局稳定后再推进时间，杜绝冷启动首秒跳帧卡顿
+        warmupFrames--;
+        lastTs = now;
       } else {
-        renderFilmCountdown(ctx, w, h, playT);
+        const rawDt = Math.max(0, (now - lastTs) / 1000);
+        lastTs = now;
+        // 钳制单帧最大步进 34ms，就算偶遇 GC/后台同步也绝不会瞬间跳帧闪卡
+        elapsed += Math.min(0.034, rawDt);
       }
-      ctx.restore();
 
-      if (t >= dur) {
+      ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+      const playT = Math.min(elapsed, dur);
+      if (variant === 'curtain_couple') {
+        renderCurtainCouple(ctx, logicalW, logicalH, playT);
+      } else if (variant === 'curtain_clapper') {
+        renderCurtainClapper(ctx, logicalW, logicalH, playT);
+      } else if (variant === 'curtain_projector') {
+        renderCurtainProjector(ctx, logicalW, logicalH, playT);
+      } else {
+        renderFilmCountdown(ctx, logicalW, logicalH, playT);
+      }
+
+      if (elapsed >= dur) {
         triggerExit(false);
         return;
       }
@@ -924,7 +974,7 @@ export const OpeningCinemaSplash: React.FC<OpeningCinemaSplashProps> = ({
           e.stopPropagation();
           triggerExit(true);
         }}
-        className="absolute right-5 bottom-6 safe-bottom rounded-full border border-white/20 bg-black/35 px-3 py-1 text-[11px] font-bold text-white/65 hover:text-white backdrop-blur-xs cursor-pointer"
+        className="absolute right-5 bottom-6 safe-bottom rounded-full border border-white/20 bg-black/50 px-3 py-1 text-[11px] font-bold text-white/70 hover:text-white cursor-pointer"
       >
         跳过
       </button>

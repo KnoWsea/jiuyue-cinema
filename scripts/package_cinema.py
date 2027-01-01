@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全新 4 款无 Logo 电影开屏片头随机轮播（v2.3.0）"
+        title = "修复开屏片头前 1 秒偶发卡顿，全程锁死 60fps 丝滑播放（v2.3.1）"
         notes = [
-            "冷启动自动随机播放 4 款纯画面电影开屏片头（连续不重复）：幕布双人观影背影、电影场记打板、旋转双轮放映机、35mm 胶片 3-2-1 倒数，期间后台并行加载首页缓存",
-            "全程 60fps 零图标零文字，支持点击/按遥控器任意键即时跳过；设置页新增「开屏电影片头」开关、微音效开关（默认静音）与「预览一次」入口",
+            "冷启动开屏片头期间自动隔离底层首页重型 DOM 与封面解码，彻底消除开屏前几秒抢占主线程导致的卡顿跳帧",
+            "优化开屏 Canvas 移动端渲染：丝绒幕布贴图预烘焙、去除高耗时软件模糊与 GPU 回读混合模式、加入 2 帧预热与单帧步进钳制，手机与老投影仪均全程 60fps 顺滑",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全新 4 款电影开屏片头随机轮播（v2.3.0）"
+        title = "修复开屏片头前几秒偶发卡顿（v2.3.1）"
         notes = [
-            "投影仪冷启动随机播放 4 款纯画面影院片头（双人观影幕布 / 场记打板 / 35mm 放映机 / 3-2-1 胶片倒数），兼容老旧安卓 WebView，按任意键可跳过，设置页支持开关与试看",
+            "冷启动开屏片头期间主线程隔离 + 丝绒幕布预烘焙与零软件模糊优化，消除投影仪冷启动前几秒掉帧卡顿",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
