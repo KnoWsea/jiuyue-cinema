@@ -159,10 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "开屏片头新增白天暖白 / 深夜暗黑双主题，自动跟随系统与外观设置变色（v2.3.2）"
+        title = "修复搜台词及弹窗内按系统返回直接退出 App 的问题（v2.3.3）"
         notes = [
-            "4 款随机开屏电影片头（双人观影幕布 / 电影打板 / 35mm 放映机 / 3-2-1 倒数）全部升级白天暖白版与深夜暗黑版双主题，自动跟随系统深浅色或外观设置切换",
-            "冷启动首帧前置同步主题底色，白天模式从点击图标到开屏片头再淡入首页全程清爽无黑闪，同时保持 60fps 离屏预烘焙渲染",
+            "新增全局弹窗返回键 LIFO 栈：在「搜台词」、主题系列详情、电视台选台、目录选择等任意弹窗内触发手机系统返回手势/返回键，精准关闭当前弹窗而不再误退 App",
+            "手机主页同步接入系统返回逻辑：有搜索词时先清空搜索，在「系列 / 电视台」子页时先回到「片库」，避免一键误触直接退出",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "开屏片头新增白天 / 深夜双主题，跟随外观设置自动变色（v2.3.2）"
+        title = "全弹窗统一接入返回栈，修复弹窗内按返回偶发穿透问题（v2.3.3）"
         notes = [
-            "4 款开屏电影片头全部支持白天暖白版与深夜暗黑版双主题，投影仪「跟随系统」默认护眼深夜版，手动切换白天版时开屏同步切换",
+            "全弹窗统一接入 LIFO 返回键管理栈，搜台词、主题系列、电视台等任意弹窗内按返回键精准逐层关闭",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

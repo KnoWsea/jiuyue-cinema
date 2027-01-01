@@ -21,6 +21,7 @@ import {
   type SubtitleSearchHit,
 } from '../engine/subtitleIndexService';
 import { formatDuration } from '../engine/progressService';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 
 interface SubtitleSearchModalProps {
@@ -62,6 +63,8 @@ export const SubtitleSearchModal: React.FC<SubtitleSearchModalProps> = ({
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const pendingRestoreScrollRef = useRef<number | null>(null);
   const pendingRestoreKeyRef = useRef<string | null>(null);
+
+  useModalBackHandler(open, onClose);
 
   useEffect(() => {
     if (!open) return;

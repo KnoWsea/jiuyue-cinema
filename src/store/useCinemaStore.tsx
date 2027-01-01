@@ -71,6 +71,7 @@ import {
 } from '../engine/otaService';
 import { loadLocalProgress, mergeProgressMaps, saveLocalProgress } from '../engine/progressService';
 import { decodeCinemaInviteCode, extractCinemaInviteFromLocation } from '../engine/shareService';
+import { invokeTopModalBackHandler } from '../engine/backHandlerStack';
 import { installTvKeyNavigator } from '../engine/tvNavigation';
 import {
   buildTvChannelQueue,
@@ -763,6 +764,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const splashHandler = (window as unknown as { __jycSplashBack?: () => boolean }).__jycSplashBack;
     if (typeof splashHandler === 'function' && splashHandler()) {
+      return true;
+    }
+    if (invokeTopModalBackHandler()) {
       return true;
     }
     const modalHandler = (window as unknown as { __jycModalBack?: () => boolean }).__jycModalBack;

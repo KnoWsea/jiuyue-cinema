@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Play, Radio, Shuffle, Tv, X } from 'lucide-react';
 import { TV_CHANNELS, buildTvChannelQueue } from '../engine/discoveryEngine';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 import type { TvChannelId } from '../types';
 
@@ -27,6 +28,8 @@ export const TvChannelModal: React.FC<TvChannelModalProps> = ({
     }
     return map;
   }, [familySocial, open, progressMap, shows]);
+
+  useModalBackHandler(open, onClose);
 
   if (!open) return null;
 

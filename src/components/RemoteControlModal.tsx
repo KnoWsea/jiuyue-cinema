@@ -39,6 +39,7 @@ import {
   type RemoteTargetConfig,
 } from '../engine/remoteControlService';
 import { searchLibrary } from '../engine/search';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 
 interface RemoteControlModalProps {
@@ -48,6 +49,8 @@ interface RemoteControlModalProps {
 
 export const RemoteControlModal: React.FC<RemoteControlModalProps> = ({ open, onClose }) => {
   const { isTv, roots, shows, accountSession, showToast } = useCinema();
+
+  useModalBackHandler(open, onClose);
 
   // ---------------- TV 投影仪端：展示配对信息 ----------------
   const [serverInfo, setServerInfo] = useState<{

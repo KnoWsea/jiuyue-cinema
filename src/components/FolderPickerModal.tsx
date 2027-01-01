@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Folder, Loader2, X } from 'lucide-react';
 import { ROOT_FOLDER_ID, listFolder } from '../engine/cloud189';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import type { CloudFolder, LibraryRoot } from '../types';
 
 interface FolderPickerModalProps {
@@ -29,6 +30,15 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const current = trail[trail.length - 1];
+
+  useModalBackHandler(open, () => {
+    if (trail.length > 1) {
+      setTrail((prev) => prev.slice(0, -1));
+    } else {
+      onClose();
+    }
+    return true;
+  });
 
   useEffect(() => {
     if (!open) return;

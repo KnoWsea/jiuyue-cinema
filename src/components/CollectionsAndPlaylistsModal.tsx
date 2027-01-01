@@ -7,6 +7,7 @@ import {
   type UniverseCollection,
 } from '../engine/discoveryEngine';
 import { isEpisodeWatched } from '../engine/library';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 import type { FamilyPlaylist, PlaylistEpisodeRef } from '../types';
 
@@ -33,6 +34,8 @@ export const PlaylistPickerModal: React.FC<PlaylistPickerModalProps> = ({
     () => (familySocial.playlists || []).filter((p) => !p.deleted),
     [familySocial.playlists]
   );
+
+  useModalBackHandler(open && Boolean(target), onClose);
 
   if (!open || !target) return null;
 
@@ -242,6 +245,8 @@ export const CollectionDetailModal: React.FC<CollectionDetailModalProps> = ({
     const t = window.setTimeout(() => setFlashFileId(null), 1100);
     return () => window.clearTimeout(t);
   }, [flashFileId]);
+
+  useModalBackHandler(open && Boolean(universe || playlist), onClose);
 
   if (!open || (!universe && !playlist)) return null;
 

@@ -5,6 +5,7 @@ import {
   getEpisodeReviews,
   reviewMapKey,
 } from '../engine/familySocialService';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 
 interface EpisodeReviewModalProps {
@@ -51,18 +52,7 @@ export const EpisodeReviewModal: React.FC<EpisodeReviewModalProps> = ({
     setNote(existingSelf?.note || '');
   }, [existingSelf, fileId, open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const win = window as unknown as { __jycModalBack?: () => boolean };
-    const prev = win.__jycModalBack;
-    win.__jycModalBack = () => {
-      onClose();
-      return true;
-    };
-    return () => {
-      win.__jycModalBack = prev;
-    };
-  }, [onClose, open]);
+  useModalBackHandler(open, onClose);
 
   useEffect(() => {
     if (!open || !isTv) return;

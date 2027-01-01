@@ -10,6 +10,7 @@ import {
 } from '../engine/familySocialService';
 import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
 import { formatDuration } from '../engine/progressService';
+import { useModalBackHandler } from '../engine/backHandlerStack';
 import { useCinema } from '../store/useCinemaStore';
 
 type WatchFilter = 'unwatched' | 'both_unwatched' | 'all';
@@ -51,18 +52,7 @@ export const RandomEpisodeModal: React.FC<RandomEpisodeModalProps> = ({
     }
   }, [initialRootId, open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const win = window as unknown as { __jycModalBack?: () => boolean };
-    const prev = win.__jycModalBack;
-    win.__jycModalBack = () => {
-      onClose();
-      return true;
-    };
-    return () => {
-      win.__jycModalBack = prev;
-    };
-  }, [onClose, open]);
+  useModalBackHandler(open, onClose);
 
   const hasFamily = familyMembers.length > 0;
 

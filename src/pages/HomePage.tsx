@@ -401,14 +401,16 @@ export const HomePage: React.FC = () => {
     [cloudLoggedIn, roots, shows, trimmedQuery]
   );
 
-  // 投影仪主页返回键逻辑：关弹窗 -> 清搜索 -> 从系列/电视台先回片库页 -> 回顶栏 -> 弹出退出确认
+  // 主页返回键逻辑（手机 + 投影仪统一接管）：
+  // 关弹窗 -> 清搜索 -> 从系列/电视台先回片库页 -> 投影仪再回顶栏/弹出退出确认，手机则正常退回桌面
   useEffect(() => {
-    if (!isTv) return;
     const win = window as unknown as { __jycHomeBack?: () => boolean };
     win.__jycHomeBack = () => {
       if (exitAppModalOpen) {
         setExitAppModalOpen(false);
-        window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+        if (isTv) {
+          window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+        }
         return true;
       }
       if (subSearchOpen || activeUniverse || gachaOpen) {
@@ -423,8 +425,11 @@ export const HomePage: React.FC = () => {
       }
       if (subTab !== 'home') {
         switchSubTab('home');
-        if (topTabBtnRef.current) focusAndSmoothScrollToTop(topTabBtnRef.current, 260);
+        if (isTv && topTabBtnRef.current) focusAndSmoothScrollToTop(topTabBtnRef.current, 260);
         return true;
+      }
+      if (!isTv) {
+        return false;
       }
       const active = document.activeElement as HTMLElement | null;
       const inTopBar = Boolean(active && topBarRef.current && topBarRef.current.contains(active));

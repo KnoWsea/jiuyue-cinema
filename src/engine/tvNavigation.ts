@@ -570,7 +570,8 @@ export function installTvKeyNavigator(onBack: () => boolean): () => void {
       return;
     }
 
-    if (e.key === 'Escape' || e.key === 'GoBack' || (e.key === 'Backspace' && document.activeElement?.tagName !== 'INPUT')) {
+    const activeTag = document.activeElement?.tagName;
+    if (e.key === 'Escape' || e.key === 'GoBack' || (e.key === 'Backspace' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA')) {
       if (onBack()) {
         e.preventDefault();
       }
