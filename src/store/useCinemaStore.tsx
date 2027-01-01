@@ -122,6 +122,8 @@ const DEFAULT_PREFS: CinemaPrefs = {
   episodeSortDesc: false,
   autoNext: true,
   subtitleSize: 'medium',
+  openingSplashEnabled: true,
+  openingSplashSound: false,
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -757,6 +759,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const goBack = useCallback((): boolean => {
     if (accountModalOpen) {
       setAccountModalOpen(false);
+      return true;
+    }
+    const splashHandler = (window as unknown as { __jycSplashBack?: () => boolean }).__jycSplashBack;
+    if (typeof splashHandler === 'function' && splashHandler()) {
       return true;
     }
     const modalHandler = (window as unknown as { __jycModalBack?: () => boolean }).__jycModalBack;

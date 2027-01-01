@@ -159,9 +159,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "播放页左上角新增向左退出箭头按钮（v2.2.9）"
+        title = "全新 4 款无 Logo 电影开屏片头随机轮播（v2.3.0）"
         notes = [
-            "播放页控制栏左上角新增半透明圆底向左退出箭头（←），点击即可快速退出并返回原位置，手机横屏与桌面端操作更顺手",
+            "冷启动自动随机播放 4 款纯画面电影开屏片头（连续不重复）：幕布双人观影背影、电影场记打板、旋转双轮放映机、35mm 胶片 3-2-1 倒数，期间后台并行加载首页缓存",
+            "全程 60fps 零图标零文字，支持点击/按遥控器任意键即时跳过；设置页新增「开屏电影片头」开关、微音效开关（默认静音）与「预览一次」入口",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -169,9 +170,9 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "播放页左上角新增向左退出箭头（v2.2.9）"
+        title = "全新 4 款电影开屏片头随机轮播（v2.3.0）"
         notes = [
-            "播放页控制栏左上角新增向左退出箭头（←），与顶部右侧控制条风格统一",
+            "投影仪冷启动随机播放 4 款纯画面影院片头（双人观影幕布 / 场记打板 / 35mm 放映机 / 3-2-1 胶片倒数），兼容老旧安卓 WebView，按任意键可跳过，设置页支持开关与试看",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

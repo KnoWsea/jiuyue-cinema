@@ -1,7 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccountAuthModal } from './components/AccountAuthModal';
 import { BottomNav, type CinemaTab } from './components/BottomNav';
 import { CinemaUpdateBanner } from './components/CinemaUpdateBanner';
+import {
+  OpeningCinemaSplash,
+  pickRandomSplashVariant,
+  type OpeningSplashVariant,
+} from './components/OpeningCinemaSplash';
 import { AuthGatePage } from './pages/AuthGatePage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -15,6 +20,7 @@ const MainShell: React.FC = () => {
   const {
     isTv,
     resolvedTheme,
+    prefs,
     route,
     switchTab,
     toastMessage,
@@ -24,6 +30,28 @@ const MainShell: React.FC = () => {
     accountModalOpen,
     closeAccountModal,
   } = useCinema();
+
+  // 冷启动随机播放 4 款无 Logo 电影片头之一（期间后台同步加载首页缓存，支持点屏/按键随时跳过）
+  const [splashVariant, setSplashVariant] = useState<OpeningSplashVariant | null>(() => {
+    if (prefs.openingSplashEnabled === false) return null;
+    return pickRandomSplashVariant();
+  });
+
+  useEffect(() => {
+    const onPreview = () => {
+      setSplashVariant(pickRandomSplashVariant());
+    };
+    window.addEventListener('jyc-preview-splash', onPreview);
+    return () => window.removeEventListener('jyc-preview-splash', onPreview);
+  }, []);
+
+  const splashOverlay = splashVariant ? (
+    <OpeningCinemaSplash
+      variant={splashVariant}
+      soundEnabled={Boolean(prefs.openingSplashSound)}
+      onFinish={() => setSplashVariant(null)}
+    />
+  ) : null;
 
   // 强制门禁：必须先通过家庭 Token 激活同步库并完成账号登录，无任何访客绕过入口
   const showAuthGate = !syncConfig || !accountSession;
@@ -40,6 +68,7 @@ const MainShell: React.FC = () => {
   if (showAuthGate) {
     return (
       <div className="min-h-screen bg-cinema-paper relative">
+        {splashOverlay}
         <CinemaUpdateBanner />
         {toastMessage && (
           <div data-force-dark="true" className="fixed inset-x-0 bottom-10 z-[80] flex justify-center px-4 pointer-events-none">
@@ -59,6 +88,7 @@ const MainShell: React.FC = () => {
         isShowDetail ? 'bg-[#101A26]' : 'bg-cinema-paper safe-top'
       }`}
     >
+      {splashOverlay}
       {!isPlayer && <CinemaUpdateBanner />}
       <AccountAuthModal open={accountModalOpen} onClose={closeAccountModal} />
 

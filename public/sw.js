@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jiuyue-cinema-v229';
+const CACHE_NAME = 'jiuyue-cinema-v230';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

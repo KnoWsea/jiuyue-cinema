@@ -112,6 +112,8 @@ export interface CinemaPrefs {
   episodeSortDesc: boolean;
   autoNext: boolean;
   subtitleSize?: SubtitleSize;
+  openingSplashEnabled?: boolean;
+  openingSplashSound?: boolean;
 }
 
 export interface PortableCookie {

@@ -6,17 +6,21 @@ import {
   Clock,
   Cloud,
   CloudUpload,
+  Film,
   Link2,
   LogIn,
   LogOut,
   MonitorSmartphone,
   Moon,
+  Play,
   RefreshCw,
   Share2,
   ShieldCheck,
   Sun,
   UserCheck,
   UserPlus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { PetMascot } from '../components/PetMascot';
 import { DEFAULT_SYNC_REPO } from '../engine/accountSyncService';
@@ -236,6 +240,66 @@ export const SettingsPage: React.FC = () => {
           {isTv
             ? '投影仪在「跟随系统」下默认采用护眼深夜影院主题，也可随时手动切换为白天版。'
             : '「跟随系统」会自动同步手机的深色/浅色外观（白天清爽浅色、夜里深邃影院），播放页始终保持暗黑观影模式。'}
+        </p>
+      </section>
+
+      {/* 开屏电影片头：4 款纯画面随机轮播 */}
+      <section className="bistro-card p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Film className="h-4 w-4 text-amber-300" />
+            <h2 className="text-sm font-extrabold text-white">开屏电影片头</h2>
+          </div>
+          <span className="text-[11px] font-bold text-white/65">
+            {prefs.openingSplashEnabled === false ? '已关闭' : '4 款随机轮播'}
+          </span>
+        </div>
+
+        <div data-tv-row="true" className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            data-tv-focusable="true"
+            onClick={() => updatePrefs({ openingSplashEnabled: prefs.openingSplashEnabled === false })}
+            className={`rounded-xl py-2 px-2 text-xs font-extrabold transition-all cursor-pointer border ${
+              prefs.openingSplashEnabled !== false
+                ? 'bg-white text-[#141E2B] border-transparent shadow-sm'
+                : 'bistro-btn-soft text-white/75'
+            }`}
+          >
+            {prefs.openingSplashEnabled !== false ? '已开启' : '已关闭'}
+          </button>
+
+          <button
+            type="button"
+            data-tv-focusable="true"
+            onClick={() => updatePrefs({ openingSplashSound: !prefs.openingSplashSound })}
+            className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 px-2 text-xs font-extrabold transition-all cursor-pointer border ${
+              prefs.openingSplashSound
+                ? 'bg-white text-[#141E2B] border-transparent shadow-sm'
+                : 'bistro-btn-soft text-white/75'
+            }`}
+          >
+            {prefs.openingSplashSound ? (
+              <Volume2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{prefs.openingSplashSound ? '音效开' : '静音'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-tv-focusable="true"
+            onClick={() => window.dispatchEvent(new Event('jyc-preview-splash'))}
+            className="bistro-btn-soft inline-flex items-center justify-center gap-1 rounded-xl py-2 px-2 text-xs font-extrabold text-white cursor-pointer"
+          >
+            <Play className="h-3.5 w-3.5 shrink-0" />
+            <span>预览一次</span>
+          </button>
+        </div>
+
+        <p className="text-[10.5px] font-bold text-white/60 leading-relaxed">
+          每次冷启动随机播放「双人观影幕布 / 电影场记打板 / 旋转双轮放映机 / 35mm 3-2-1 倒数」四款纯画面影院片头，点击屏幕或按任意键可跳过。
         </p>
       </section>
 
