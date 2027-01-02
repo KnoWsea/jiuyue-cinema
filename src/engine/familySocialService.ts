@@ -9,6 +9,7 @@ import type {
   MemberMascotProfile,
   PlaybackProgress,
   Season,
+  ShowCategoryOverride,
   ShowData,
 } from '../types';
 import { normalizeRepoName } from './accountSyncService';
@@ -47,6 +48,7 @@ export function createEmptySocialData(): FamilySocialData {
     reviews: {},
     playlists: [],
     profiles: {},
+    categoryOverrides: {},
   };
 }
 
@@ -75,6 +77,8 @@ export function loadLocalFamilySocial(): FamilySocialData {
       reviews: parsed.reviews && typeof parsed.reviews === 'object' ? parsed.reviews : {},
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       profiles: parsed.profiles && typeof parsed.profiles === 'object' ? parsed.profiles : {},
+      categoryOverrides:
+        parsed.categoryOverrides && typeof parsed.categoryOverrides === 'object' ? parsed.categoryOverrides : {},
     };
   } catch {
     return createEmptySocialData();
@@ -202,6 +206,21 @@ export function mergeFamilySocialData(
     }
   }
 
+  // 合并用户手动修改的片源分类（按 updatedAt 取最新）
+  const mergedCategoryOverrides: Record<string, ShowCategoryOverride> = {
+    ...(remote.categoryOverrides || {}),
+  };
+  for (const [k, lo] of Object.entries(local.categoryOverrides || {})) {
+    if (!lo?.category) continue;
+    const ro = mergedCategoryOverrides[k];
+    if (!ro || (lo.updatedAt || 0) > (ro.updatedAt || 0)) {
+      mergedCategoryOverrides[k] = lo;
+      if (!ro || lo.category !== ro.category) {
+        changedFromRemote = true;
+      }
+    }
+  }
+
   return {
     merged: {
       schemaVersion: 1,
@@ -210,6 +229,7 @@ export function mergeFamilySocialData(
       reviews: mergedReviews,
       playlists: mergedPlaylists,
       profiles: mergedProfiles,
+      categoryOverrides: mergedCategoryOverrides,
     },
     changedFromRemote,
   };

@@ -20,7 +20,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   dark = true,
 }) => {
   const tabs: Array<{ key: CinemaTab; label: string; icon: React.ReactNode; dot?: boolean }> = [
-    { key: 'home', label: '片库', icon: <Film className="h-5 w-5" strokeWidth={2.2} /> },
+    { key: 'home', label: '放映厅', icon: <Film className="h-5 w-5" strokeWidth={2.2} /> },
     { key: 'library', label: '目录', icon: <FolderHeart className="h-5 w-5" strokeWidth={2.2} /> },
     { key: 'mine', label: '我的', icon: <User className="h-5 w-5" strokeWidth={2.2} />, dot: hasUpdateDot },
   ];

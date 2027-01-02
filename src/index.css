@@ -494,7 +494,7 @@ body {
   gap: 1rem;
   align-items: stretch;
 }
-@media (min-width: 1200px) {
+@media (min-width: 960px) {
   .tv-library-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -540,6 +540,33 @@ body {
 .cinema-tab-track {
   background-color: rgba(13, 22, 34, 0.72);
 }
+.cinema-tv-topbar {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+.cinema-cat-subtray {
+  background-color: rgba(56, 189, 248, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+.cinema-cat-pointer {
+  background-color: #16293F;
+  border-left: 1px solid rgba(56, 189, 248, 0.45);
+  border-top: 1px solid rgba(56, 189, 248, 0.45);
+}
+.cinema-cat-pill {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.84);
+}
+.cinema-cat-pill:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+.cinema-cat-pill-active {
+  background-color: #38BDF8;
+  border: 1px solid #BAE6FD;
+  color: #061B2D;
+  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.36);
+}
 .gacha-spotlight-card {
   background: linear-gradient(115deg, rgba(245, 158, 11, 0.22) 0%, rgba(232, 146, 45, 0.10) 48%, rgba(16, 26, 38, 0.85) 100%);
 }
@@ -583,6 +610,39 @@ html.theme-light .cinema-modal-surface {
 html.theme-light .cinema-tab-track {
   background-color: rgba(22, 34, 48, 0.07) !important;
   border-color: rgba(22, 34, 48, 0.09) !important;
+}
+html.theme-light .cinema-tv-topbar {
+  border-bottom-color: rgba(22, 34, 48, 0.10);
+}
+html.theme-light .cinema-cat-subtray {
+  background-color: rgba(14, 165, 233, 0.08);
+  border-color: rgba(14, 165, 233, 0.30);
+}
+html.theme-light .cinema-cat-pointer {
+  background-color: #E7F3FA;
+  border-left-color: rgba(14, 165, 233, 0.34);
+  border-top-color: rgba(14, 165, 233, 0.34);
+}
+html.theme-light .cinema-cat-pill {
+  background-color: rgba(255, 255, 255, 0.86);
+  border-color: rgba(22, 34, 48, 0.12);
+  color: #2B3B4E;
+}
+html.theme-light .cinema-cat-pill:hover {
+  background-color: #FFFFFF;
+  color: #141E2B;
+}
+html.theme-light .cinema-cat-pill-active,
+html.theme-light .cinema-cat-pill-active * {
+  background-color: #0284C7;
+  border-color: #0284C7;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
+}
+html.theme-light .cinema-tab-active-pill,
+html.theme-light .cinema-tab-active-pill * {
+  background-color: #162230;
+  color: #FFFFFF;
 }
 
 html.theme-light .gacha-spotlight-card {

@@ -3,8 +3,10 @@ import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
+  ArrowUpDown,
   Check,
   CheckCircle2,
+  ChevronRight,
   Cloud,
   Dices,
   Eye,
@@ -12,14 +14,16 @@ import {
   FolderHeart,
   ImageDown,
   Layers,
+  LayoutGrid,
   Loader2,
   LogIn,
   MessageSquareText,
   Play,
   RefreshCw,
+  Search,
+  Settings,
   Sparkles,
   Tv,
-  User,
   UserCheck,
   UserPlus,
   X,
@@ -46,12 +50,28 @@ import {
   collectRecentEpisodes,
   getOtherFamilyStatusForEpisode,
 } from '../engine/familySocialService';
-import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
+import {
+  SHOW_CATEGORIES,
+  getShowCategoryLabel,
+  getShowDisplayTitles,
+  getShowLatestActivityTs,
+  isEpisodeWatched,
+  isShowUnwatched,
+  resolveShowCategory,
+} from '../engine/library';
 import { formatProgressDurationPair } from '../engine/progressService';
 import { searchLibrary } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
 import { useCinema, type HomeSubTab } from '../store/useCinemaStore';
-import type { Episode, PlaybackProgress, Season, ShowData } from '../types';
+import type {
+  CategorySortMode,
+  Episode,
+  PlaybackProgress,
+  Season,
+  ShowCategory,
+  ShowCategoryFilter,
+  ShowData,
+} from '../types';
 
 interface ContinueItem {
   show: ShowData;
@@ -62,10 +82,34 @@ interface ContinueItem {
 }
 
 const HOME_TABS: Array<{ id: HomeSubTab; label: string }> = [
-  { id: 'home', label: '片库' },
+  { id: 'home', label: '首页' },
+  { id: 'category', label: '分类' },
   { id: 'series', label: '系列' },
   { id: 'tv', label: '电视台' },
 ];
+
+const CATEGORY_SORT_OPTIONS: Array<{ id: CategorySortMode; label: string }> = [
+  { id: 'recent', label: '最近更新' },
+  { id: 'rating', label: '评分最高' },
+  { id: 'episodes', label: '集数最多' },
+];
+
+function getCategoryBadgeClass(cat: ShowCategory): string {
+  switch (cat) {
+    case 'movie':
+      return 'bg-sky-500/88 text-white';
+    case 'variety':
+      return 'bg-rose-500/88 text-white';
+    case 'drama':
+      return 'bg-indigo-500/88 text-white';
+    case 'anime':
+      return 'bg-amber-500/90 text-[#1A1304]';
+    case 'documentary':
+      return 'bg-emerald-600/90 text-white';
+    default:
+      return 'bg-black/72 text-white';
+  }
+}
 
 export const HomePage: React.FC = () => {
   const {
@@ -105,6 +149,9 @@ export const HomePage: React.FC = () => {
 
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const topTabBtnRef = useRef<HTMLButtonElement | null>(null);
+  const tvCatTabBtnRef = useRef<HTMLButtonElement | null>(null);
+  const tvSubTrayRef = useRef<HTMLDivElement | null>(null);
+  const tvSearchBoxRef = useRef<HTMLDivElement | null>(null);
   const confirmAppExitBtnRef = useRef<HTMLButtonElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
 
@@ -113,10 +160,27 @@ export const HomePage: React.FC = () => {
     const snap = peekHomeReturnState();
     return snap?.pendingRestore ? snap.searchQuery || '' : '';
   });
+  const [tvSearchOpen, setTvSearchOpen] = useState(() => {
+    const snap = peekHomeReturnState();
+    return Boolean(snap?.pendingRestore && snap.searchQuery?.trim());
+  });
   const [subTab, setSubTab] = useState<HomeSubTab>(() => {
     const snap = peekHomeReturnState();
     return snap?.pendingRestore && snap.subTab ? snap.subTab : 'home';
   });
+  const [categoryFilter, setCategoryFilter] = useState<ShowCategoryFilter>(() => {
+    const snap = peekHomeReturnState();
+    return snap?.pendingRestore && snap.categoryFilter ? snap.categoryFilter : 'all';
+  });
+  const [categorySort, setCategorySort] = useState<CategorySortMode>(() => {
+    const snap = peekHomeReturnState();
+    return snap?.pendingRestore && snap.categorySort ? snap.categorySort : 'recent';
+  });
+  const [categoryOnlyUnwatched, setCategoryOnlyUnwatched] = useState<boolean>(() => {
+    const snap = peekHomeReturnState();
+    return Boolean(snap?.pendingRestore && snap.categoryOnlyUnwatched);
+  });
+  const [tvSubPointerLeft, setTvSubPointerLeft] = useState<number | null>(null);
   const [tabSlideAnim, setTabSlideAnim] = useState<'none' | 'from-right' | 'from-left'>('none');
   const [swipeDragX, setSwipeDragX] = useState(0);
 
@@ -295,11 +359,133 @@ export const HomePage: React.FC = () => {
         document.documentElement.scrollTop || 0,
         document.body.scrollTop || 0
       );
-      saveHomeReturnState({ scrollY: sy, searchQuery, focusKey, subTab });
+      saveHomeReturnState({
+        scrollY: sy,
+        searchQuery,
+        focusKey,
+        subTab,
+        categoryFilter,
+        categorySort,
+        categoryOnlyUnwatched,
+      });
       navigate(nextRoute);
     },
-    [navigate, saveHomeReturnState, searchQuery, subTab]
+    [categoryFilter, categoryOnlyUnwatched, categorySort, navigate, saveHomeReturnState, searchQuery, subTab]
   );
+
+  // 片库分类自动解析 + 各品类数量统计（只展示云盘中实际存在的分类）
+  const showCategoryMap = useMemo(() => {
+    const map: Record<string, ShowCategory> = {};
+    for (const r of roots) {
+      map[r.id] = resolveShowCategory(r, shows[r.id], familySocial.categoryOverrides);
+    }
+    return map;
+  }, [familySocial.categoryOverrides, roots, shows]);
+
+  const categoryPills = useMemo(() => {
+    const counts = new Map<ShowCategory, number>();
+    for (const r of roots) {
+      const c = showCategoryMap[r.id] || 'other';
+      counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    const list: Array<{ id: ShowCategoryFilter; label: string; count: number }> = [
+      { id: 'all', label: '全部', count: roots.length },
+    ];
+    for (const opt of SHOW_CATEGORIES) {
+      const cnt = counts.get(opt.id) || 0;
+      if (cnt > 0) {
+        list.push({ id: opt.id, label: opt.label, count: cnt });
+      }
+    }
+    return list;
+  }, [roots, showCategoryMap]);
+
+  const activeCategoryCount = useMemo(
+    () => categoryPills.filter((p) => p.id !== 'all').length,
+    [categoryPills]
+  );
+
+  // 当前选中的分类若因目录变动变为空，自动回退「全部」
+  useEffect(() => {
+    if (categoryFilter === 'all') return;
+    if (!categoryPills.some((p) => p.id === categoryFilter)) {
+      setCategoryFilter('all');
+    }
+  }, [categoryFilter, categoryPills]);
+
+  const filteredCategoryRoots = useMemo(() => {
+    let list =
+      categoryFilter === 'all'
+        ? [...roots]
+        : roots.filter((r) => showCategoryMap[r.id] === categoryFilter);
+    if (categoryOnlyUnwatched) {
+      list = list.filter((r) => isShowUnwatched(shows[r.id], progressMap));
+    }
+    list.sort((a, b) => {
+      const sa = shows[a.id];
+      const sb = shows[b.id];
+      if (categorySort === 'rating') {
+        const diff = (sb?.meta.rating || 0) - (sa?.meta.rating || 0);
+        if (Math.abs(diff) > 0.01) return diff;
+      } else if (categorySort === 'episodes') {
+        const diff = (sb?.episodeCount || 0) - (sa?.episodeCount || 0);
+        if (diff !== 0) return diff;
+      } else {
+        const diff = getShowLatestActivityTs(sb) - getShowLatestActivityTs(sa);
+        if (diff !== 0) return diff;
+      }
+      return getShowDisplayTitles(a.name, sa?.meta).primary.localeCompare(
+        getShowDisplayTitles(b.name, sb?.meta).primary,
+        'zh-CN'
+      );
+    });
+    return list;
+  }, [categoryFilter, categoryOnlyUnwatched, categorySort, progressMap, roots, showCategoryMap, shows]);
+
+  const cycleCategorySort = useCallback(() => {
+    setCategorySort((cur) => {
+      const idx = CATEGORY_SORT_OPTIONS.findIndex((o) => o.id === cur);
+      return CATEGORY_SORT_OPTIONS[(idx + 1) % CATEGORY_SORT_OPTIONS.length].id;
+    });
+  }, []);
+
+  const currentSortLabel = useMemo(
+    () => CATEGORY_SORT_OPTIONS.find((o) => o.id === categorySort)?.label || '最近更新',
+    [categorySort]
+  );
+
+  // 投影仪「分类」页：让次级分类托盘上方的小尖角精准对准顶栏「分类」按钮中心
+  useLayoutEffect(() => {
+    if (!isTv || subTab !== 'category' || searchQuery.trim()) return;
+    const syncPointer = () => {
+      const catBtn = tvCatTabBtnRef.current;
+      const tray = tvSubTrayRef.current;
+      if (!catBtn || !tray) return;
+      const btnRect = catBtn.getBoundingClientRect();
+      const trayRect = tray.getBoundingClientRect();
+      if (trayRect.width <= 0) return;
+      const rawLeft = btnRect.left + btnRect.width / 2 - trayRect.left;
+      const clamped = Math.max(20, Math.min(trayRect.width - 20, rawLeft));
+      setTvSubPointerLeft(Math.round(clamped));
+    };
+    syncPointer();
+    const raf = window.requestAnimationFrame(syncPointer);
+    window.addEventListener('resize', syncPointer);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', syncPointer);
+    };
+  }, [categoryPills.length, isTv, searchQuery, subTab]);
+
+  // 投影仪展开搜索栏时自动把焦点移入搜索条，关闭后无残留
+  useEffect(() => {
+    if (!isTv || !tvSearchOpen) return;
+    const t = window.setTimeout(() => {
+      const el = tvSearchBoxRef.current?.querySelector<HTMLElement>('[data-tv-focusable="true"]');
+      el?.focus({ preventScroll: true });
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [isTv, tvSearchOpen]);
 
   // 从详情页 / 播放页返回首页时，自动恢复原来所在的 Tab 页、滚动位置、弹窗现场与点击态
   useLayoutEffect(() => {
@@ -419,8 +605,10 @@ export const HomePage: React.FC = () => {
         setGachaOpen(false);
         return true;
       }
-      if (searchQuery.trim()) {
+      if (searchQuery.trim() || (isTv && tvSearchOpen)) {
         setSearchQuery('');
+        setTvSearchOpen(false);
+        if (isTv && topTabBtnRef.current) focusAndSmoothScrollToTop(topTabBtnRef.current, 220);
         return true;
       }
       if (subTab !== 'home') {
@@ -448,7 +636,7 @@ export const HomePage: React.FC = () => {
     return () => {
       delete win.__jycHomeBack;
     };
-  }, [activeUniverse, exitAppModalOpen, gachaOpen, isTv, searchQuery, subSearchOpen, subTab, switchSubTab]);
+  }, [activeUniverse, exitAppModalOpen, gachaOpen, isTv, searchQuery, subSearchOpen, subTab, switchSubTab, tvSearchOpen]);
 
   useEffect(() => {
     if (!exitAppModalOpen) return;
@@ -548,176 +736,509 @@ export const HomePage: React.FC = () => {
 
   return (
     <div
-      className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-6 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-4`}
+      className={`mx-auto ${isTv ? 'max-w-7xl px-8 pt-5 pb-12' : 'max-w-md md:max-w-5xl px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12'} space-y-4`}
     >
-      {/* 舒展顶栏 */}
-      <header className="bistro-card p-3 sm:p-3.5 md:p-4 space-y-2.5">
-        <div className="flex items-start justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-9 sm:h-10">
-            <PetMascot variant="duo" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-white/20 shrink-0" />
-            <h1 className="text-base sm:text-lg font-extrabold text-white whitespace-nowrap leading-none">四宝影院</h1>
-          </div>
-
-          <div ref={topBarRef} data-tv-row="true" className="flex items-start gap-1.5 sm:gap-2 shrink-0">
-            {isTv && (
-              <>
-                <button
-                  ref={topTabBtnRef}
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => switchTab('library')}
-                  className="bistro-btn-soft inline-flex items-center gap-1.5 h-9 px-3 text-xs font-extrabold whitespace-nowrap"
-                >
-                  <FolderHeart className="h-3.5 w-3.5" />
-                  <span>目录</span>
-                </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => switchTab('mine')}
-                  className="relative bistro-btn-soft inline-flex items-center gap-1.5 h-9 px-3 text-xs font-extrabold whitespace-nowrap"
-                >
-                  <User className="h-3.5 w-3.5" />
-                  <span>我的</span>
-                  {availableUpdate && (
-                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white ring-2 ring-[#101A26]" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={openAccountModal}
-                  className={`inline-flex items-center gap-1.5 rounded-xl h-9 px-3 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
-                    accountSession
-                      ? 'bg-[#2E9E6B]/25 text-[#8CE6B4] border-[#2E9E6B]/45'
-                      : 'bg-white/12 text-white/90 border-white/20'
-                  }`}
-                >
-                  {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-                  <span>{accountSession ? accountSession.username : '登录'}</span>
-                </button>
-              </>
-            )}
-
-            {cloudLoggedIn && (
-              <div
-                className="relative flex flex-col items-stretch"
-                onMouseEnter={() => setCoverBtnHovered(true)}
-                onMouseLeave={() => setCoverBtnHovered(false)}
-              >
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  onFocus={() => setCoverBtnHovered(true)}
-                  onBlur={() => setCoverBtnHovered(false)}
-                  onClick={() => void startCacheAllCovers()}
-                  title={
-                    coverCacheState.allCached
-                      ? '已经缓存所有封面'
-                      : '后台缓存全部片库封面，不影响观影'
-                  }
-                  aria-label={coverCacheState.allCached ? '已经缓存所有封面' : '缓存所有封面'}
-                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold cursor-pointer whitespace-nowrap border transition-colors tabular-nums ${
-                    coverCacheState.allCached && !coverCacheState.running
-                      ? 'bg-[#2E9E6B]/22 text-[#A7F3CB] border-[#2E9E6B]/45 hover:bg-[#2E9E6B]/30'
-                      : 'bistro-btn-soft'
-                  }`}
-                >
-                  {coverCacheState.running ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4] shrink-0" />
-                  ) : coverCacheState.allCached ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4] shrink-0" />
-                  ) : (
-                    <ImageDown className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <span className={isTv ? '' : 'hidden sm:inline'}>
-                    {coverCacheState.running ? `缓存中 ${coverPct}%` : '缓存所有封面'}
-                  </span>
-                  {!isTv && (
-                    <span className="sm:hidden">
-                      {coverCacheState.running ? `${coverPct}%` : '缓存封面'}
+      {/* ==================== 顶栏：投影仪三区悬浮影院顶栏 vs 手机/桌面舒展卡片顶栏 ==================== */}
+      {isTv ? (
+        <header className="space-y-2.5">
+          <div
+            ref={topBarRef}
+            data-tv-row="true"
+            className="cinema-tv-topbar flex items-center justify-between gap-3 pb-3"
+          >
+            {/* 左区：品牌 + 极简绿点有效期 */}
+            <div className="flex items-center gap-2.5 shrink-0 min-w-[164px]">
+              <PetMascot variant="duo" className="h-10 w-10 rounded-xl border border-white/20 shrink-0" />
+              <div className="min-w-0">
+                <h1 className="text-base font-extrabold text-white whitespace-nowrap leading-tight">四宝影院</h1>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] font-bold text-white/75 tabular-nums whitespace-nowrap">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      cloudLoggedIn ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                  {cloudLoggedIn ? (
+                    <span className={cloudDaysLeft !== null && cloudDaysLeft <= 5 ? 'text-amber-300' : 'text-[#8CE6B4]'}>
+                      天翼云盘{cloudDaysLeft !== null ? ` · 剩${cloudDaysLeft}天` : ' · 已连'}
                     </span>
+                  ) : authStatus === 'checking' ? (
+                    <span>检查云盘中…</span>
+                  ) : (
+                    <span>未登录天翼云盘</span>
                   )}
-                </button>
+                </div>
+              </div>
+            </div>
 
-                {coverBtnHovered && coverCacheState.allCached && !coverCacheState.running && (
-                  <div
-                    role="tooltip"
-                    className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#2E9E6B]/50 px-2.5 py-1 text-[11px] font-extrabold text-[#A7F3CB] shadow-lg"
-                    style={{ backgroundColor: 'rgba(13, 22, 34, 0.96)' }}
-                  >
-                    已经缓存所有封面
-                  </div>
-                )}
-
-                {(coverCacheState.running || coverCacheState.checking) && (
-                  <div className="pointer-events-none mt-1.5 w-full space-y-0.5">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                      <div
-                        className="h-full rounded-full bg-[#8CE6B4] transition-all duration-150"
-                        style={{ width: `${coverCacheState.checking ? 12 : Math.max(4, coverPct)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-center sm:justify-between text-[10px] font-bold text-white/75 tabular-nums leading-none">
-                      <span>
-                        {coverCacheState.checking
-                          ? '检查中…'
-                          : `${coverCacheState.done}/${coverCacheState.total}`}
-                      </span>
-                      <span className="hidden sm:inline">{coverPct}%</span>
-                    </div>
-                  </div>
-                )}
+            {/* 中区主角：4 个主频道悬浮胶囊（首页 · 分类 · 系列 · 电视台） */}
+            {cloudLoggedIn && roots.length > 0 && (
+              <div
+                role="tablist"
+                aria-label="首页频道切换"
+                className="cinema-tab-track inline-flex items-center gap-1 rounded-full border border-white/16 p-1"
+              >
+                {HOME_TABS.map((tab) => {
+                  const active = subTab === tab.id && !trimmedQuery;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        if (tab.id === subTab) topTabBtnRef.current = el;
+                        if (tab.id === 'category') tvCatTabBtnRef.current = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-tv-focusable="true"
+                      onClick={() => {
+                        if (trimmedQuery) {
+                          setSearchQuery('');
+                          setTvSearchOpen(false);
+                        }
+                        switchSubTab(tab.id, 'click');
+                      }}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-1.5 text-sm font-extrabold cursor-pointer whitespace-nowrap transition-colors ${
+                        active
+                          ? 'cinema-tab-active-pill bg-white text-[#141E2B] shadow'
+                          : 'text-white/75 hover:text-white'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.id === 'tv' && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? 'bg-rose-500' : 'bg-rose-400/90'
+                          } animate-pulse`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {cloudLoggedIn ? (
-              <button
-                type="button"
-                data-tv-focusable="true"
-                disabled={anyScanning}
-                onClick={() => void discoverAndScanBackupRoots(false)}
-                className="bistro-btn-soft inline-flex items-center gap-1 sm:gap-1.5 h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
-                aria-label="刷新片库"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
-                <span>刷新</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-tv-focusable="true"
-                onClick={() => void loginCloud()}
-                className="bistro-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-extrabold whitespace-nowrap"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span>登录云盘</span>
-              </button>
-            )}
-          </div>
-        </div>
+            {/* 右区：轻量工具图标组（点击搜索才展开输入条，日常逛片零误触） */}
+            <div className="flex items-start justify-end gap-1.5 shrink-0">
+              {cloudLoggedIn && roots.length > 0 && (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => {
+                    if (tvSearchOpen && !trimmedQuery) {
+                      setTvSearchOpen(false);
+                    } else {
+                      setTvSearchOpen(true);
+                    }
+                  }}
+                  title="搜索影片或搜台词"
+                  aria-label="搜索影片或搜台词"
+                  className={`inline-flex items-center justify-center h-9 w-9 rounded-full border cursor-pointer ${
+                    tvSearchOpen || trimmedQuery
+                      ? 'bg-sky-400/25 border-sky-300/60 text-sky-200'
+                      : 'bistro-btn-soft'
+                  }`}
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              )}
 
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/8 border border-white/12 px-3 py-2 text-[11px] font-bold text-white/80 tabular-nums">
-          <div className="min-w-0 flex-1 flex items-center gap-2 truncate">
-            <span className="truncate">
-              {cloudLoggedIn
-                ? `天翼云盘 · ${user?.nickname || user?.loginName || '已连'}`
-                : authStatus === 'checking'
-                  ? '正在检查天翼云盘…'
-                  : '未登录天翼云盘'}
-            </span>
-            {cloudLoggedIn && cloudDaysLeft !== null && (
-              <span
-                className={`shrink-0 whitespace-nowrap font-extrabold ${
-                  cloudDaysLeft <= 5 ? 'text-white' : 'text-[#8CE6B4]'
+              {cloudLoggedIn && (
+                <div
+                  className="relative flex flex-col items-center"
+                  onMouseEnter={() => setCoverBtnHovered(true)}
+                  onMouseLeave={() => setCoverBtnHovered(false)}
+                >
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onFocus={() => setCoverBtnHovered(true)}
+                    onBlur={() => setCoverBtnHovered(false)}
+                    onClick={() => void startCacheAllCovers()}
+                    title={coverCacheState.allCached ? '已经缓存所有封面' : '后台缓存全部片库封面'}
+                    aria-label={coverCacheState.allCached ? '已经缓存所有封面' : '缓存所有封面'}
+                    className={`inline-flex items-center justify-center gap-1 rounded-full h-9 cursor-pointer border tabular-nums ${
+                      coverCacheState.running ? 'px-3 text-xs font-extrabold' : 'w-9'
+                    } ${
+                      coverCacheState.allCached && !coverCacheState.running
+                        ? 'bg-[#2E9E6B]/22 text-[#A7F3CB] border-[#2E9E6B]/45'
+                        : 'bistro-btn-soft'
+                    }`}
+                  >
+                    {coverCacheState.running ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4] shrink-0" />
+                        <span>{coverPct}%</span>
+                      </>
+                    ) : coverCacheState.allCached ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#8CE6B4]" />
+                    ) : (
+                      <ImageDown className="h-4 w-4" />
+                    )}
+                  </button>
+
+                  {coverBtnHovered && coverCacheState.allCached && !coverCacheState.running && (
+                    <div
+                      role="tooltip"
+                      className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#2E9E6B]/50 px-2.5 py-1 text-[11px] font-extrabold text-[#A7F3CB] shadow-lg"
+                      style={{ backgroundColor: 'rgba(13, 22, 34, 0.96)' }}
+                    >
+                      已经缓存所有封面
+                    </div>
+                  )}
+
+                  {(coverCacheState.running || coverCacheState.checking) && (
+                    <div className="pointer-events-none mt-1 w-20 space-y-0.5">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className="h-full rounded-full bg-[#8CE6B4]"
+                          style={{ width: `${coverCacheState.checking ? 12 : Math.max(4, coverPct)}%` }}
+                        />
+                      </div>
+                      <div className="text-center text-[10px] font-bold text-white/75 tabular-nums leading-none">
+                        {coverCacheState.checking ? '检查中…' : `${coverCacheState.done}/${coverCacheState.total}`}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {cloudLoggedIn ? (
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  disabled={anyScanning}
+                  onClick={() => void discoverAndScanBackupRoots(false)}
+                  title="刷新片库"
+                  aria-label="刷新片库"
+                  className="bistro-btn-soft inline-flex items-center justify-center h-9 w-9 rounded-full disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-4 w-4 ${anyScanning ? 'animate-spin' : ''}`} />
+                </button>
+              ) : (
+                <button
+                  ref={(el) => {
+                    if (!cloudLoggedIn || roots.length === 0) topTabBtnRef.current = el;
+                  }}
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => void loginCloud()}
+                  className="bistro-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-extrabold whitespace-nowrap"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>登录云盘</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => switchTab('library')}
+                title="云盘目录"
+                aria-label="云盘目录"
+                className="bistro-btn-soft inline-flex items-center justify-center h-9 w-9 rounded-full"
+              >
+                <FolderHeart className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={() => switchTab('mine')}
+                title="我的与设置"
+                aria-label="我的与设置"
+                className="relative bistro-btn-soft inline-flex items-center justify-center h-9 w-9 rounded-full"
+              >
+                <Settings className="h-4 w-4" />
+                {availableUpdate && (
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-400 ring-2 ring-[#101A26]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-tv-focusable="true"
+                onClick={openAccountModal}
+                className={`inline-flex items-center gap-1.5 rounded-full h-9 px-3 text-xs font-extrabold cursor-pointer whitespace-nowrap border ${
+                  accountSession
+                    ? 'bg-[#2E9E6B]/22 text-[#8CE6B4] border-[#2E9E6B]/45'
+                    : 'bg-white/12 text-white/90 border-white/20'
                 }`}
               >
-                剩约{cloudDaysLeft}天
-              </span>
-            )}
+                {accountSession ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+                <span className="max-w-[84px] truncate">{accountSession ? accountSession.username : '登录'}</span>
+              </button>
+            </div>
           </div>
 
-          {!isTv && (
+          {!coverCacheState.running && coverCacheState.failedItems.length > 0 && (
+            <div className="rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-[11px] text-amber-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-amber-200 min-w-0">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    有 {coverCacheState.failedItems.length} 张封面缓存失败（可点「刷新」同步目录或重试）
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={() => void startCacheAllCovers()}
+                    className="rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 px-2 py-0.5 text-[10px] font-extrabold text-amber-100 cursor-pointer"
+                  >
+                    重试
+                  </button>
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    onClick={dismissCoverCacheFailures}
+                    className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white/15 text-amber-200/85 cursor-pointer"
+                    aria-label="关闭失败提示"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <ul className="space-y-0.5 text-[10.5px] font-medium text-amber-100/90 leading-snug">
+                {coverCacheState.failedItems.slice(0, 6).map((item) => (
+                  <li key={item.key} className="truncate">
+                    · {item.label}（{item.reason}）
+                  </li>
+                ))}
+                {coverCacheState.failedItems.length > 6 && (
+                  <li className="text-amber-200/75">… 其余 {coverCacheState.failedItems.length - 6} 项省略</li>
+                )}
+              </ul>
+            </div>
+          )}
+
+          {/* 投影仪按需展开的搜索栏（日常收起，不挡遥控器向下选片） */}
+          {cloudLoggedIn && roots.length > 0 && (tvSearchOpen || Boolean(trimmedQuery)) && (
+            <div ref={tvSearchBoxRef}>
+              <SearchBar
+                value={searchQuery}
+                onChange={setSearchQuery}
+                isTv
+                placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
+                rightSlot={
+                  <>
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => {
+                        setSubSearchRestore({});
+                        setSubSearchOpen(true);
+                      }}
+                      className="shrink-0 inline-flex items-center justify-center gap-1 rounded-xl border border-sky-300/35 bg-sky-400/14 hover:bg-sky-400/24 px-2.5 h-8 text-xs font-extrabold text-sky-200 cursor-pointer whitespace-nowrap"
+                      title="搜索台词与高能名场面空降定位"
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                      <span>搜台词</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setTvSearchOpen(false);
+                        window.setTimeout(() => topTabBtnRef.current?.focus({ preventScroll: true }), 30);
+                      }}
+                      className="shrink-0 inline-flex items-center justify-center rounded-xl border border-white/18 bg-white/10 hover:bg-white/18 h-8 w-8 text-white/80 cursor-pointer"
+                      aria-label="收起搜索"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                }
+              />
+            </div>
+          )}
+
+          {/* 投影仪「分类」次级平铺托盘：带小尖角精准挂在顶栏「分类」按钮正下方 */}
+          {cloudLoggedIn && roots.length > 0 && !trimmedQuery && subTab === 'category' && (
+            <div className="flex justify-center pt-1 pb-0.5">
+              <div
+                ref={tvSubTrayRef}
+                data-tv-row="true"
+                className="cinema-cat-subtray relative inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full px-3 py-1.5"
+              >
+                <span
+                  aria-hidden="true"
+                  className="cinema-cat-pointer pointer-events-none absolute -top-[6px] h-2.5 w-2.5 rotate-45"
+                  style={{ left: tvSubPointerLeft !== null ? `${tvSubPointerLeft - 5}px` : '32%' }}
+                />
+                {categoryPills.map((pill) => {
+                  const active = categoryFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => setCategoryFilter(pill.id)}
+                      className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-xs font-extrabold cursor-pointer whitespace-nowrap tabular-nums ${
+                        active ? 'cinema-cat-pill-active' : 'cinema-cat-pill'
+                      }`}
+                    >
+                      <span>{pill.label}</span>
+                      <span className="text-[10.5px] opacity-75">{pill.count}</span>
+                    </button>
+                  );
+                })}
+
+                <span aria-hidden="true" className="mx-1 h-4 w-px bg-white/18" />
+
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={cycleCategorySort}
+                  className="cinema-cat-pill inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                  title="点击切换排序方式"
+                >
+                  <ArrowUpDown className="h-3 w-3 shrink-0" />
+                  <span>{currentSortLabel}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setCategoryOnlyUnwatched((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                    categoryOnlyUnwatched ? 'cinema-cat-pill-active' : 'cinema-cat-pill'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      categoryOnlyUnwatched ? 'bg-current' : 'border border-current'
+                    }`}
+                  />
+                  <span>仅看未看</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </header>
+      ) : (
+        <header className="bistro-card p-3 sm:p-3.5 md:p-4 space-y-2.5">
+          <div className="flex items-start justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 h-9 sm:h-10">
+              <PetMascot variant="duo" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-white/20 shrink-0" />
+              <h1 className="text-base sm:text-lg font-extrabold text-white whitespace-nowrap leading-none">四宝影院</h1>
+            </div>
+
+            <div ref={topBarRef} className="flex items-start gap-1.5 sm:gap-2 shrink-0">
+              {cloudLoggedIn && (
+                <div
+                  className="relative flex flex-col items-stretch"
+                  onMouseEnter={() => setCoverBtnHovered(true)}
+                  onMouseLeave={() => setCoverBtnHovered(false)}
+                >
+                  <button
+                    type="button"
+                    onFocus={() => setCoverBtnHovered(true)}
+                    onBlur={() => setCoverBtnHovered(false)}
+                    onClick={() => void startCacheAllCovers()}
+                    title={
+                      coverCacheState.allCached
+                        ? '已经缓存所有封面'
+                        : '后台缓存全部片库封面，不影响观影'
+                    }
+                    aria-label={coverCacheState.allCached ? '已经缓存所有封面' : '缓存所有封面'}
+                    className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold cursor-pointer whitespace-nowrap border transition-colors tabular-nums ${
+                      coverCacheState.allCached && !coverCacheState.running
+                        ? 'bg-[#2E9E6B]/22 text-[#A7F3CB] border-[#2E9E6B]/45 hover:bg-[#2E9E6B]/30'
+                        : 'bistro-btn-soft'
+                    }`}
+                  >
+                    {coverCacheState.running ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8CE6B4] shrink-0" />
+                    ) : coverCacheState.allCached ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#8CE6B4] shrink-0" />
+                    ) : (
+                      <ImageDown className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {coverCacheState.running ? `缓存中 ${coverPct}%` : '缓存所有封面'}
+                    </span>
+                    <span className="sm:hidden">
+                      {coverCacheState.running ? `${coverPct}%` : '缓存封面'}
+                    </span>
+                  </button>
+
+                  {coverBtnHovered && coverCacheState.allCached && !coverCacheState.running && (
+                    <div
+                      role="tooltip"
+                      className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#2E9E6B]/50 px-2.5 py-1 text-[11px] font-extrabold text-[#A7F3CB] shadow-lg"
+                      style={{ backgroundColor: 'rgba(13, 22, 34, 0.96)' }}
+                    >
+                      已经缓存所有封面
+                    </div>
+                  )}
+
+                  {(coverCacheState.running || coverCacheState.checking) && (
+                    <div className="pointer-events-none mt-1.5 w-full space-y-0.5">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className="h-full rounded-full bg-[#8CE6B4] transition-all duration-150"
+                          style={{ width: `${coverCacheState.checking ? 12 : Math.max(4, coverPct)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-center sm:justify-between text-[10px] font-bold text-white/75 tabular-nums leading-none">
+                        <span>
+                          {coverCacheState.checking
+                            ? '检查中…'
+                            : `${coverCacheState.done}/${coverCacheState.total}`}
+                        </span>
+                        <span className="hidden sm:inline">{coverPct}%</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {cloudLoggedIn ? (
+                <button
+                  type="button"
+                  disabled={anyScanning}
+                  onClick={() => void discoverAndScanBackupRoots(false)}
+                  className="bistro-btn-soft inline-flex items-center gap-1 sm:gap-1.5 h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+                  aria-label="刷新片库"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${anyScanning ? 'animate-spin' : ''}`} />
+                  <span>刷新</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void loginCloud()}
+                  className="bistro-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-extrabold whitespace-nowrap"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>登录云盘</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-white/8 border border-white/12 px-3 py-2 text-[11px] font-bold text-white/80 tabular-nums">
+            <div className="min-w-0 flex-1 flex items-center gap-2 truncate">
+              <span className="truncate">
+                {cloudLoggedIn
+                  ? `天翼云盘 · ${user?.nickname || user?.loginName || '已连'}`
+                  : authStatus === 'checking'
+                    ? '正在检查天翼云盘…'
+                    : '未登录天翼云盘'}
+              </span>
+              {cloudLoggedIn && cloudDaysLeft !== null && (
+                <span
+                  className={`shrink-0 whitespace-nowrap font-extrabold ${
+                    cloudDaysLeft <= 5 ? 'text-white' : 'text-[#8CE6B4]'
+                  }`}
+                >
+                  剩约{cloudDaysLeft}天
+                </span>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={openAccountModal}
@@ -730,53 +1251,51 @@ export const HomePage: React.FC = () => {
               {accountSession ? <UserCheck className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
               <span className="max-w-[96px] truncate">{accountSession ? accountSession.username : '登录账号'}</span>
             </button>
-          )}
-        </div>
-
-        {!coverCacheState.running && coverCacheState.failedItems.length > 0 && (
-          <div className="rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-[11px] text-amber-100 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-extrabold text-amber-200 min-w-0">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">
-                  有 {coverCacheState.failedItems.length} 张封面缓存失败（可点「刷新」同步目录或重试）
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={() => void startCacheAllCovers()}
-                  className="rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 px-2 py-0.5 text-[10px] font-extrabold text-amber-100 cursor-pointer"
-                >
-                  重试
-                </button>
-                <button
-                  type="button"
-                  data-tv-focusable="true"
-                  onClick={dismissCoverCacheFailures}
-                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white/15 text-amber-200/85 cursor-pointer"
-                  aria-label="关闭失败提示"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-            <ul className="space-y-0.5 text-[10.5px] font-medium text-amber-100/90 leading-snug">
-              {coverCacheState.failedItems.slice(0, 6).map((item) => (
-                <li key={item.key} className="truncate">
-                  · {item.label}（{item.reason}）
-                </li>
-              ))}
-              {coverCacheState.failedItems.length > 6 && (
-                <li className="text-amber-200/75">
-                  … 其余 {coverCacheState.failedItems.length - 6} 项省略
-                </li>
-              )}
-            </ul>
           </div>
-        )}
-      </header>
+
+          {!coverCacheState.running && coverCacheState.failedItems.length > 0 && (
+            <div className="rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-[11px] text-amber-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-amber-200 min-w-0">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    有 {coverCacheState.failedItems.length} 张封面缓存失败（可点「刷新」同步目录或重试）
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void startCacheAllCovers()}
+                    className="rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 px-2 py-0.5 text-[10px] font-extrabold text-amber-100 cursor-pointer"
+                  >
+                    重试
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissCoverCacheFailures}
+                    className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white/15 text-amber-200/85 cursor-pointer"
+                    aria-label="关闭失败提示"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <ul className="space-y-0.5 text-[10.5px] font-medium text-amber-100/90 leading-snug">
+                {coverCacheState.failedItems.slice(0, 6).map((item) => (
+                  <li key={item.key} className="truncate">
+                    · {item.label}（{item.reason}）
+                  </li>
+                ))}
+                {coverCacheState.failedItems.length > 6 && (
+                  <li className="text-amber-200/75">
+                    … 其余 {coverCacheState.failedItems.length - 6} 项省略
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+        </header>
+      )}
 
       {/* 未登录天翼云盘时不显示任何片库与观看记录 */}
       {!cloudLoggedIn ? (
@@ -824,18 +1343,17 @@ export const HomePage: React.FC = () => {
         )
       ) : (
         <>
-          {/* 搜索栏 + 内嵌紧凑搜台词入口（TV 端同处一个 data-tv-row，方向右键直达） */}
-          {roots.length > 0 && (
+          {/* 手机/桌面端：搜索栏 + 4 分页丝滑切换条（首页 | 分类 | 系列 | 电视台）；投影仪端已集成至顶栏 */}
+          {!isTv && roots.length > 0 && (
             <div className="space-y-3">
               <SearchBar
                 value={searchQuery}
                 onChange={setSearchQuery}
-                isTv={isTv}
+                isTv={false}
                 placeholder="搜索全部影片、剧集标题、演员或日期（如 2026 名侦探）…"
                 rightSlot={
                   <button
                     type="button"
-                    data-tv-focusable="true"
                     onClick={() => {
                       setSubSearchRestore({});
                       setSubSearchOpen(true);
@@ -849,40 +1367,38 @@ export const HomePage: React.FC = () => {
                 }
               />
 
-              {/* 三分页切换条：片库 | 系列 | 电视台（手机端同时支持页面左右滑动切换） */}
+              {/* 四分页切换条：首页 | 分类 | 系列 | 电视台（支持页面左右滑动切换） */}
               {!trimmedQuery && (
                 <div
-                  data-tv-row="true"
                   role="tablist"
                   aria-label="首页频道切换"
-                  className="cinema-tab-track relative grid grid-cols-3 rounded-2xl border border-white/16 p-1 backdrop-blur-md"
+                  className="cinema-tab-track relative grid grid-cols-4 rounded-2xl border border-white/16 p-1 backdrop-blur-md"
                 >
-                  {/* 手机/桌面端丝滑滑动高亮底胶囊 */}
-                  {!isTv && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-xl bg-white shadow-[0_4px_14px_rgba(0,0,0,0.32)] transition-transform duration-200 ease-out"
-                      style={{ transform: `translate3d(${safeTabIdx * 100}%, 0, 0)` }}
-                    />
-                  )}
+                  <div
+                    aria-hidden="true"
+                    className="cinema-tab-active-pill pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/4)] rounded-xl bg-white shadow-[0_4px_14px_rgba(0,0,0,0.32)] transition-transform duration-200 ease-out"
+                    style={{ transform: `translate3d(${safeTabIdx * 100}%, 0, 0)` }}
+                  />
 
                   {HOME_TABS.map((tab) => {
                     const active = subTab === tab.id;
-                    const Icon = tab.id === 'home' ? Film : tab.id === 'series' ? Layers : Tv;
+                    const Icon =
+                      tab.id === 'home'
+                        ? Film
+                        : tab.id === 'category'
+                          ? LayoutGrid
+                          : tab.id === 'series'
+                            ? Layers
+                            : Tv;
                     return (
                       <button
                         key={tab.id}
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        data-tv-focusable="true"
                         onClick={() => switchSubTab(tab.id, 'click')}
-                        className={`relative z-10 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs sm:text-sm font-extrabold cursor-pointer transition-colors ${
-                          active
-                            ? isTv
-                              ? 'bg-white/22 text-white border border-white/35'
-                              : 'text-[#141E2B]'
-                            : 'text-white/75 hover:text-white'
+                        className={`relative z-10 flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl py-2.5 text-xs sm:text-sm font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                          active ? 'text-[#141E2B]' : 'text-white/75 hover:text-white'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -1426,13 +1942,139 @@ export const HomePage: React.FC = () => {
                     </section>
                   )}
 
-                  {/* ④ 片库（我的片库） */}
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-base font-extrabold text-white">我的片库</h2>
-                      <span className="text-[11px] font-bold text-white/65 tabular-nums">
-                        共 {roots.length} 部
+                  {/* ④ 空片库提示或快捷跳转「分类」片库 */}
+                  {roots.length === 0 ? (
+                    <div className="bistro-card p-8 flex flex-col items-center text-center gap-3">
+                      <PetMascot variant="loaf" className="h-20 w-20 rounded-2xl" />
+                      <div className="text-sm font-extrabold text-white">
+                        {anyScanning ? '正在自动扫描 /我的备份 下的视频文件夹…' : '暂未在 /我的备份 发现视频文件夹'}
+                      </div>
+                      <p className="text-xs font-bold text-white/75 max-w-sm leading-relaxed">
+                        将剧集、电影或综艺文件夹放在天翼云盘 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/</code> 目录下（如 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/电影/星际穿越</code>），系统会自动识别并分类展示。
+                      </p>
+                      <button
+                        type="button"
+                        data-tv-focusable="true"
+                        disabled={anyScanning}
+                        onClick={() => void discoverAndScanBackupRoots(false)}
+                        className="bistro-btn-primary mt-1 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold disabled:opacity-60"
+                      >
+                        <RefreshCw className={`h-4 w-4 ${anyScanning ? 'animate-spin' : ''}`} />
+                        {anyScanning ? '扫描中…' : '重新扫描 /我的备份'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => switchSubTab('category', 'click')}
+                      className="bistro-card tv-card tv-row-btn w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:border-sky-300/45 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-400/18 border border-sky-300/35 text-sky-300">
+                          <LayoutGrid className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-white truncate">
+                            按分类逛全部片库（共 {roots.length} 部）
+                          </div>
+                          <div className="text-[11px] font-bold text-white/65 truncate">
+                            {categoryPills
+                              .filter((p) => p.id !== 'all')
+                              .map((p) => `${p.label} ${p.count}`)
+                              .join(' · ') || '综艺 · 电影 · 剧集自动分类'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center gap-0.5 text-xs font-extrabold text-sky-300">
+                        <span>进入分类</span>
+                        <ChevronRight className="h-4 w-4" />
                       </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* ==================== 第 2 页：分类（全片库平铺筛选 + 排序 + 海报墙） ==================== */}
+              {subTab === 'category' && (
+                <div key="tab-category" className={`space-y-4 ${tabAnimClass}`}>
+                  {/* 手机 / 桌面端：双排轻量筛选卡片（独立横滑 data-hscroll，与外层 4 Tab 滑动零冲突） */}
+                  {!isTv && roots.length > 0 && (
+                    <section className="cinema-cat-subtray rounded-2xl p-3 space-y-2.5">
+                      <div
+                        data-hscroll="true"
+                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                      >
+                        <span className="shrink-0 text-[11px] font-extrabold text-white/55 pr-1">品类</span>
+                        {categoryPills.map((pill) => {
+                          const active = categoryFilter === pill.id;
+                          return (
+                            <button
+                              key={pill.id}
+                              type="button"
+                              onClick={() => setCategoryFilter(pill.id)}
+                              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap tabular-nums transition-colors ${
+                                active ? 'cinema-cat-pill-active' : 'cinema-cat-pill'
+                              }`}
+                            >
+                              <span>{pill.label}</span>
+                              <span className="text-[10.5px] opacity-75">{pill.count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div
+                        data-hscroll="true"
+                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                      >
+                        <span className="shrink-0 text-[11px] font-extrabold text-white/55 pr-1">排序</span>
+                        {CATEGORY_SORT_OPTIONS.map((opt) => {
+                          const active = categorySort === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setCategorySort(opt.id)}
+                              className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-extrabold cursor-pointer whitespace-nowrap transition-colors border ${
+                                active
+                                  ? 'bg-white/20 text-white border-white/35'
+                                  : 'bg-white/6 text-white/68 border-white/10 hover:bg-white/12'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => setCategoryOnlyUnwatched((v) => !v)}
+                          className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-extrabold cursor-pointer whitespace-nowrap transition-colors border ${
+                            categoryOnlyUnwatched
+                              ? 'bg-sky-400/22 text-sky-200 border-sky-300/50'
+                              : 'bg-white/6 text-white/68 border-white/10 hover:bg-white/12'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              categoryOnlyUnwatched ? 'bg-sky-300' : 'border border-current'
+                            }`}
+                          />
+                          <span>仅看未看</span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
+
+                  {/* 结果统计头 + 满宽海报墙 */}
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-base font-extrabold text-white tabular-nums">
+                        {categoryFilter === 'all' ? '全部影片' : getShowCategoryLabel(categoryFilter)} · 共{' '}
+                        {filteredCategoryRoots.length} 部
+                        {categoryOnlyUnwatched ? '（仅未看）' : ''}
+                      </h2>
+                      <span className="text-[11px] font-bold text-white/65">按{currentSortLabel}</span>
                     </div>
 
                     {roots.length === 0 ? (
@@ -1441,9 +2083,6 @@ export const HomePage: React.FC = () => {
                         <div className="text-sm font-extrabold text-white">
                           {anyScanning ? '正在自动扫描 /我的备份 下的视频文件夹…' : '暂未在 /我的备份 发现视频文件夹'}
                         </div>
-                        <p className="text-xs font-bold text-white/75 max-w-sm leading-relaxed">
-                          将剧集或综艺文件夹放在天翼云盘 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/</code> 目录下（例如 <code className="rounded bg-white/15 px-1.5 py-0.5 text-white">/我的备份/monitoring</code>），系统会自动识别并展示。
-                        </p>
                         <button
                           type="button"
                           data-tv-focusable="true"
@@ -1455,6 +2094,24 @@ export const HomePage: React.FC = () => {
                           {anyScanning ? '扫描中…' : '重新扫描 /我的备份'}
                         </button>
                       </div>
+                    ) : filteredCategoryRoots.length === 0 ? (
+                      <div className="bistro-card p-8 flex flex-col items-center text-center gap-2.5">
+                        <div className="text-sm font-extrabold text-white">当前筛选条件下暂无影片</div>
+                        <div className="text-xs font-bold text-white/65">
+                          可关闭「仅看未看」或切换其他分类查看全部片库。
+                        </div>
+                        <button
+                          type="button"
+                          data-tv-focusable="true"
+                          onClick={() => {
+                            setCategoryFilter('all');
+                            setCategoryOnlyUnwatched(false);
+                          }}
+                          className="bistro-btn-soft mt-1 px-4 py-2 text-xs font-extrabold"
+                        >
+                          查看全部影片
+                        </button>
+                      </div>
                     ) : (
                       <div
                         className={
@@ -1463,10 +2120,12 @@ export const HomePage: React.FC = () => {
                             : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 md:gap-4'
                         }
                       >
-                        {roots.map((root) => {
+                        {filteredCategoryRoots.map((root) => {
                           const show = shows[root.id];
                           const scanning = Boolean(scanningIds[root.id]);
                           const { primary: displayTitle, secondary: subTitle } = getShowDisplayTitles(root.name, show?.meta);
+                          const cat = showCategoryMap[root.id] || 'other';
+                          const showCatBadge = categoryFilter === 'all' && activeCategoryCount > 1;
                           const focusKey = `show:${root.id}`;
                           const openShow = () => openFromHome(focusKey, { name: 'show', rootId: root.id });
                           return (
@@ -1480,7 +2139,14 @@ export const HomePage: React.FC = () => {
                               data-tv-focusable="true"
                               onClick={openShow}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Select' || e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66) {
+                                if (
+                                  e.key === 'Enter' ||
+                                  e.key === ' ' ||
+                                  e.key === 'Select' ||
+                                  e.keyCode === 13 ||
+                                  e.keyCode === 23 ||
+                                  e.keyCode === 66
+                                ) {
                                   e.preventDefault();
                                   openShow();
                                 }
@@ -1492,7 +2158,7 @@ export const HomePage: React.FC = () => {
                               <div
                                 data-force-dark="true"
                                 className={`relative w-full overflow-hidden bg-[#141F2C] ${
-                                  isTv ? 'h-36' : 'h-48 sm:h-52'
+                                  isTv ? 'h-40' : 'h-48 sm:h-52'
                                 }`}
                               >
                                 <CloudImage
@@ -1509,12 +2175,21 @@ export const HomePage: React.FC = () => {
                                 />
                                 <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/75 to-transparent" />
 
-                                {show?.meta.rating && (
-                                  <span className="absolute left-2 top-2 rounded-lg bg-[#2E9E6B] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow tabular-nums">
-                                    {show.meta.ratingSource?.toLowerCase() === 'douban' ? '豆 ' : '★ '}
-                                    {show.meta.rating.toFixed(1)}
-                                  </span>
-                                )}
+                                <div className="absolute left-2 top-2 flex items-center gap-1.5">
+                                  {show?.meta.rating && (
+                                    <span className="rounded-lg bg-[#2E9E6B] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow tabular-nums">
+                                      {show.meta.ratingSource?.toLowerCase() === 'douban' ? '豆 ' : '★ '}
+                                      {show.meta.rating.toFixed(1)}
+                                    </span>
+                                  )}
+                                  {showCatBadge && (
+                                    <span
+                                      className={`rounded-lg px-1.5 py-0.5 text-[10px] font-extrabold shadow ${getCategoryBadgeClass(cat)}`}
+                                    >
+                                      {getShowCategoryLabel(cat)}
+                                    </span>
+                                  )}
+                                </div>
 
                                 {scanning ? (
                                   <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
@@ -1523,8 +2198,9 @@ export const HomePage: React.FC = () => {
                                 ) : (
                                   show && (
                                     <span className="absolute right-2 bottom-2 rounded-lg bg-black/70 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
-                                      {show.seasons.length > 0 ? `${show.seasons.length} 季 · ` : ''}
-                                      {show.episodeCount} 集
+                                      {cat === 'movie' && show.episodeCount === 1
+                                        ? '电影'
+                                        : `${show.seasons.length > 0 ? `${show.seasons.length} 季 · ` : ''}${show.episodeCount} 集`}
                                     </span>
                                   )
                                 )}

@@ -3,6 +3,7 @@ import {
   Award,
   Calendar,
   Check,
+  ChevronDown,
   ChevronLeft,
   Dices,
   Eye,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Sparkles,
   Star,
+  Tag,
   User,
   X,
 } from 'lucide-react';
@@ -35,7 +37,13 @@ import {
   getOtherFamilyStatusForEpisode,
   isGodEpisodeReview,
 } from '../engine/familySocialService';
-import { getShowDisplayTitles, isEpisodeWatched } from '../engine/library';
+import {
+  SHOW_CATEGORIES,
+  getShowCategoryLabel,
+  getShowDisplayTitles,
+  isEpisodeWatched,
+  resolveShowCategory,
+} from '../engine/library';
 import { formatDuration, formatProgressDurationPair } from '../engine/progressService';
 import { searchShowEpisodes } from '../engine/search';
 import { focusAndSmoothScrollToTop } from '../engine/tvNavigation';
@@ -57,6 +65,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     progressMap,
     familySocial,
     familyMembers,
+    setShowCategoryOverride,
     navigate,
     goBack,
     saveShowReturnState,
@@ -85,6 +94,7 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
     return Boolean(snap?.pendingRestore && snap.momentsOpen);
   });
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [epSearchQuery, setEpSearchQuery] = useState(() => {
     const snap = peekShowReturnState(rootId);
     return snap?.pendingRestore ? snap.epSearchQuery : '';
@@ -566,6 +576,8 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
         val: meta.rating.toFixed(1),
       }
     : null;
+  const currentCategory = resolveShowCategory(root, show, familySocial.categoryOverrides);
+  const hasManualCategory = Boolean(familySocial.categoryOverrides?.[root.id]);
 
   return (
     <div className={`min-h-screen relative text-white ${isTv ? 'pb-16' : 'pb-28 md:pb-14'}`}>
@@ -694,9 +706,21 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                 )}
               </div>
 
-              {meta?.genres && meta.genres.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  {meta.genres.slice(0, 4).map((g) => (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  data-tv-focusable="true"
+                  onClick={() => setCategoryPickerOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-sky-300/45 px-3 py-0.5 text-[11px] font-extrabold text-sky-200 hover:bg-sky-400/20 cursor-pointer transition-colors"
+                  style={{ backgroundColor: 'rgba(56, 189, 248, 0.14)' }}
+                  title="点击切换该片源的分类标签"
+                >
+                  <Tag className="h-3 w-3 shrink-0" />
+                  <span>分类：{getShowCategoryLabel(currentCategory)}</span>
+                  <ChevronDown className={`h-3 w-3 transition-transform ${categoryPickerOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {meta?.genres &&
+                  meta.genres.slice(0, 4).map((g) => (
                     <span
                       key={g}
                       className="rounded-full border border-white/35 px-3 py-0.5 text-[11px] font-bold text-white/95"
@@ -705,6 +729,48 @@ export const ShowDetailPage: React.FC<ShowDetailPageProps> = ({ rootId }) => {
                       {g}
                     </span>
                   ))}
+              </div>
+
+              {categoryPickerOpen && (
+                <div
+                  data-tv-row="true"
+                  className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/20 p-2 backdrop-blur-md"
+                  style={{ backgroundColor: 'rgba(13, 22, 34, 0.78)' }}
+                >
+                  {SHOW_CATEGORIES.map((opt) => {
+                    const active = currentCategory === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-tv-focusable="true"
+                        onClick={() => {
+                          setShowCategoryOverride(root.id, opt.id);
+                          setCategoryPickerOpen(false);
+                        }}
+                        className={`rounded-full px-3 py-1 text-[11px] font-extrabold cursor-pointer transition-colors border ${
+                          active
+                            ? 'bg-sky-400 text-[#061B2D] border-sky-200'
+                            : 'bg-white/10 text-white/85 border-white/15 hover:bg-white/18'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                  {hasManualCategory && (
+                    <button
+                      type="button"
+                      data-tv-focusable="true"
+                      onClick={() => {
+                        setShowCategoryOverride(root.id, null);
+                        setCategoryPickerOpen(false);
+                      }}
+                      className="rounded-full px-2.5 py-1 text-[10.5px] font-bold text-white/70 hover:text-white border border-white/15 bg-white/6 cursor-pointer"
+                    >
+                      恢复自动
+                    </button>
+                  )}
                 </div>
               )}
             </div>

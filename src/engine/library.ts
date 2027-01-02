@@ -1,4 +1,16 @@
-import type { Actor, CloudFile, CloudFolder, Episode, LibraryRoot, Season, ShowData, ShowMeta } from '../types';
+import type {
+  Actor,
+  CloudFile,
+  CloudFolder,
+  Episode,
+  LibraryRoot,
+  PlaybackProgress,
+  Season,
+  ShowCategory,
+  ShowCategoryOverride,
+  ShowData,
+  ShowMeta,
+} from '../types';
 
 export const VIDEO_EXT = /\.(mp4|m4v|mkv|mov|ts|m2ts|mts|webm|avi|flv|f4v|rmvb|rm|wmv|mpg|mpeg|vob|3gp|ogv)$/i;
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
@@ -163,6 +175,7 @@ export function parseShowNfo(xml: string): ShowMeta {
       return textOf(el);
     };
 
+    meta.mediaType = root.tagName.toLowerCase() === 'movie' ? 'movie' : 'tvshow';
     meta.title = textOf(firstChild('title'));
     meta.originalTitle = textOf(firstChild('originaltitle'));
     meta.plot = textOf(firstChild('plot')) || textOf(firstChild('outline'));
@@ -373,7 +386,7 @@ export function sortEpisodes(eps: Episode[]): Episode[] {
 }
 
 const META_NAMES = {
-  nfo: /^tvshow\.nfo$/i,
+  nfo: /^(tvshow|movie)\.nfo$/i,
   durations: /^durations\.json$/i,
   poster: /^(poster|folder|cover)\.(jpe?g|png|webp)$/i,
   fanart: /^(fanart|backdrop|background|banner)\.(jpe?g|png|webp)$/i,
@@ -547,7 +560,12 @@ export async function scanShow(
     };
   }
 
-  const nfoFile = top.files.find((f) => META_NAMES.nfo.test(f.name));
+  const directVideos = top.files.filter((f) => VIDEO_EXT.test(f.name));
+  let nfoFile = top.files.find((f) => META_NAMES.nfo.test(f.name));
+  if (!nfoFile && directVideos.length === 1) {
+    const vidBase = baseName(directVideos[0].name).toLowerCase();
+    nfoFile = top.files.find((f) => /\.nfo$/i.test(f.name) && baseName(f.name).toLowerCase() === vidBase);
+  }
   const durationsFile = top.files.find((f) => META_NAMES.durations.test(f.name));
   const posterFile = top.files.find((f) => META_NAMES.poster.test(f.name));
   const fanartFile = top.files.find((f) => META_NAMES.fanart.test(f.name));
@@ -810,6 +828,157 @@ export function isEpisodeWatched(prog?: { finished?: boolean; position: number; 
   if (!prog) return false;
   if (prog.finished) return true;
   return prog.duration > 60 && prog.position / prog.duration >= 0.95;
+}
+
+// ---------------- 影片品类自动归类（目录结构 + NFO + 结构兜底 + 人工覆盖） ----------------
+
+export interface ShowCategoryOption {
+  id: ShowCategory;
+  label: string;
+}
+
+export const SHOW_CATEGORIES: ShowCategoryOption[] = [
+  { id: 'variety', label: '综艺' },
+  { id: 'movie', label: '电影' },
+  { id: 'drama', label: '剧集' },
+  { id: 'anime', label: '动漫' },
+  { id: 'documentary', label: '纪录片' },
+  { id: 'other', label: '其他' },
+];
+
+const CATEGORY_LABEL_MAP: Record<ShowCategory, string> = {
+  variety: '综艺',
+  movie: '电影',
+  drama: '剧集',
+  anime: '动漫',
+  documentary: '纪录片',
+  other: '其他',
+};
+
+export function getShowCategoryLabel(cat: ShowCategory): string {
+  return CATEGORY_LABEL_MAP[cat] || '其他';
+}
+
+const PATH_MOVIE_RE = /(电影|影片|影院|剧场版|movies?|films?|cinema)/i;
+const PATH_VARIETY_RE = /(综艺|真人秀|脱口秀|日综|韩综|美综|variety|reality)/i;
+const PATH_DRAMA_RE = /(剧集|电视剧|连续剧|日剧|美剧|韩剧|英剧|国产剧|陆剧|港剧|台剧|网剧|drama|series|tv\s*shows?)/i;
+const PATH_ANIME_RE = /(动漫|动画|番剧|国漫|日漫|anime|animation|cartoon)/i;
+const PATH_DOC_RE = /(纪录片|记录片|纪录|documentar)/i;
+
+const KNOWN_VARIETY_NAME_RE =
+  /^(monitoring|suiyoubi|dokkiri_?gp|itteq|getsuyou|kakuzuke|tosochu|damasareta)$/i;
+const KNOWN_VARIETY_TITLE_RE =
+  /(人类观察|星期三的\s*downtown|水曜日のダウンタウン|整人\s*gp|世界尽头\s*q|月曜夜未央|艺人等级鉴定|全员逃走中|整人大赏|绝对不准笑|男女纠察队)/i;
+
+function matchCategoryByText(text: string): ShowCategory | null {
+  if (!text) return null;
+  if (PATH_VARIETY_RE.test(text)) return 'variety';
+  if (PATH_DOC_RE.test(text)) return 'documentary';
+  if (PATH_ANIME_RE.test(text)) return 'anime';
+  if (PATH_MOVIE_RE.test(text)) return 'movie';
+  if (PATH_DRAMA_RE.test(text)) return 'drama';
+  return null;
+}
+
+/**
+ * 自动推断单部影视所属品类（不含手动覆盖）：
+ * 1. 云盘父目录名（如 /我的备份/电影/星际穿越、/我的备份/日剧/重启人生）
+ * 2. 内置常见综艺目录/标题快速识别（兼容平铺在 /我的备份/ 下的历史综艺）
+ * 3. NFO 根节点 <movie> 标记与 <genre> 标签
+ * 4. 文件数与季目录结构兜底（单视频长片自动归入电影）
+ */
+export function inferShowCategoryAuto(root: LibraryRoot, show?: ShowData): ShowCategory {
+  // 1. 检查云盘父目录段（忽略 /我的备份 与最末级影片自身目录）
+  const segs = (root.path || '')
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parentSegs = segs.slice(0, Math.max(0, segs.length - 1)).filter((s) => s !== DEFAULT_BACKUP_FOLDER_NAME);
+  for (let i = parentSegs.length - 1; i >= 0; i--) {
+    const matched = matchCategoryByText(parentSegs[i]);
+    if (matched) return matched;
+  }
+
+  // 2. 兼容现有平铺目录的经典日综
+  const nameRaw = (root.name || '').trim();
+  const titleRaw = (show?.meta?.title || '').trim();
+  if (KNOWN_VARIETY_NAME_RE.test(nameRaw) || KNOWN_VARIETY_TITLE_RE.test(nameRaw) || KNOWN_VARIETY_TITLE_RE.test(titleRaw)) {
+    return 'variety';
+  }
+
+  // 3. NFO 元数据判断
+  if (show?.meta?.mediaType === 'movie') return 'movie';
+  const genresJoined = (show?.meta?.genres || []).join(' ');
+  const byGenre = matchCategoryByText(genresJoined);
+  if (byGenre) return byGenre;
+
+  // 4. 目录自身名称提示
+  if (/(电影|剧场版|movie|film)/i.test(nameRaw) || /(电影|剧场版)/i.test(titleRaw)) {
+    return 'movie';
+  }
+  if (/(纪录片|记录片)/i.test(nameRaw) || /(纪录片|记录片)/i.test(titleRaw)) {
+    return 'documentary';
+  }
+
+  // 5. 结构兜底：单集独立长片（>= 45 分钟或 >= 500 MB 且无剧集编号特征）视为电影
+  if (show && show.episodeCount === 1 && show.seasons.length <= 1) {
+    const ep = show.seasons[0]?.episodes[0];
+    const looksLikeEpisode = ep ? /(?:s\d{1,2}e\d{1,3}|第\s*\d+\s*[集话期]|ep?\s*\d{2,}|\d{8})/i.test(ep.fileName) : false;
+    const isLongOrLarge = Boolean(ep && ((ep.duration || 0) >= 2700 || (ep.size || 0) >= 500 * 1024 * 1024));
+    if (isLongOrLarge && !looksLikeEpisode) return 'movie';
+  }
+
+  // 多季或年份季（2020..2027）且含喜剧/搞笑等倾向综艺或剧集
+  if (show && show.episodeCount > 1) {
+    const allYearSeasons =
+      show.seasons.length >= 2 && show.seasons.every((s) => /^(19|20)\d{2}$/.test(s.label.trim()));
+    if (allYearSeasons && /(喜剧|搞笑|脱口|娱乐|comedy)/i.test(genresJoined)) {
+      return 'variety';
+    }
+    return 'drama';
+  }
+
+  return 'other';
+}
+
+export function resolveShowCategory(
+  root: LibraryRoot,
+  show?: ShowData,
+  overrides?: Record<string, ShowCategoryOverride>
+): ShowCategory {
+  const ov = overrides?.[root.id]?.category;
+  if (ov && ov in CATEGORY_LABEL_MAP) return ov;
+  return inferShowCategoryAuto(root, show);
+}
+
+/** 计算某部片源的“最近活跃/更新时间戳”，供分类页「最近更新」排序 */
+export function getShowLatestActivityTs(show?: ShowData): number {
+  if (!show) return 0;
+  let best = 0;
+  for (const s of show.seasons) {
+    for (const ep of s.episodes) {
+      if (ep.addedAt && ep.addedAt > best) best = ep.addedAt;
+      if (ep.date) {
+        const ts = Date.parse(`${ep.date}T00:00:00Z`);
+        if (Number.isFinite(ts) && ts > best) best = ts;
+      }
+    }
+  }
+  return best || show.scannedAt || 0;
+}
+
+/** 判断某部片源是否还有未看完的剧集（用于分类页「仅看未看」筛选） */
+export function isShowUnwatched(
+  show: ShowData | undefined,
+  progressMap: Record<string, PlaybackProgress>
+): boolean {
+  if (!show || show.episodeCount <= 0) return true;
+  for (const s of show.seasons) {
+    for (const ep of s.episodes) {
+      if (!isEpisodeWatched(progressMap[ep.fileId])) return true;
+    }
+  }
+  return false;
 }
 
 export const DEFAULT_BACKUP_FOLDER_NAME = '我的备份';

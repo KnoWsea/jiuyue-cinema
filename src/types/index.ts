@@ -35,9 +35,19 @@ export interface Actor {
   thumbFileId?: string; // 云盘里 .actors/ 下的图片
 }
 
+export type ShowCategory = 'variety' | 'movie' | 'drama' | 'anime' | 'documentary' | 'other';
+export type ShowCategoryFilter = 'all' | ShowCategory;
+export type CategorySortMode = 'recent' | 'rating' | 'episodes';
+
+export interface ShowCategoryOverride {
+  category: ShowCategory;
+  updatedAt: number;
+}
+
 export interface ShowMeta {
   title?: string;
   originalTitle?: string;
+  mediaType?: 'movie' | 'tvshow';
   plot?: string;
   rating?: number;
   ratingSource?: string; // douban / imdb / tmdb
@@ -222,6 +232,7 @@ export interface FamilySocialData {
   reviews: Record<string, EpisodeReview>; // key = `${authorKey}:${fileId}`
   playlists?: FamilyPlaylist[];
   profiles?: Record<string, MemberMascotProfile>; // key = usernameKey
+  categoryOverrides?: Record<string, ShowCategoryOverride>; // key = rootId
 }
 
 export interface FamilyMemberProgress {

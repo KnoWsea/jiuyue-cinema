@@ -57,6 +57,7 @@ import {
   DEFAULT_BACKUP_FOLDER_NAME,
   createCachedListFn,
   discoverBackupVideoRoots,
+  getShowCategoryLabel,
   scanShow,
   type ListFn,
 } from '../engine/library';
@@ -80,6 +81,7 @@ import {
 } from '../engine/discoveryEngine';
 import type { RemoteCommandPayload } from '../engine/remoteControlService';
 import type {
+  CategorySortMode,
   CinemaAuthSession,
   CinemaPrefs,
   CinemaSyncConfig,
@@ -94,6 +96,8 @@ import type {
   PlaybackProgress,
   PlaylistEpisodeRef,
   Route,
+  ShowCategory,
+  ShowCategoryFilter,
   ShowData,
   TvChannelId,
 } from '../types';
@@ -159,7 +163,7 @@ export interface CoverCacheJobState {
   allCached: boolean;
 }
 
-export type HomeSubTab = 'home' | 'series' | 'tv';
+export type HomeSubTab = 'home' | 'category' | 'series' | 'tv';
 
 export interface HomeReturnModalSnapshot {
   kind: 'universe' | 'playlist' | 'subtitle';
@@ -174,6 +178,9 @@ export interface HomeReturnSnapshot {
   searchQuery: string;
   focusKey: string;
   subTab?: HomeSubTab;
+  categoryFilter?: ShowCategoryFilter;
+  categorySort?: CategorySortMode;
+  categoryOnlyUnwatched?: boolean;
   modal?: HomeReturnModalSnapshot | null;
   pendingRestore: boolean;
 }
@@ -204,6 +211,9 @@ interface CinemaContextValue {
     searchQuery?: string;
     focusKey?: string;
     subTab?: HomeSubTab;
+    categoryFilter?: ShowCategoryFilter;
+    categorySort?: CategorySortMode;
+    categoryOnlyUnwatched?: boolean;
     modal?: HomeReturnModalSnapshot | null;
   }) => void;
   peekHomeReturnState: () => HomeReturnSnapshot | null;
@@ -282,6 +292,7 @@ interface CinemaContextValue {
   deleteFamilyPlaylist: (playlistId: string) => void;
   toggleEpisodeInPlaylist: (playlistId: string, ref: PlaylistEpisodeRef) => boolean;
   setEquippedMascotOutfit: (outfitId: MascotOutfitId) => void;
+  setShowCategoryOverride: (rootId: string, category: ShowCategory | null) => void;
   openTvChannel: (channelId: TvChannelId) => void;
   openPlaylistPlayback: (title: string, items: PlaylistEpisodeRef[], startIndex?: number) => void;
   syncFamilyDataNow: (force?: boolean) => Promise<void>;
@@ -686,6 +697,9 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       searchQuery?: string;
       focusKey?: string;
       subTab?: HomeSubTab;
+      categoryFilter?: ShowCategoryFilter;
+      categorySort?: CategorySortMode;
+      categoryOnlyUnwatched?: boolean;
       modal?: HomeReturnModalSnapshot | null;
     }) => {
       const sy =
@@ -697,6 +711,10 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchQuery: patch.searchQuery ?? homeReturnRef.current?.searchQuery ?? '',
         focusKey: patch.focusKey ?? homeReturnRef.current?.focusKey ?? '',
         subTab: patch.subTab ?? homeReturnRef.current?.subTab ?? 'home',
+        categoryFilter: patch.categoryFilter ?? homeReturnRef.current?.categoryFilter ?? 'all',
+        categorySort: patch.categorySort ?? homeReturnRef.current?.categorySort ?? 'recent',
+        categoryOnlyUnwatched:
+          patch.categoryOnlyUnwatched ?? homeReturnRef.current?.categoryOnlyUnwatched ?? false,
         modal: patch.modal === undefined ? null : patch.modal,
         pendingRestore: true,
       };
@@ -1677,6 +1695,29 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushFamilySocialSoon]
   );
 
+  const setShowCategoryOverride = useCallback(
+    (rootId: string, category: ShowCategory | null) => {
+      const cur = familySocialRef.current;
+      const nextMap = { ...(cur.categoryOverrides || {}) };
+      if (category === null) {
+        delete nextMap[rootId];
+      } else {
+        nextMap[rootId] = { category, updatedAt: Date.now() };
+      }
+      const next: FamilySocialData = {
+        ...cur,
+        updatedAt: Date.now(),
+        categoryOverrides: nextMap,
+      };
+      familySocialRef.current = next;
+      setFamilySocial(next);
+      saveLocalFamilySocial(next);
+      pushFamilySocialSoon();
+      showToast(category ? `已归类为「${getShowCategoryLabel(category)}」` : '已恢复自动识别分类');
+    },
+    [pushFamilySocialSoon, showToast]
+  );
+
   const openTvChannel = useCallback(
     (channelId: TvChannelId) => {
       const queue = buildTvChannelQueue(
@@ -2459,6 +2500,7 @@ export const CinemaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     deleteFamilyPlaylist,
     toggleEpisodeInPlaylist,
     setEquippedMascotOutfit,
+    setShowCategoryOverride,
     openTvChannel,
     openPlaylistPlayback,
     syncFamilyDataNow,

@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复安卓打开 MKV/杜比影片卡在暂停态、必须手点「杜比增强」才开播的问题（v2.4.2）"
+        title = "全新顶部 4 分页（首页/分类/系列/电视台）+ 电影/综艺平铺筛选与多维排序（v2.5.0）"
         notes = [
-            "根治首播卡暂停：修复 PlayerPage 卸载清理副作用误依赖 persistProgress，导致首次收到 loadedmetadata（更新总时长）时误调 NativePlayer.stop() 清空播放列表并卡在暂停态的问题",
-            "一次性稳定挂载 NativePlayer 事件监听并在 load() 前等待就绪，彻底杜绝首帧/播放状态事件丢包；播放键兜底检查并在未加载时自动续载开播",
-            "优化「杜比增强 / 自动解码」按钮状态显示与切换逻辑，现打开 MKV/杜比影片零点击自动秒播（v2.4.1 安装包免重装热更直达）",
+            "首页升级为顶部 4 分页（首页 / 分类 / 系列 / 电视台），支持左右滑动切换；首页聚焦下饭抽一集、继续观看与最新入库，分类页独占整屏平铺全部/综艺/电影/剧集/动漫/纪录片",
+            "自动识别云盘目录与 NFO（兼容 movie.nfo 与现有平铺目录），支持按最近更新/评分最高/集数最多排序及「仅看未看」过滤，详情页可一键改分类并跨设备云同步",
+            "进出详情页自动记忆当前分页、选中分类、排序与滚动位置；v2.4.1 安装包支持免重装热更新直达",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +171,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪 TV 版打开 MKV/杜比影片首次卡暂停、需手动点「杜比增强」才开播的问题（v2.4.2）"
+        title = "投影仪 TV 端极简居中 4 分页影院顶栏 +「分类」正下方平铺胶囊筛选（v2.5.0）"
         notes = [
-            "修复首次加载元数据触发副作用误停原生播放器的问题，打开 MKV/杜比影片自动直接起播，无需再手动点击「杜比增强」",
-            "一次性稳定挂载原生播放器事件监听器并优化解码模式切换，v2.4.1 安装包支持免重装热更新",
+            "重构投影仪顶栏为 1 行三区悬浮影院布局：左品牌与天翼有效期、中 4 大主频道胶囊（首页/分类/系列/电视台）、右轻量工具图标；点放大镜才展开搜索，日常遥控器向下选片零误触输入法",
+            "「分类」页在按钮正下方展开带指向尖角的平铺分类托盘（全部/综艺/电影/剧集/动漫 + 循环排序 + 仅看未看），下方保持满宽 4 列大海报墙",
+            "支持云盘目录与 NFO 自动分类、详情页手动一键改分类跨端同步，并记住返回后的分类与焦点卡片；v2.4.1 安装包免重装热更直达",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
