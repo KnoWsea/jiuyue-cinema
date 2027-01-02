@@ -35,7 +35,9 @@ export interface NativePlayerEventPayload {
     | 'ended'
     | 'error'
     | 'tracks'
-    | 'cue';
+    | 'cue'
+    | 'videosize'
+    | 'renderedFirstFrame';
   currentTime?: number;
   duration?: number;
   bufferedEnd?: number;

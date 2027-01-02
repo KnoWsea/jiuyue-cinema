@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -75,7 +76,15 @@ public class MainActivity extends BridgeActivity {
             if (webView == null || !(webView.getParent() instanceof ViewGroup)) return;
             ViewGroup parent = (ViewGroup) webView.getParent();
 
-            PlayerView pv = new PlayerView(this);
+            if (nativePlayerView != null && nativePlayerView.getParent() == parent) {
+                ensurePlayerViewBelowWebView(parent, nativePlayerView, webView);
+                return;
+            }
+
+            // 通过 XML 显式以 surface_type="texture_view" 实例化 PlayerView：
+            // 彻底规避小米/华为/OPPO/投影仪 ROM 上 SurfaceView 挖洞被 WebView GPU 合成层遮挡的问题，且完美兼容截屏与画中画
+            PlayerView pv = (PlayerView) LayoutInflater.from(this)
+                .inflate(R.layout.native_player_view, parent, false);
             pv.setUseController(false);
             pv.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
             pv.setShutterBackgroundColor(Color.BLACK);
@@ -92,6 +101,26 @@ public class MainActivity extends BridgeActivity {
             );
             parent.addView(pv, 0, lp);
             nativePlayerView = pv;
+            ensurePlayerViewBelowWebView(parent, pv, webView);
+        } catch (Exception ignored) {}
+    }
+
+    private void ensurePlayerViewBelowWebView(ViewGroup parent, PlayerView pv, WebView webView) {
+        try {
+            int pvIdx = parent.indexOfChild(pv);
+            int wvIdx = parent.indexOfChild(webView);
+            if (pvIdx < 0) {
+                parent.addView(pv, 0, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+            } else if (wvIdx >= 0 && pvIdx > wvIdx) {
+                parent.removeView(pv);
+                parent.addView(pv, 0, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+            }
         } catch (Exception ignored) {}
     }
 
@@ -113,16 +142,22 @@ public class MainActivity extends BridgeActivity {
                     : null;
 
                 if (visible) {
+                    if (parent != null && pv != null && webView != null) {
+                        ensurePlayerViewBelowWebView(parent, pv, webView);
+                    }
+                    getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+                    getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+                    if (parent != null) {
+                        parent.setBackground(null);
+                        parent.setBackgroundColor(Color.TRANSPARENT);
+                    }
                     if (pv != null) {
                         pv.setVisibility(View.VISIBLE);
                     }
-                    if (parent != null) {
-                        parent.setBackgroundColor(Color.TRANSPARENT);
-                    }
                     if (webView != null) {
+                        webView.setBackground(null);
                         webView.setBackgroundColor(Color.TRANSPARENT);
                     }
-                    getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
                 } else {
                     if (pv != null) {
                         pv.setPlayer(null);

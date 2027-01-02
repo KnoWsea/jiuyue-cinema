@@ -77,16 +77,6 @@ body {
   overflow-x: hidden;
 }
 
-/* Android 原生 Media3 ExoPlayer 位于 WebView 下层时，确保根容器透明以完整露出原生视频画面 */
-html.native-video-active,
-html.native-video-active body,
-html.native-video-active #root,
-html.native-video-active .player-root-container {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-}
-
 .bg-cinema-paper {
   background-color: #101A26;
   background-image:
@@ -824,4 +814,25 @@ html.theme-light [data-force-dark="true"] .cinema-modal-surface {
   background-color: rgba(15, 24, 38, 0.97) !important;
   border-color: rgba(255, 255, 255, 0.20) !important;
   color: #FFFFFF !important;
+}
+
+/* ==================== Android 原生 Media3 TextureView 底层透传（最高优先级，覆盖深浅双主题与全部壳层背景） ==================== */
+html.native-video-active,
+html.native-video-active.theme-light,
+html.native-video-active body,
+html.native-video-active.theme-light body,
+html.native-video-active body::before,
+html.native-video-active body::after,
+html.native-video-active #root,
+html.native-video-active.theme-light #root,
+html.native-video-active #root > *,
+html.native-video-active .app-shell-root,
+html.native-video-active .bg-cinema-paper,
+html.native-video-active.theme-light .bg-cinema-paper,
+html.native-video-active main,
+html.native-video-active main > [data-force-dark="true"],
+html.native-video-active .player-root-container {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }

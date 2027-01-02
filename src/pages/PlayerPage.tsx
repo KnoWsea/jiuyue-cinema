@@ -369,7 +369,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   const nativeCurrentTimeRef = useRef<number>(0);
   const nativeDurationRef = useRef<number>(0);
   const nativePausedRef = useRef<boolean>(true);
-  const nativeVideoDimsRef = useRef<{ w: number; h: number }>({ w: 16, h: 9 });
+  const nativeVideoDimsRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const nativeFirstFrameRenderedRef = useRef<boolean>(false);
+  const nativePlayStartMsRef = useRef<number>(0);
+  const nativeNoVideoWarnedRef = useRef<boolean>(false);
   const enhancedFallbackEpisodeRef = useRef<string>('');
   const html5PlaySinceMsRef = useRef<number>(0);
   const loadGenRef = useRef<number>(0);
@@ -870,6 +873,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         setPlaybackBackend('android-native');
         nativeCurrentTimeRef.current = safeStart;
         nativePausedRef.current = false;
+        nativeVideoDimsRef.current = { w: 0, h: 0 };
+        nativeFirstFrameRenderedRef.current = false;
+        nativePlayStartMsRef.current = 0;
+        nativeNoVideoWarnedRef.current = false;
         setCurrentTime(safeStart);
         setLoading(true);
         setFirstFrameReady(false);
@@ -1163,10 +1170,33 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
             setSubEnabled(true);
           }
         }
+      } else if (ev.type === 'videosize') {
+        if (ev.videoWidth && ev.videoHeight) {
+          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+        }
+      } else if (ev.type === 'renderedFirstFrame') {
+        nativeFirstFrameRenderedRef.current = true;
+        if (ev.videoWidth && ev.videoHeight) {
+          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+        }
+        setFirstFrameReady(true);
+        setLoading(false);
       } else if (ev.type === 'timeupdate') {
         const cur = Number(ev.currentTime) || 0;
         const dur = Number(ev.duration) || nativeDurationRef.current || 0;
         nativeCurrentTimeRef.current = cur;
+        if (!nativePausedRef.current) {
+          if (nativePlayStartMsRef.current === 0) nativePlayStartMsRef.current = Date.now();
+          if (
+            !nativeNoVideoWarnedRef.current &&
+            !nativeFirstFrameRenderedRef.current &&
+            nativeVideoDimsRef.current.w === 0 &&
+            Date.now() - nativePlayStartMsRef.current >= 4500
+          ) {
+            nativeNoVideoWarnedRef.current = true;
+            showToast('视频画面未输出（当前设备解码器可能暂不支持此超高分辨率/10-bit 轨道）');
+          }
+        }
         if (dur > 0) {
           nativeDurationRef.current = dur;
           setDuration(dur);
@@ -2959,6 +2989,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         preload="auto"
         playsInline
         autoPlay
+        style={playbackBackend === 'android-native' ? { display: 'none' } : undefined}
         className={`h-full w-full bg-black object-contain ${
           playbackBackend === 'android-native' ? 'hidden' : ''
         }`}
@@ -3230,12 +3261,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         </div>
       )}
 
-      {/* 首帧出画前的全屏剧集封面背景（彻底取代 WebView 灰圆默认播放图标，首帧解码后平滑淡出） */}
-      {!error && (
+      {/* 首帧出画前的全屏剧集封面背景（首帧解码后直接卸载，彻底释放合成层绝不遮挡原生视频画面） */}
+      {!error && !firstFrameReady && (
         <div
-          className={`pointer-events-none absolute inset-0 z-10 overflow-hidden bg-black transition-opacity duration-200 ${
-            firstFrameReady ? 'opacity-0' : 'opacity-100'
-          }`}
+          className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-black"
         >
           <CloudImage
             fileId={episode.coverFileId || show.fanartFileId || show.posterFileId}

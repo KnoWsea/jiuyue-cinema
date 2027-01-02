@@ -76,14 +76,16 @@ const MainShell: React.FC = () => {
     ? resolvedTheme === 'light'
       ? 'bg-[#F5F2EC]'
       : 'bg-[#04060b]'
-    : showAuthGate
-      ? 'bg-cinema-paper'
-      : isShowDetail
-        ? 'bg-[#101A26]'
-        : 'bg-cinema-paper safe-top';
+    : isPlayer
+      ? 'bg-transparent'
+      : showAuthGate
+        ? 'bg-cinema-paper'
+        : isShowDetail
+          ? 'bg-[#101A26]'
+          : 'bg-cinema-paper safe-top';
 
   return (
-    <div className={`min-h-screen relative ${rootBgClass}`}>
+    <div className={`app-shell-root min-h-screen relative ${rootBgClass}`}>
       {splashState && (
         <OpeningCinemaSplash
           key="opening-cinema-splash"

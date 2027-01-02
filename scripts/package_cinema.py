@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "全端新增杜比音效（AC-3/E-AC-3/DTS/TrueHD）+ MKV + HEVC 10-bit + 内封字幕支持（v2.4.0）"
+        title = "修复安卓杜比/MKV 增强解码有声无画（背景层遮挡原生画面）问题（v2.4.1）"
         notes = [
-            "Android 端（手机 + 投影仪 TV）内置 Media3 ExoPlayer + FFmpeg 音频扩展内核，原生硬解视频 + 软解杜比 AC-3 / E-AC-3 / DTS / TrueHD 多声道混音出声，彻底告别杜比片源静音或无法播放",
-            "Windows 端本机流媒体代理新增 /probe、/transcode（自动探测 GPU 硬编 NVENC/AMF/QSV + libx264 兜底）与 /embedded-sub 接口，流畅解码 MKV / HEVC 10-bit 与杜比音轨并自动提取内封中文字幕",
-            "智能无缝切换：普通 H.264+AAC MP4 零回归直播；遇到 MKV/杜比/HEVC 或运行期检测到静音/解码错误自动切至增强解码，播放栏新增「解码模式」与「多音轨切换」按钮",
+            "彻底修复安卓端开启「杜比增强」播放 MKV/HEVC 10-bit 影片时只见深蓝渐变背景、看不到视频画面的问题：播放页移除外层 .bg-cinema-paper 渐变壳层，并覆盖深浅双主题全链路透明透传",
+            "Android Media3 PlayerView 改为 XML TextureView（app:surface_type=\"texture_view\"）并强制置于 WebView 下层 Z 序，彻底规避小米/华为/OPPO/投影仪 ROM 上 SurfaceView 挖洞被遮挡问题，同时支持截屏与画中画",
+            "新增首帧渲染回调与无画面诊断提示，首帧出画后自动卸载封面遮罩层并确保外挂 .srt 字幕与蓝边渲染完全正常",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "投影仪 TV 版内置 Media3 + FFmpeg 杜比解码引擎，全面支持 MKV / HEVC 10-bit 与内封字幕（v2.4.0）"
+        title = "修复投影仪 TV 版杜比/MKV 增强解码背景遮挡视频画面问题（v2.4.1）"
         notes = [
-            "内置 Media3 ExoPlayer + Jellyfin FFmpeg 音频扩展，全面支持 Dolby AC-3 / E-AC-3 / DTS / TrueHD 解码并强制 PCM 立体声下混，解决投影仪扬声器放杜比片源静音问题",
-            "完整支持 MKV 容器、HEVC 10-bit 硬解/软解兜底与内封 SRT/ASS 字幕直渲染，遥控器支持切换「杜比增强」解码模式与多音轨",
+            "修复开启杜比增强播放 MKV/HEVC 影片时壳层渐变背景遮挡原生画面的问题，并将 ExoPlayer 切换为 TextureView 渲染层以兼容各类安卓投影仪/电视 ROM",
+            "新增首帧渲染与视频尺寸事件，确保外挂字幕与遥控器 HUD 流畅叠加在视频画面之上",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

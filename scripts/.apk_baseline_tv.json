@@ -1,10 +1,10 @@
 {
-  "apkVersion": "2.4.0",
-  "apkVersionCode": 240,
+  "apkVersion": "2.4.1",
+  "apkVersionCode": 241,
   "files": {
-    "index.html": "b5fb89be228685ef62344ff792fd29093ac49a6602ac199cf2ab953574b0f3b1",
+    "index.html": "ed0938ee574b44bb72a551193ce79b589bf64762c07842794832340c88486c34",
     "manifest.webmanifest": "f52237c60df8379e1fb608fca296f1598ce166ac1953ac214397f136cec07c14",
-    "sw.js": "902efdb1c8b134d8df9d01692f65d958941ec99e21b8bd197cf3076e04f0a7a3",
+    "sw.js": "df01278708b9bd69ec558274a6ded1a487821e9155e8682ab67dbc895a0aae04",
     "art/series-animals.jpg": "fe7a19cd03a86e41d54361a95709d2d8d954f458e91e609428c83acbe4750552",
     "art/series-detective.jpg": "4d9af69ace1707e80e801693e3350637bcc00def33baf94e38401ba7ce2acf05",
     "art/series-disguise.jpg": "9e4e2ab6d4155f7b70932e8190cbbc4c18768b20078e00ca5d33f68e1f2edc76",
@@ -25,12 +25,12 @@
     "art/tv-monitoring.jpg": "7bedf9d1088bf8f25c25915393aec0e9abdc9371c857bd012912b7dee0cf3478",
     "art/tv-prank.jpg": "f86c13ce391d07d01a7f5cb4bf6785665ab1e0568a2acc96af70816aadcfaf2c",
     "art/tv-random.jpg": "6b79f5cf3c2254c193c4a8e14de27b9d8ff6e23056418bda134aadc7e6c5bd85",
-    "assets/index-B8HOIrOQ.css": "438451919add7a8c9165b8e5ec0e65ad080905cf4c5f756f9da6d2a6845716be",
-    "assets/index-legacy-CdqGiyqo.js": "202e4a1ad0d9cff2770320ab96915eabb3cb519e85137b39011915a0935fb7dd",
-    "assets/index-LoYyhwnf.js": "99c9794ae98b8df6adced86a4aee4af412f365a4f8fd3cc6828ff949b53b1285",
+    "assets/index-3h9wDPJv.css": "b01968bb9f07a4ca0ada28e07b6a2c12623a7621492d861e9fed56086d25e71f",
+    "assets/index-CJN4E84N.js": "d546c7f4f12b528b9229bdbba42a60f2188760d1df02ef715405936a453ee025",
+    "assets/index-legacy-DhBhck8z.js": "762b6e45b8fdbe86a22d3b18839fb85845fb0669216b8554a35273a5c77304e8",
     "assets/polyfills-B_z7TAT-.js": "033fc809c1b564cd440d4f1daf07a624badcabbd2d7eb4e6e801d8088991c224",
     "assets/polyfills-legacy-DqWJY9ZI.js": "03d52606b6026b1cdbd81b92e26b4196f151a7b84f6d7e5f0d5772b1a9def8e8",
-    "assets/web-C6sa3tG1.js": "abff29e9717cea4c5cf8a2ecf4c2b42244a5035245d8950a322fd4b3255b3eea",
-    "assets/web-legacy-D4QQOPyw.js": "51e0376cb2b8dda5779a0d6ef3e316519576f16fff31330fe73753f126ff003b"
+    "assets/web-DVGX_jW5.js": "6bb99e33129f428d53785795deee13954422a9a935c7a6d5e59c8f1dde5f9d08",
+    "assets/web-legacy-C8Xm5y7I.js": "ebb44ae424a424985c4ceaab4e2c67e6157bb6fda28d181d84b61e844fd87687"
   }
 }

@@ -167,9 +167,28 @@ public class NativePlayerPlugin extends Plugin {
 
         @Override
         public void onVideoSizeChanged(@NonNull VideoSize videoSize) {
-            if (videoSize.width > 0 && videoSize.height > 0 && metadataEmitted) {
-                emitLoadedMetadata();
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                JSObject ev = new JSObject();
+                ev.put("type", "videosize");
+                ev.put("videoWidth", videoSize.width);
+                ev.put("videoHeight", videoSize.height);
+                notifyListeners("nativePlayerEvent", ev);
+                if (metadataEmitted) {
+                    emitLoadedMetadata();
+                }
             }
+        }
+
+        @Override
+        public void onRenderedFirstFrame() {
+            JSObject ev = new JSObject();
+            ev.put("type", "renderedFirstFrame");
+            if (player != null) {
+                VideoSize vs = player.getVideoSize();
+                ev.put("videoWidth", vs.width);
+                ev.put("videoHeight", vs.height);
+            }
+            notifyListeners("nativePlayerEvent", ev);
         }
 
         @Override
@@ -400,6 +419,9 @@ public class NativePlayerPlugin extends Plugin {
                 notifyListeners("nativePlayerEvent", clearCue);
 
                 TrackSelectionParameters.Builder tsb = exo.getTrackSelectionParameters().buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                     .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                     .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !preferEmbeddedSubtitles);
