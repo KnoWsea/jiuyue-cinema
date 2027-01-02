@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace SibaoCinema.Windows;
@@ -40,6 +43,7 @@ public sealed class LocalStreamProxy : IDisposable
     {
         public required string Key { get; init; }
         public required string UpstreamUrl { get; set; }
+        public string FileName { get; set; } = "";
         public long TotalSize { get; set; }
         public string ContentType { get; set; } = "video/mp4";
         public long UpdatedAtMs { get; set; }
@@ -83,9 +87,51 @@ public sealed class LocalStreamProxy : IDisposable
     private readonly SemaphoreSlim _fgGate = new(3, 3);
     private readonly SemaphoreSlim _warmGate = new(1, 1);
 
+    public sealed class ProbedAudioTrack
+    {
+        public int index { get; set; }
+        public int streamIndex { get; set; }
+        public string codec { get; set; } = "";
+        public int channels { get; set; }
+        public string lang { get; set; } = "";
+        public string title { get; set; } = "";
+    }
+
+    public sealed class ProbedSubtitleTrack
+    {
+        public int index { get; set; }
+        public int streamIndex { get; set; }
+        public string codec { get; set; } = "";
+        public string lang { get; set; } = "";
+        public string title { get; set; } = "";
+        public bool isText { get; set; }
+    }
+
+    public sealed class ProbeMediaInfo
+    {
+        public double duration { get; set; }
+        public string videoCodec { get; set; } = "";
+        public string pixFmt { get; set; } = "";
+        public int width { get; set; }
+        public int height { get; set; }
+        public List<ProbedAudioTrack> audioTracks { get; set; } = [];
+        public List<ProbedSubtitleTrack> subtitleTracks { get; set; } = [];
+    }
+
     private readonly ConcurrentDictionary<string, StreamEntry> _streams = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CachedChunk> _cache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Task<byte[]?>> _inFlight = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ProbeMediaInfo> _probeCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte[]> _embeddedSubCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Process> _activeTranscodes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<int, Process> _allProcesses = new();
+
+    private string _preferredH264Encoder = "libx264";
+    public string? FfmpegPath { get; }
+    public string? FfprobePath { get; }
+    public bool HasFfmpeg => !string.IsNullOrEmpty(FfmpegPath);
+    public bool HasFfprobe => !string.IsNullOrEmpty(FfprobePath);
+    public string PreferredH264Encoder => _preferredH264Encoder;
 
     private long _lastActivePlaybackTick;
     private long _lastDiskEvictTick;
@@ -109,9 +155,199 @@ public sealed class LocalStreamProxy : IDisposable
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start(64);
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _log($"LocalStreamProxy listening on http://127.0.0.1:{Port}/ (4MB-stream, diskCache={_diskCacheDir})");
 
+        FfmpegPath = LocateTool("ffmpeg.exe");
+        FfprobePath = LocateTool("ffprobe.exe");
+        _log($"LocalStreamProxy listening on http://127.0.0.1:{Port}/ (4MB-stream, diskCache={_diskCacheDir}, ffmpeg={FfmpegPath ?? "none"}, ffprobe={FfprobePath ?? "none"})");
+
+        if (HasFfmpeg)
+        {
+            _ = Task.Run(ProbeHardwareH264EncoderAsync);
+        }
         _ = Task.Run(AcceptLoopAsync);
+    }
+
+    private static string? LocateTool(string exeName)
+    {
+        try
+        {
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var candidates = new List<string>();
+            if (!string.IsNullOrEmpty(localApp))
+            {
+                candidates.Add(Path.Combine(localApp, "SibaoCinema", "bin", exeName));
+            }
+            candidates.Add(Path.Combine(AppContext.BaseDirectory, exeName));
+
+            var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (var rawDir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var dir = rawDir.Trim().Trim('"');
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    candidates.Add(Path.Combine(dir, exeName));
+                }
+            }
+            if (!string.IsNullOrEmpty(localApp))
+            {
+                candidates.Add(Path.Combine(localApp, "Microsoft", "WinGet", "Links", exeName));
+            }
+
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    if (File.Exists(c)) return c;
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public object GetNativePlaybackCaps()
+    {
+        return new
+        {
+            available = HasFfmpeg,
+            engine = HasFfmpeg ? "win-ffmpeg-proxy" : "none",
+            hasFfmpeg = HasFfmpeg,
+            hasFfprobe = HasFfprobe,
+            hwEncoder = _preferredH264Encoder,
+            proxyPort = Port,
+            codecs = HasFfmpeg ? new[] { "ac3", "eac3", "dts", "truehd", "hevc", "mkv" } : Array.Empty<string>(),
+        };
+    }
+
+    private async Task ProbeHardwareH264EncoderAsync()
+    {
+        if (string.IsNullOrEmpty(FfmpegPath)) return;
+        try
+        {
+            string encodersOut = "";
+            using (var p = new Process())
+            {
+                p.StartInfo = new ProcessStartInfo
+                {
+                    FileName = FfmpegPath,
+                    Arguments = "-hide_banner -encoders",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                p.Start();
+                using var cts = new CancellationTokenSource(3000);
+                encodersOut = await p.StandardOutput.ReadToEndAsync(cts.Token);
+                await p.WaitForExitAsync(cts.Token);
+            }
+
+            foreach (var enc in new[] { "h264_nvenc", "h264_amf", "h264_qsv" })
+            {
+                if (!encodersOut.Contains(enc, StringComparison.Ordinal)) continue;
+                if (await TestH264EncoderAsync(enc))
+                {
+                    _preferredH264Encoder = enc;
+                    _log($"LocalStreamProxy selected HW H.264 encoder: {enc}");
+                    return;
+                }
+            }
+            _preferredH264Encoder = "libx264";
+            _log("LocalStreamProxy using software H.264 encoder: libx264");
+        }
+        catch
+        {
+            _preferredH264Encoder = "libx264";
+        }
+    }
+
+    private async Task<bool> TestH264EncoderAsync(string encoder)
+    {
+        if (string.IsNullOrEmpty(FfmpegPath)) return false;
+        Process? proc = null;
+        try
+        {
+            proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = FfmpegPath,
+                    Arguments = $"-hide_banner -loglevel error -f lavfi -i color=c=black:s=256x256:d=0.1 -frames:v 1 -pix_fmt yuv420p -c:v {encoder} -f null -",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                },
+            };
+            proc.Start();
+            using var cts = new CancellationTokenSource(3500);
+            await proc.WaitForExitAsync(cts.Token);
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            KillProcessSafe(proc);
+            return false;
+        }
+        finally
+        {
+            try { proc?.Dispose(); } catch { }
+        }
+    }
+
+    private static bool IsMatroskaMagic(byte[]? b) =>
+        b != null && b.Length >= 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3;
+
+    private static bool IsMpegTsMagic(byte[]? b)
+    {
+        if (b == null || b.Length < 4) return false;
+        if (b[0] == 0x47 && (b.Length < 189 || b[188] == 0x47)) return true;
+        if (b.Length >= 197 && b[4] == 0x47 && b[196] == 0x47) return true;
+        return false;
+    }
+
+    private static string? InferContentTypeByExt(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var low = fileName.Trim().ToLowerInvariant();
+        int q = low.IndexOf('?');
+        if (q >= 0) low = low[..q];
+        if (low.EndsWith(".mkv")) return "video/x-matroska";
+        if (low.EndsWith(".webm")) return "video/webm";
+        if (low.EndsWith(".ts") || low.EndsWith(".m2ts") || low.EndsWith(".mts")) return "video/mp2t";
+        if (low.EndsWith(".avi")) return "video/x-msvideo";
+        if (low.EndsWith(".flv") || low.EndsWith(".f4v")) return "video/x-flv";
+        if (low.EndsWith(".wmv")) return "video/x-ms-wmv";
+        if (low.EndsWith(".mov")) return "video/quicktime";
+        if (low.EndsWith(".mp4") || low.EndsWith(".m4v")) return "video/mp4";
+        return null;
+    }
+
+    private static string InferContentType(string? fileName, string? upstreamCt, byte[]? chunk0)
+    {
+        var extCt = InferContentTypeByExt(fileName);
+        if (chunk0 != null && chunk0.Length >= 4)
+        {
+            if (IsMatroskaMagic(chunk0))
+                return extCt == "video/webm" ? "video/webm" : "video/x-matroska";
+            if (IsMpegTsMagic(chunk0))
+                return "video/mp2t";
+            if (chunk0.Length >= 8 && chunk0[4] == (byte)'f' && chunk0[5] == (byte)'t' && chunk0[6] == (byte)'y' && chunk0[7] == (byte)'p')
+                return extCt == "video/quicktime" ? "video/quicktime" : "video/mp4";
+            if (chunk0.Length >= 12 && chunk0[0] == (byte)'R' && chunk0[1] == (byte)'I' && chunk0[2] == (byte)'F' && chunk0[3] == (byte)'F'
+                && chunk0[8] == (byte)'A' && chunk0[9] == (byte)'V' && chunk0[10] == (byte)'I')
+                return "video/x-msvideo";
+            if (chunk0[0] == (byte)'F' && chunk0[1] == (byte)'L' && chunk0[2] == (byte)'V')
+                return "video/x-flv";
+        }
+        if (!string.IsNullOrEmpty(extCt)) return extCt;
+        if (!string.IsNullOrWhiteSpace(upstreamCt))
+        {
+            var clean = upstreamCt.Split(';')[0].Trim().ToLowerInvariant();
+            if (clean.StartsWith("video/", StringComparison.Ordinal)) return clean;
+        }
+        return "video/mp4";
     }
 
     /// <summary>
@@ -119,9 +355,10 @@ public sealed class LocalStreamProxy : IDisposable
     /// - 正常 faststart（moov 在 mdat 之前）：返回精确 MoovEndByte；
     /// - 非 faststart（mdat 在前）：读取 mdat 的 32/64 位精确长度，直接算出尾置 moov 起始位置 TailMoovStartByte。
     /// </summary>
-    private static Mp4Layout DetectMp4Layout(byte[] chunk0, long totalSize)
+    private static Mp4Layout DetectMp4Layout(byte[]? chunk0, long totalSize)
     {
         if (chunk0 == null || chunk0.Length < 16) return default;
+        if (IsMatroskaMagic(chunk0) || IsMpegTsMagic(chunk0)) return default;
         long pos = 0;
         while (pos + 8 <= chunk0.Length)
         {
@@ -164,6 +401,10 @@ public sealed class LocalStreamProxy : IDisposable
 
     private static void ApplyMp4Layout(StreamEntry entry, byte[] chunk0)
     {
+        if (chunk0 != null && chunk0.Length >= 4)
+        {
+            entry.ContentType = InferContentType(entry.FileName, entry.ContentType, chunk0);
+        }
         if (entry.MoovEndByte > 0 || entry.TailMoovStartByte > 0) return;
         var layout = DetectMp4Layout(chunk0, entry.TotalSize);
         if (layout.MoovEndByte > 0)
@@ -257,15 +498,19 @@ public sealed class LocalStreamProxy : IDisposable
         long warmupOffsetBytes = 0,
         int warmupResumeChunks = 0,
         bool backgroundPriority = false,
-        double warmupResumeRatio = 0)
+        double warmupResumeRatio = 0,
+        string? fileName = null)
     {
         long totalSize = knownTotalSize;
-        string contentType = "video/mp4";
+        string? upstreamCt = null;
 
         if (totalSize <= 0)
         {
-            (totalSize, contentType) = await ProbeUpstreamAsync(upstreamUrl);
+            (totalSize, upstreamCt) = await ProbeUpstreamAsync(upstreamUrl);
         }
+
+        var cachedChunk0 = TryReadDiskChunk(key, 0);
+        string contentType = InferContentType(fileName, upstreamCt, cachedChunk0);
 
         if (totalSize <= 0)
         {
@@ -277,8 +522,9 @@ public sealed class LocalStreamProxy : IDisposable
         if (existing != null)
         {
             existing.UpstreamUrl = upstreamUrl;
+            if (!string.IsNullOrWhiteSpace(fileName)) existing.FileName = fileName!;
             existing.TotalSize = totalSize;
-            existing.ContentType = contentType;
+            existing.ContentType = InferContentType(existing.FileName, contentType, cachedChunk0);
             existing.UpdatedAtMs = now;
         }
         else
@@ -287,6 +533,7 @@ public sealed class LocalStreamProxy : IDisposable
             {
                 Key = key,
                 UpstreamUrl = upstreamUrl,
+                FileName = fileName ?? "",
                 TotalSize = totalSize,
                 ContentType = contentType,
                 UpdatedAtMs = now,
@@ -294,11 +541,10 @@ public sealed class LocalStreamProxy : IDisposable
             _streams[key] = existing;
         }
 
-        // 若本地磁盘已有 chunk 0，立即恢复精确 MP4 布局（片头或尾置 moov）
-        if (existing.MoovEndByte <= 0 && existing.TailMoovStartByte <= 0)
+        // 若本地磁盘已有 chunk 0，立即恢复精确 MP4 布局（片头或尾置 moov）并嗅探容器类型
+        if (cachedChunk0 != null && existing.MoovEndByte <= 0 && existing.TailMoovStartByte <= 0)
         {
-            var c0 = TryReadDiskChunk(key, 0);
-            if (c0 != null) ApplyMp4Layout(existing, c0);
+            ApplyMp4Layout(existing, cachedChunk0);
         }
 
         long totalChunks = (totalSize + ChunkSize - 1) / ChunkSize;
@@ -566,10 +812,30 @@ public sealed class LocalStreamProxy : IDisposable
                     return;
                 }
 
+                string pathOnly = target;
+                int qIdx = target.IndexOf('?');
+                if (qIdx >= 0) pathOnly = target[..qIdx];
+
                 string? key = ParseQueryParam(target, "key");
                 if (string.IsNullOrEmpty(key) || !_streams.TryGetValue(key, out var entry) || entry.TotalSize <= 0)
                 {
                     await WriteSimpleResponseAsync(ns, "404 Not Found", "text/plain", 0);
+                    return;
+                }
+
+                if (pathOnly.Equals("/probe", StringComparison.OrdinalIgnoreCase))
+                {
+                    await HandleProbeEndpointAsync(ns, method, key);
+                    return;
+                }
+                if (pathOnly.Equals("/transcode", StringComparison.OrdinalIgnoreCase))
+                {
+                    await HandleTranscodeEndpointAsync(ns, method, target, key);
+                    return;
+                }
+                if (pathOnly.Equals("/embedded-sub", StringComparison.OrdinalIgnoreCase))
+                {
+                    await HandleEmbeddedSubEndpointAsync(ns, method, target, key);
                     return;
                 }
 
@@ -1024,7 +1290,7 @@ public sealed class LocalStreamProxy : IDisposable
     {
         long totalChunks = entry.TotalSize > 0 ? (entry.TotalSize + ChunkSize - 1) / ChunkSize : 0;
         bool newlyDetectedTailMoov = false;
-        if (chunkIdx == 0 && entry.MoovEndByte <= 0 && entry.TailMoovStartByte <= 0)
+        if (chunkIdx == 0)
         {
             ApplyMp4Layout(entry, data);
             newlyDetectedTailMoov = entry.TailMoovStartByte > 0;
@@ -1226,13 +1492,562 @@ public sealed class LocalStreamProxy : IDisposable
         await ns.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString()));
     }
 
+    public void StopTranscode(string? slotKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(slotKey))
+        {
+            foreach (var kv in _activeTranscodes)
+            {
+                if (_activeTranscodes.TryRemove(kv.Key, out var proc))
+                {
+                    KillProcessSafe(proc);
+                }
+            }
+            return;
+        }
+        if (_activeTranscodes.TryRemove(slotKey, out var existing))
+        {
+            KillProcessSafe(existing);
+        }
+    }
+
+    private void TrackProcess(Process p)
+    {
+        try { _allProcesses[p.Id] = p; } catch { }
+    }
+
+    private void UntrackProcess(Process p)
+    {
+        try { _allProcesses.TryRemove(p.Id, out _); } catch { }
+    }
+
+    private static void KillProcessSafe(Process? proc)
+    {
+        if (proc == null) return;
+        try
+        {
+            if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+        }
+        catch { }
+        try { proc.Dispose(); } catch { }
+    }
+
+    private static double ParseTimecodeSeconds(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return 0;
+        if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var num) && num > 0)
+            return num;
+        var parts = s.Trim().Split(':');
+        if (parts.Length == 3
+            && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var h)
+            && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var m)
+            && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var sec))
+        {
+            return h * 3600 + m * 60 + sec;
+        }
+        return 0;
+    }
+
+    private static bool IsTextSubtitleCodec(string codec)
+    {
+        var c = (codec ?? "").ToLowerInvariant();
+        return c is "subrip" or "srt" or "ass" or "ssa" or "webvtt" or "mov_text" or "text" or "utf8" or "microdvd" or "sami" or "subviewer";
+    }
+
+    public async Task<ProbeMediaInfo?> ProbeStreamAsync(string key, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        if (_probeCache.TryGetValue(key, out var cached)) return cached;
+        if (string.IsNullOrEmpty(FfprobePath) || !_streams.ContainsKey(key)) return null;
+
+        var streamUrl = $"http://127.0.0.1:{Port}/stream?key={Uri.EscapeDataString(key)}";
+        Process? proc = null;
+        try
+        {
+            proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = FfprobePath,
+                    Arguments = $"-v quiet -print_format json -show_format -show_streams -analyzeduration 4000000 -probesize 8000000 \"{streamUrl}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                },
+            };
+            proc.Start();
+            TrackProcess(proc);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+            var jsonTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var errTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            await proc.WaitForExitAsync(timeoutCts.Token);
+            var json = await jsonTask;
+            _ = await errTask;
+
+            if (string.IsNullOrWhiteSpace(json)) return null;
+
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var info = new ProbeMediaInfo();
+
+            if (root.TryGetProperty("format", out var fmt) && fmt.ValueKind == JsonValueKind.Object)
+            {
+                if (fmt.TryGetProperty("duration", out var durEl))
+                {
+                    info.duration = ParseTimecodeSeconds(durEl.ValueKind == JsonValueKind.String ? durEl.GetString() : durEl.ToString());
+                }
+            }
+
+            if (root.TryGetProperty("streams", out var streamsEl) && streamsEl.ValueKind == JsonValueKind.Array)
+            {
+                int audioOrd = 0;
+                int subOrd = 0;
+                foreach (var st in streamsEl.EnumerateArray())
+                {
+                    var codecType = st.TryGetProperty("codec_type", out var ctEl) ? (ctEl.GetString() ?? "") : "";
+                    var codecName = st.TryGetProperty("codec_name", out var cnEl) ? (cnEl.GetString() ?? "") : "";
+                    int streamIndex = st.TryGetProperty("index", out var idxEl) && idxEl.TryGetInt32(out var si) ? si : 0;
+
+                    string lang = "";
+                    string title = "";
+                    if (st.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in tags.EnumerateObject())
+                        {
+                            if (prop.Name.Equals("language", StringComparison.OrdinalIgnoreCase))
+                                lang = prop.Value.GetString() ?? "";
+                            else if (prop.Name.Equals("title", StringComparison.OrdinalIgnoreCase))
+                                title = prop.Value.GetString() ?? "";
+                            else if (info.duration <= 0 && prop.Name.StartsWith("DURATION", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var td = ParseTimecodeSeconds(prop.Value.GetString());
+                                if (td > info.duration) info.duration = td;
+                            }
+                        }
+                    }
+
+                    if (info.duration <= 0 && st.TryGetProperty("duration", out var sdEl))
+                    {
+                        var sd = ParseTimecodeSeconds(sdEl.ValueKind == JsonValueKind.String ? sdEl.GetString() : sdEl.ToString());
+                        if (sd > info.duration) info.duration = sd;
+                    }
+
+                    if (codecType == "video" && string.IsNullOrEmpty(info.videoCodec))
+                    {
+                        info.videoCodec = codecName.ToLowerInvariant();
+                        info.pixFmt = st.TryGetProperty("pix_fmt", out var pfEl) ? (pfEl.GetString() ?? "") : "";
+                        info.width = st.TryGetProperty("width", out var wEl) && wEl.TryGetInt32(out var w) ? w : 0;
+                        info.height = st.TryGetProperty("height", out var hEl) && hEl.TryGetInt32(out var h) ? h : 0;
+                    }
+                    else if (codecType == "audio")
+                    {
+                        int ch = st.TryGetProperty("channels", out var chEl) && chEl.TryGetInt32(out var c) ? c : 2;
+                        info.audioTracks.Add(new ProbedAudioTrack
+                        {
+                            index = audioOrd++,
+                            streamIndex = streamIndex,
+                            codec = codecName.ToLowerInvariant(),
+                            channels = ch,
+                            lang = lang,
+                            title = title,
+                        });
+                    }
+                    else if (codecType == "subtitle")
+                    {
+                        info.subtitleTracks.Add(new ProbedSubtitleTrack
+                        {
+                            index = subOrd++,
+                            streamIndex = streamIndex,
+                            codec = codecName.ToLowerInvariant(),
+                            lang = lang,
+                            title = title,
+                            isText = IsTextSubtitleCodec(codecName),
+                        });
+                    }
+                }
+            }
+
+            _probeCache[key] = info;
+            return info;
+        }
+        catch (Exception ex)
+        {
+            _log($"ffprobe err key={key}: {ex.Message}");
+            KillProcessSafe(proc);
+            return null;
+        }
+        finally
+        {
+            if (proc != null)
+            {
+                UntrackProcess(proc);
+                try { proc.Dispose(); } catch { }
+            }
+        }
+    }
+
+    private async Task HandleProbeEndpointAsync(NetworkStream ns, string method, string key)
+    {
+        if (!HasFfprobe)
+        {
+            await WriteJsonResponseAsync(ns, "503 Service Unavailable", "{\"error\":\"ffprobe_not_found\"}");
+            return;
+        }
+        var info = await ProbeStreamAsync(key, _cts.Token);
+        if (info == null)
+        {
+            await WriteJsonResponseAsync(ns, "500 Internal Server Error", "{\"error\":\"probe_failed\"}");
+            return;
+        }
+        var json = JsonSerializer.Serialize(info);
+        if (method == "HEAD")
+        {
+            await WriteSimpleResponseAsync(ns, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetByteCount(json));
+            return;
+        }
+        await WriteJsonResponseAsync(ns, "200 OK", json);
+    }
+
+    private async Task HandleTranscodeEndpointAsync(NetworkStream ns, string method, string target, string key)
+    {
+        if (!HasFfmpeg || string.IsNullOrEmpty(FfmpegPath))
+        {
+            await WriteSimpleResponseAsync(ns, "503 Service Unavailable", "text/plain", 0);
+            return;
+        }
+        if (method == "HEAD")
+        {
+            await WriteSimpleResponseAsync(ns, "200 OK", "video/mp4", 0);
+            return;
+        }
+
+        double startSec = 0;
+        var startStr = ParseQueryParam(target, "start");
+        if (!string.IsNullOrEmpty(startStr)
+            && double.TryParse(startStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedStart)
+            && parsedStart > 0)
+        {
+            startSec = parsedStart;
+        }
+
+        string vmode = (ParseQueryParam(target, "vmode") ?? "auto").Trim().ToLowerInvariant();
+        int audioTrack = 0;
+        var atStr = ParseQueryParam(target, "audioTrack");
+        if (!string.IsNullOrEmpty(atStr) && int.TryParse(atStr, out var atVal) && atVal >= 0)
+        {
+            audioTrack = atVal;
+        }
+        string slotKey = ParseQueryParam(target, "session") ?? key;
+
+        bool copyVideo = false;
+        if (vmode == "copy")
+        {
+            copyVideo = true;
+        }
+        else if (vmode == "auto")
+        {
+            ProbeMediaInfo? info = _probeCache.TryGetValue(key, out var cached) ? cached : null;
+            if (info == null && HasFfprobe)
+            {
+                using var probeCts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                info = await ProbeStreamAsync(key, probeCts.Token);
+            }
+            if (info != null
+                && info.videoCodec == "h264"
+                && !info.pixFmt.Contains("10", StringComparison.OrdinalIgnoreCase))
+            {
+                copyVideo = true;
+            }
+        }
+
+        // 先终止同一 session/key 的旧转码进程，彻底防止 Seek 或切集产生孤儿 ffmpeg.exe
+        StopTranscode(slotKey);
+
+        var streamUrl = $"http://127.0.0.1:{Port}/stream?key={Uri.EscapeDataString(key)}";
+        string encoder = copyVideo ? "copy" : _preferredH264Encoder;
+
+        bool streamed = await RunFfmpegTranscodeStreamAsync(ns, slotKey, streamUrl, startSec, encoder, audioTrack);
+        if (!streamed && !copyVideo && encoder != "libx264" && !_cts.IsCancellationRequested && !_disposed)
+        {
+            _log($"HW encoder {encoder} failed for key={key}, falling back to libx264");
+            streamed = await RunFfmpegTranscodeStreamAsync(ns, slotKey, streamUrl, startSec, "libx264", audioTrack);
+        }
+        if (!streamed)
+        {
+            try { await WriteSimpleResponseAsync(ns, "500 Internal Server Error", "text/plain", 0); } catch { }
+        }
+    }
+
+    private async Task<bool> RunFfmpegTranscodeStreamAsync(
+        NetworkStream ns,
+        string slotKey,
+        string streamUrl,
+        double startSec,
+        string videoEncoder,
+        int audioTrack)
+    {
+        if (string.IsNullOrEmpty(FfmpegPath)) return false;
+
+        var args = new StringBuilder();
+        args.Append("-hide_banner -loglevel error -nostdin ");
+        if (startSec > 0.5)
+        {
+            args.Append("-ss ").Append(startSec.ToString("0.###", CultureInfo.InvariantCulture)).Append(' ');
+        }
+        args.Append("-i \"").Append(streamUrl).Append("\" ");
+        args.Append("-map 0:v:0 -map 0:a:").Append(audioTrack).Append("? -sn -dn ");
+
+        if (videoEncoder == "copy")
+        {
+            args.Append("-c:v copy ");
+        }
+        else
+        {
+            args.Append("-vf format=yuv420p ");
+            if (videoEncoder == "h264_nvenc")
+                args.Append("-c:v h264_nvenc -preset p4 -rc vbr -cq 23 -b:v 0 ");
+            else if (videoEncoder == "h264_amf")
+                args.Append("-c:v h264_amf -quality balanced -rc cqp -qp_i 22 -qp_p 22 ");
+            else if (videoEncoder == "h264_qsv")
+                args.Append("-c:v h264_qsv -preset veryfast -global_quality 22 ");
+            else
+                args.Append("-c:v libx264 -preset veryfast -crf 21 -profile:v high -level 4.1 ");
+        }
+
+        args.Append("-c:a aac -ac 2 -ar 48000 -b:a 256k ");
+        args.Append("-movflags frag_keyframe+empty_moov+default_base_moof -f mp4 pipe:1");
+
+        Process? proc = null;
+        bool headersSent = false;
+        try
+        {
+            proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = FfmpegPath,
+                    Arguments = args.ToString(),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                },
+            };
+            proc.Start();
+            TrackProcess(proc);
+
+            if (_activeTranscodes.TryGetValue(slotKey, out var prev) && prev != proc)
+            {
+                KillProcessSafe(prev);
+            }
+            _activeTranscodes[slotKey] = proc;
+
+            // 后台消费 stderr 防止阻塞管道
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+
+            var stdout = proc.StandardOutput.BaseStream;
+            var buf = new byte[65536];
+            int firstRead;
+            using (var firstCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
+            {
+                firstCts.CancelAfter(TimeSpan.FromSeconds(25));
+                firstRead = await stdout.ReadAsync(buf.AsMemory(0, buf.Length), firstCts.Token);
+            }
+            if (firstRead <= 0)
+            {
+                string errMsg = "";
+                try { errMsg = await stderrTask.WaitAsync(TimeSpan.FromSeconds(1)); } catch { }
+                if (!string.IsNullOrWhiteSpace(errMsg))
+                    _log($"ffmpeg transcode({videoEncoder}) stderr: {errMsg.Trim()}");
+                return false;
+            }
+
+            var hdr = "HTTP/1.1 200 OK\r\n"
+                + "Content-Type: video/mp4\r\n"
+                + "Transfer-Encoding: chunked\r\n"
+                + "Access-Control-Allow-Origin: *\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n\r\n";
+            await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr), _cts.Token);
+            headersSent = true;
+
+            await WriteHttpChunkAsync(ns, buf, firstRead, _cts.Token);
+
+            while (!_cts.IsCancellationRequested && !_disposed)
+            {
+                int n = await stdout.ReadAsync(buf.AsMemory(0, buf.Length), _cts.Token);
+                if (n <= 0) break;
+                Volatile.Write(ref _lastActivePlaybackTick, Environment.TickCount64);
+                await WriteHttpChunkAsync(ns, buf, n, _cts.Token);
+            }
+
+            await ns.WriteAsync(Encoding.ASCII.GetBytes("0\r\n\r\n"), _cts.Token);
+            await ns.FlushAsync(_cts.Token);
+            return true;
+        }
+        catch (IOException) { return headersSent; }
+        catch (SocketException) { return headersSent; }
+        catch (OperationCanceledException) { return headersSent; }
+        catch (Exception ex)
+        {
+            _log($"transcode err({videoEncoder}): {ex.Message}");
+            return headersSent;
+        }
+        finally
+        {
+            if (proc != null)
+            {
+                if (_activeTranscodes.TryGetValue(slotKey, out var cur) && cur == proc)
+                {
+                    _activeTranscodes.TryRemove(slotKey, out _);
+                }
+                UntrackProcess(proc);
+                KillProcessSafe(proc);
+            }
+        }
+    }
+
+    private static async Task WriteHttpChunkAsync(NetworkStream ns, byte[] buf, int count, CancellationToken ct)
+    {
+        var sizeLine = Encoding.ASCII.GetBytes($"{count:X}\r\n");
+        await ns.WriteAsync(sizeLine, ct);
+        await ns.WriteAsync(buf.AsMemory(0, count), ct);
+        await ns.WriteAsync(Encoding.ASCII.GetBytes("\r\n"), ct);
+    }
+
+    private async Task HandleEmbeddedSubEndpointAsync(NetworkStream ns, string method, string target, string key)
+    {
+        if (!HasFfmpeg || string.IsNullOrEmpty(FfmpegPath))
+        {
+            await WriteSimpleResponseAsync(ns, "503 Service Unavailable", "text/plain", 0);
+            return;
+        }
+        int track = 0;
+        var trStr = ParseQueryParam(target, "track");
+        if (!string.IsNullOrEmpty(trStr) && int.TryParse(trStr, out var tv) && tv >= 0)
+        {
+            track = tv;
+        }
+        string cacheKey = $"{key}:{track}";
+        if (!_embeddedSubCache.TryGetValue(cacheKey, out var srtBytes))
+        {
+            srtBytes = await ExtractEmbeddedSubAsync(key, track, _cts.Token);
+            if (srtBytes == null || srtBytes.Length == 0)
+            {
+                await WriteSimpleResponseAsync(ns, "404 Not Found", "text/plain", 0);
+                return;
+            }
+            _embeddedSubCache[cacheKey] = srtBytes;
+        }
+
+        var hdr = "HTTP/1.1 200 OK\r\n"
+            + "Content-Type: text/srt; charset=utf-8\r\n"
+            + $"Content-Length: {srtBytes.Length}\r\n"
+            + "Access-Control-Allow-Origin: *\r\n"
+            + "Cache-Control: no-store\r\n"
+            + "Connection: close\r\n\r\n";
+        await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr), _cts.Token);
+        if (method != "HEAD")
+        {
+            await ns.WriteAsync(srtBytes, _cts.Token);
+        }
+        await ns.FlushAsync(_cts.Token);
+    }
+
+    private async Task<byte[]?> ExtractEmbeddedSubAsync(string key, int trackIndex, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(FfmpegPath)) return null;
+        var streamUrl = $"http://127.0.0.1:{Port}/stream?key={Uri.EscapeDataString(key)}";
+        Process? proc = null;
+        try
+        {
+            proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = FfmpegPath,
+                    Arguments = $"-hide_banner -loglevel error -nostdin -i \"{streamUrl}\" -map 0:s:{trackIndex} -vn -an -dn -c:s srt -f srt pipe:1",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                },
+            };
+            proc.Start();
+            TrackProcess(proc);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(45));
+            _ = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+
+            using var ms = new MemoryStream();
+            var buf = new byte[16384];
+            var stdout = proc.StandardOutput.BaseStream;
+            while (true)
+            {
+                int n = await stdout.ReadAsync(buf.AsMemory(0, buf.Length), timeoutCts.Token);
+                if (n <= 0) break;
+                ms.Write(buf, 0, n);
+                if (ms.Length > 8 * 1024 * 1024) break;
+            }
+            await proc.WaitForExitAsync(timeoutCts.Token);
+            var bytes = ms.ToArray();
+            return bytes.Length > 0 ? bytes : null;
+        }
+        catch (Exception ex)
+        {
+            _log($"embedded-sub err key={key} track={trackIndex}: {ex.Message}");
+            KillProcessSafe(proc);
+            return null;
+        }
+        finally
+        {
+            if (proc != null)
+            {
+                UntrackProcess(proc);
+                KillProcessSafe(proc);
+            }
+        }
+    }
+
+    private static async Task WriteJsonResponseAsync(NetworkStream ns, string status, string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var sb = new StringBuilder();
+        sb.Append($"HTTP/1.1 {status}\r\n");
+        sb.Append("Content-Type: application/json; charset=utf-8\r\n");
+        sb.Append($"Content-Length: {bytes.Length}\r\n");
+        sb.Append("Access-Control-Allow-Origin: *\r\n");
+        sb.Append("Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n");
+        sb.Append("Access-Control-Allow-Headers: Range\r\n");
+        sb.Append("Cache-Control: no-store\r\n");
+        sb.Append("Connection: close\r\n\r\n");
+        await ns.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString()));
+        await ns.WriteAsync(bytes);
+        await ns.FlushAsync();
+    }
+
     public void Dispose()
     {
         _disposed = true;
         try { _cts.Cancel(); } catch { }
         try { _listener.Stop(); } catch { }
+        StopTranscode(null);
+        foreach (var kv in _allProcesses)
+        {
+            if (_allProcesses.TryRemove(kv.Key, out var proc))
+            {
+                KillProcessSafe(proc);
+            }
+        }
         _cache.Clear();
         _streams.Clear();
+        _probeCache.Clear();
+        _embeddedSubCache.Clear();
         try { _cts.Dispose(); } catch { }
         try { _fgGate.Dispose(); } catch { }
         try { _warmGate.Dispose(); } catch { }

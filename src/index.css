@@ -77,6 +77,16 @@ body {
   overflow-x: hidden;
 }
 
+/* Android 原生 Media3 ExoPlayer 位于 WebView 下层时，确保根容器透明以完整露出原生视频画面 */
+html.native-video-active,
+html.native-video-active body,
+html.native-video-active #root,
+html.native-video-active .player-root-container {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
 .bg-cinema-paper {
   background-color: #101A26;
   background-image:

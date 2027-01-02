@@ -129,7 +129,10 @@ public sealed class Cloud189Bridge
             dlnaStatus: function(opts) { return call('dlnaStatus', opts); },
             getRemoteServerInfo: function() { return call('getRemoteServerInfo', {}); },
             updateRemoteState: function(opts) { return call('updateRemoteState', opts); },
-            scanLanRemotes: function(opts) { return call('scanLanRemotes', opts); }
+            scanLanRemotes: function(opts) { return call('scanLanRemotes', opts); },
+            getNativePlaybackCaps: function() { return call('getNativePlaybackCaps', {}); },
+            probeStream: function(opts) { return call('probeStream', opts); },
+            stopTranscode: function(opts) { return call('stopTranscode', opts); }
           };
         })();
         """;
@@ -193,6 +196,9 @@ public sealed class Cloud189Bridge
                     "getRemoteServerInfo" => new { lanIp = _dlna.GetPrimaryLanIp(), port = _streamProxy.Port, pairCode = "", deviceName = Environment.MachineName, isTv = false, lastRemoteActiveMs = 0L },
                     "updateRemoteState" => new { },
                     "scanLanRemotes" => await HandleScanLanRemotesAsync(payload),
+                    "getNativePlaybackCaps" => _streamProxy.GetNativePlaybackCaps(),
+                    "probeStream" => await HandleProbeStreamAsync(payload),
+                    "stopTranscode" => HandleStopTranscode(payload),
                     _ => throw new InvalidOperationException($"未知方法: {method}"),
                 };
                 Reply(id, true, result);
@@ -324,6 +330,7 @@ public sealed class Cloud189Bridge
         int warmupHeadChunks = GetInt(payload, "warmupHeadChunks", 0);
         int warmupResumeChunks = GetInt(payload, "warmupResumeChunks", 0);
         bool backgroundPriority = GetBool(payload, "backgroundPriority", false);
+        string? fileName = GetString(payload, "fileName");
 
         var (proxyUrl, resolvedSize, ct, cachedHeadChunks) = await _streamProxy.PrepareStreamAsync(
             key!,
@@ -334,8 +341,23 @@ public sealed class Cloud189Bridge
             warmupOffsetBytes,
             warmupResumeChunks,
             backgroundPriority,
-            warmupResumeRatio);
+            warmupResumeRatio,
+            fileName);
         return new { proxyUrl, totalSize = resolvedSize, contentType = ct, cachedHeadChunks };
+    }
+
+    private async Task<object> HandleProbeStreamAsync(JsonElement payload)
+    {
+        var key = GetString(payload, "key") ?? "";
+        var info = await _streamProxy.ProbeStreamAsync(key);
+        return info ?? (object)new { };
+    }
+
+    private object HandleStopTranscode(JsonElement payload)
+    {
+        var key = GetString(payload, "key");
+        _streamProxy.StopTranscode(key);
+        return new { ok = true };
     }
 
     private async Task<object> HandleOpenLoginAsync(JsonElement payload)

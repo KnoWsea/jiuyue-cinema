@@ -352,6 +352,7 @@ public class Cloud189Plugin extends Plugin {
         final int warmupHeadChunks = call.getInt("warmupHeadChunks", 0);
         final int warmupResumeChunks = call.getInt("warmupResumeChunks", 0);
         final boolean backgroundPriority = Boolean.TRUE.equals(call.getBoolean("backgroundPriority", false));
+        final String fileName = call.getString("fileName", "");
 
         IO.execute(() -> {
             try {
@@ -365,7 +366,8 @@ public class Cloud189Plugin extends Plugin {
                     warmupOffsetArg,
                     warmupResumeChunks,
                     backgroundPriority,
-                    warmupRatioArg
+                    warmupRatioArg,
+                    fileName
                 );
                 JSObject res = new JSObject();
                 res.put("proxyUrl", r.proxyUrl);

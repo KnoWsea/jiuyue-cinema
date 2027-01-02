@@ -105,6 +105,7 @@ public final class LocalStreamProxy {
     private static final class StreamEntry {
         final String key;
         volatile String upstreamUrl;
+        volatile String fileName;
         volatile long totalSize;
         volatile String contentType;
         volatile long updatedAtMs;
@@ -116,9 +117,10 @@ public final class LocalStreamProxy {
         final AtomicLong lastChunkIndex = new AtomicLong(-1);
         final ConcurrentHashMap<HttpURLConnection, Long> activeFgConns = new ConcurrentHashMap<>();
 
-        StreamEntry(String key, String upstreamUrl, long totalSize, String contentType, long updatedAtMs) {
+        StreamEntry(String key, String upstreamUrl, String fileName, long totalSize, String contentType, long updatedAtMs) {
             this.key = key;
             this.upstreamUrl = upstreamUrl;
+            this.fileName = fileName != null ? fileName : "";
             this.totalSize = totalSize;
             this.contentType = contentType;
             this.updatedAtMs = updatedAtMs;
@@ -254,8 +256,70 @@ public final class LocalStreamProxy {
         return lastRemoteActiveMs.get();
     }
 
+    private static boolean isMatroskaMagic(byte[] b) {
+        return b != null && b.length >= 4
+            && (b[0] & 0xFF) == 0x1A
+            && (b[1] & 0xFF) == 0x45
+            && (b[2] & 0xFF) == 0xDF
+            && (b[3] & 0xFF) == 0xA3;
+    }
+
+    private static boolean isMpegTsMagic(byte[] b) {
+        if (b == null || b.length < 4) return false;
+        if ((b[0] & 0xFF) == 0x47 && (b.length < 189 || (b[188] & 0xFF) == 0x47)) return true;
+        if (b.length >= 197 && (b[4] & 0xFF) == 0x47 && (b[196] & 0xFF) == 0x47) return true;
+        return false;
+    }
+
+    private static String inferContentTypeByExt(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return null;
+        String low = fileName.trim().toLowerCase(java.util.Locale.ROOT);
+        int q = low.indexOf('?');
+        if (q >= 0) low = low.substring(0, q);
+        if (low.endsWith(".mkv")) return "video/x-matroska";
+        if (low.endsWith(".webm")) return "video/webm";
+        if (low.endsWith(".ts") || low.endsWith(".m2ts") || low.endsWith(".mts")) return "video/mp2t";
+        if (low.endsWith(".avi")) return "video/x-msvideo";
+        if (low.endsWith(".flv") || low.endsWith(".f4v")) return "video/x-flv";
+        if (low.endsWith(".wmv")) return "video/x-ms-wmv";
+        if (low.endsWith(".mov")) return "video/quicktime";
+        if (low.endsWith(".mp4") || low.endsWith(".m4v")) return "video/mp4";
+        return null;
+    }
+
+    private static String inferContentType(String fileName, String upstreamCt, byte[] chunk0) {
+        String extCt = inferContentTypeByExt(fileName);
+        if (chunk0 != null && chunk0.length >= 4) {
+            if (isMatroskaMagic(chunk0)) {
+                return "video/webm".equals(extCt) ? "video/webm" : "video/x-matroska";
+            }
+            if (isMpegTsMagic(chunk0)) {
+                return "video/mp2t";
+            }
+            if (chunk0.length >= 8
+                && chunk0[4] == 'f' && chunk0[5] == 't' && chunk0[6] == 'y' && chunk0[7] == 'p') {
+                return "video/quicktime".equals(extCt) ? "video/quicktime" : "video/mp4";
+            }
+            if (chunk0.length >= 12
+                && chunk0[0] == 'R' && chunk0[1] == 'I' && chunk0[2] == 'F' && chunk0[3] == 'F'
+                && chunk0[8] == 'A' && chunk0[9] == 'V' && chunk0[10] == 'I') {
+                return "video/x-msvideo";
+            }
+            if (chunk0[0] == 'F' && chunk0[1] == 'L' && chunk0[2] == 'V') {
+                return "video/x-flv";
+            }
+        }
+        if (extCt != null) return extCt;
+        if (upstreamCt != null) {
+            String clean = upstreamCt.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            if (clean.startsWith("video/")) return clean;
+        }
+        return "video/mp4";
+    }
+
     private static Mp4Layout detectMp4Layout(byte[] chunk0, long totalSize) {
         if (chunk0 == null || chunk0.length < 16) return new Mp4Layout(0L, 0L, 0L, 0L);
+        if (isMatroskaMagic(chunk0) || isMpegTsMagic(chunk0)) return new Mp4Layout(0L, 0L, 0L, 0L);
         int pos = 0;
         while (pos + 8 <= chunk0.length) {
             long sz32 = ((chunk0[pos] & 0xFFL) << 24)
@@ -296,6 +360,12 @@ public final class LocalStreamProxy {
     }
 
     private static void applyMp4Layout(StreamEntry entry, byte[] chunk0) {
+        if (chunk0 != null && chunk0.length >= 4) {
+            String sniffed = inferContentType(entry.fileName, entry.contentType, chunk0);
+            if (sniffed != null && !sniffed.isEmpty()) {
+                entry.contentType = sniffed;
+            }
+        }
         if (entry.moovEndByte > 0L || entry.tailMoovStartByte > 0L) return;
         Mp4Layout layout = detectMp4Layout(chunk0, entry.totalSize);
         if (layout.moovEndByte > 0L) {
@@ -426,14 +496,42 @@ public final class LocalStreamProxy {
         boolean backgroundPriority,
         double warmupResumeRatio
     ) {
+        return prepareStream(
+            key,
+            upstreamUrl,
+            knownTotalSize,
+            warmup,
+            warmupHeadChunks,
+            warmupOffsetBytes,
+            warmupResumeChunks,
+            backgroundPriority,
+            warmupResumeRatio,
+            null
+        );
+    }
+
+    public PreparedResult prepareStream(
+        String key,
+        String upstreamUrl,
+        long knownTotalSize,
+        boolean warmup,
+        int warmupHeadChunks,
+        long warmupOffsetBytes,
+        int warmupResumeChunks,
+        boolean backgroundPriority,
+        double warmupResumeRatio,
+        String fileName
+    ) {
         long totalSize = knownTotalSize;
-        String contentType = "video/mp4";
+        String upstreamCt = null;
 
         if (totalSize <= 0) {
             ProbeInfo info = probeUpstream(upstreamUrl);
             totalSize = info.totalSize;
-            contentType = info.contentType;
+            upstreamCt = info.contentType;
         }
+        byte[] cachedChunk0 = tryReadDiskChunk(key, 0L);
+        String contentType = inferContentType(fileName, upstreamCt, cachedChunk0);
         if (totalSize <= 0) {
             return new PreparedResult(upstreamUrl, 0, contentType, 0);
         }
@@ -441,18 +539,20 @@ public final class LocalStreamProxy {
         long now = System.currentTimeMillis();
         StreamEntry entry = streams.get(key);
         if (entry == null) {
-            entry = new StreamEntry(key, upstreamUrl, totalSize, contentType, now);
+            entry = new StreamEntry(key, upstreamUrl, fileName, totalSize, contentType, now);
             streams.put(key, entry);
         } else {
             entry.upstreamUrl = upstreamUrl;
+            if (fileName != null && !fileName.trim().isEmpty()) {
+                entry.fileName = fileName;
+            }
             entry.totalSize = totalSize;
-            entry.contentType = contentType;
+            entry.contentType = inferContentType(entry.fileName, contentType, cachedChunk0);
             entry.updatedAtMs = now;
         }
 
-        if (entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
-            byte[] c0 = tryReadDiskChunk(key, 0L);
-            if (c0 != null) applyMp4Layout(entry, c0);
+        if (cachedChunk0 != null && entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
+            applyMp4Layout(entry, cachedChunk0);
         }
 
         final long totalChunks = (totalSize + CHUNK_SIZE - 1) / CHUNK_SIZE;
@@ -1072,7 +1172,7 @@ public final class LocalStreamProxy {
     ) {
         final long totalChunks = entry.totalSize > 0L ? (entry.totalSize + CHUNK_SIZE - 1) / CHUNK_SIZE : 0L;
         boolean newlyDetectedTailMoov = false;
-        if (pc.idx == 0L && entry.moovEndByte <= 0L && entry.tailMoovStartByte <= 0L) {
+        if (pc.idx == 0L) {
             applyMp4Layout(entry, data);
             newlyDetectedTailMoov = entry.tailMoovStartByte > 0L;
         }

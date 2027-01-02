@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  AudioLines,
   Award,
   Cast,
   ChevronLeft,
+  Cpu,
   Eye,
   FastForward,
   ListVideo,
@@ -61,13 +63,28 @@ import {
   getEpisodeReviews,
   getOtherFamilyStatusForEpisode,
 } from '../engine/familySocialService';
-import { findEpisode, getShowDisplayTitles, shouldAutoEnableSubtitle } from '../engine/library';
+import { findEpisode, getShowDisplayTitles, isLikelyHardsubVideo, shouldAutoEnableSubtitle } from '../engine/library';
+import {
+  NativePlayer,
+  buildWindowsTranscodeUrl,
+  canBrowserPlayHevc8Bit,
+  extractProxyBaseAndKey,
+  fetchWindowsEmbeddedSub,
+  formatTrackDisplayName,
+  getNativePlaybackCaps,
+  probeWindowsStream,
+  shouldAutoUseEnhancedDecode,
+  type NativePlaybackCaps,
+  type NativePlayerEventPayload,
+  type UnifiedAudioTrack,
+  type UnifiedSubtitleTrack,
+} from '../engine/playbackController';
 import { formatDuration } from '../engine/progressService';
 import type { RemoteCommandPayload } from '../engine/remoteControlService';
 import { recordEpisodeSubtitlesToIndex } from '../engine/subtitleIndexService';
 import { cuesToSrt, findActiveSubtitleText, parseSubtitleCues, type SubtitleCue } from '../engine/subtitleParser';
 import { useCinema } from '../store/useCinemaStore';
-import type { EpisodeMoment, PlaylistEpisodeRef, SubtitleSize, TvChannelId } from '../types';
+import type { DecodeMode, EpisodeMoment, PlaylistEpisodeRef, SubtitleSize, TvChannelId } from '../types';
 
 interface PlayerPageProps {
   rootId: string;
@@ -321,6 +338,42 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   const [subLoadedFileId, setSubLoadedFileId] = useState('');
   const [subEnabled, setSubEnabled] = useState(false);
   const subtitleSize: SubtitleSize = prefs.subtitleSize || 'medium';
+  const decodeMode: DecodeMode = prefs.decodeMode || 'auto';
+
+  // 🎬 杜比/MKV/HEVC 10-bit 增强解码状态（Android Media3+FFmpeg / Windows FFmpeg 转码代理）
+  const [nativeCaps, setNativeCaps] = useState<NativePlaybackCaps>({
+    available: false,
+    engine: 'none',
+    codecs: [],
+  });
+  const nativeCapsRef = useRef<NativePlaybackCaps>(nativeCaps);
+  nativeCapsRef.current = nativeCaps;
+
+  const [playbackBackend, setPlaybackBackend] = useState<'html5' | 'android-native' | 'win-transcode'>('html5');
+  const playbackBackendRef = useRef<'html5' | 'android-native' | 'win-transcode'>('html5');
+  playbackBackendRef.current = playbackBackend;
+
+  const [audioTracks, setAudioTracks] = useState<UnifiedAudioTrack[]>([]);
+  const [selectedAudioIdx, setSelectedAudioIdx] = useState<number>(0);
+  const [embeddedSubTracks, setEmbeddedSubTracks] = useState<UnifiedSubtitleTrack[]>([]);
+  const [selectedEmbeddedSubIdx, setSelectedEmbeddedSubIdx] = useState<number>(-1);
+  const [usingEmbeddedSub, setUsingEmbeddedSub] = useState<boolean>(false);
+  const [nativeCueText, setNativeCueText] = useState<string>('');
+
+  const rawProxyUrlRef = useRef<string>('');
+  const transcodeBaseTimeRef = useRef<number>(0);
+  const transcodeVmodeRef = useRef<'auto' | 'copy' | 'h264'>('auto');
+  const transcodeAudioTrackRef = useRef<number>(0);
+  const transcodeSessionRef = useRef<string>('win_player_main');
+  const probedDurationRef = useRef<number>(0);
+  const nativeCurrentTimeRef = useRef<number>(0);
+  const nativeDurationRef = useRef<number>(0);
+  const nativePausedRef = useRef<boolean>(true);
+  const nativeVideoDimsRef = useRef<{ w: number; h: number }>({ w: 16, h: 9 });
+  const enhancedFallbackEpisodeRef = useRef<string>('');
+  const html5PlaySinceMsRef = useRef<number>(0);
+  const loadGenRef = useRef<number>(0);
+  const handlePlaybackEndedRef = useRef<() => void>(() => {});
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight || 720 : 720,
@@ -470,12 +523,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     (keepOpen = false) => {
       setHudVisible(true);
       if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
-      if (keepOpen || (isTv && (hudFocusActiveRef.current || videoRef.current?.paused))) {
+      const isPausedNow =
+        playbackBackendRef.current === 'android-native'
+          ? nativePausedRef.current
+          : Boolean(videoRef.current?.paused);
+      if (keepOpen || (isTv && (hudFocusActiveRef.current || isPausedNow))) {
         hudTimerRef.current = null;
         return;
       }
       hudTimerRef.current = window.setTimeout(() => {
-        if (!drawerOpen && !hudFocusActiveRef.current && !(isTv && videoRef.current?.paused)) {
+        const pausedCheck =
+          playbackBackendRef.current === 'android-native'
+            ? nativePausedRef.current
+            : Boolean(videoRef.current?.paused);
+        if (!drawerOpen && !hudFocusActiveRef.current && !(isTv && pausedCheck)) {
           setHudVisible(false);
         }
       }, 4200);
@@ -579,9 +640,102 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     seekHintTimerRef.current = window.setTimeout(() => setSeekHint(''), 1400);
   }, []);
 
+  const getEffectiveTime = useCallback((): number => {
+    if (playbackBackendRef.current === 'android-native') {
+      return nativeCurrentTimeRef.current || 0;
+    }
+    const v = videoRef.current;
+    if (playbackBackendRef.current === 'win-transcode') {
+      return transcodeBaseTimeRef.current + (v && Number.isFinite(v.currentTime) ? v.currentTime : 0);
+    }
+    return v && Number.isFinite(v.currentTime) ? v.currentTime : 0;
+  }, []);
+
+  const getEffectiveDuration = useCallback((): number => {
+    if (playbackBackendRef.current === 'android-native') {
+      return nativeDurationRef.current || duration || episode?.duration || 0;
+    }
+    if (playbackBackendRef.current === 'win-transcode') {
+      return probedDurationRef.current || episode?.duration || duration || 0;
+    }
+    const v = videoRef.current;
+    if (v && Number.isFinite(v.duration) && v.duration > 0) return v.duration;
+    return duration || episode?.duration || 0;
+  }, [duration, episode?.duration]);
+
+  const isEffectivePaused = useCallback((): boolean => {
+    if (playbackBackendRef.current === 'android-native') {
+      return nativePausedRef.current;
+    }
+    return Boolean(videoRef.current?.paused);
+  }, []);
+
+  const doPlay = useCallback(() => {
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.play().catch(() => {});
+    } else if (videoRef.current) {
+      void videoRef.current.play().catch(() => {});
+    }
+  }, []);
+
+  const doPause = useCallback(() => {
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.pause().catch(() => {});
+    } else if (videoRef.current) {
+      videoRef.current.pause();
+    }
+  }, []);
+
+  const doSeek = useCallback((targetSec: number) => {
+    const safeTarget = Math.max(0, Number.isFinite(targetSec) ? targetSec : 0);
+    if (playbackBackendRef.current === 'android-native') {
+      nativeCurrentTimeRef.current = safeTarget;
+      setCurrentTime(safeTarget);
+      void NativePlayer.seek({ position: safeTarget }).catch(() => {});
+      return;
+    }
+    if (playbackBackendRef.current === 'win-transcode') {
+      const parsed = extractProxyBaseAndKey(rawProxyUrlRef.current);
+      if (parsed) {
+        transcodeBaseTimeRef.current = safeTarget;
+        setCurrentTime(safeTarget);
+        setLoading(true);
+        const nextUrl = buildWindowsTranscodeUrl(parsed.baseUrl, parsed.key, {
+          start: safeTarget,
+          vmode: transcodeVmodeRef.current,
+          audioTrack: transcodeAudioTrackRef.current,
+          session: transcodeSessionRef.current,
+          nonce: Date.now(),
+        });
+        setStreamUrl(nextUrl);
+      }
+      return;
+    }
+    if (videoRef.current) {
+      videoRef.current.currentTime = safeTarget;
+      setCurrentTime(safeTarget);
+    }
+  }, []);
+
+  const doSetRate = useCallback((rate: number) => {
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.setRate({ rate }).catch(() => {});
+    } else if (videoRef.current) {
+      videoRef.current.playbackRate = rate;
+    }
+  }, []);
+
+  const doSetVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.setVolume({ volume: clamped }).catch(() => {});
+    } else if (videoRef.current) {
+      videoRef.current.volume = clamped;
+    }
+  }, []);
+
   const persistProgress = useCallback(
     (flushCloud = false, overridePos?: number) => {
-      const v = videoRef.current;
       const snap = latestPlaybackRef.current;
       const targetFileId = episode?.fileId || snap?.fileId;
       const targetRootId = curRootId || snap?.rootId;
@@ -589,26 +743,26 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       if (!targetFileId || !targetRootId || !targetSeasonKey) return;
 
       const isCastingNow = Boolean(castDeviceRef.current);
+      const effPos = getEffectiveTime();
+      const effDur = getEffectiveDuration();
       const pos =
         typeof overridePos === 'number' && Number.isFinite(overridePos)
           ? overridePos
           : isCastingNow && castPosRef.current > 0
             ? castPosRef.current
-            : v && Number.isFinite(v.currentTime) && v.currentTime > 0
-              ? v.currentTime
+            : effPos > 0
+              ? effPos
               : snap && snap.fileId === targetFileId
                 ? snap.position
                 : 0;
       const dur =
         isCastingNow && castDurRef.current > 0
           ? castDurRef.current
-          : v && Number.isFinite(v.duration) && v.duration > 0
-            ? v.duration
-            : duration > 0
-              ? duration
-              : snap && snap.fileId === targetFileId
-                ? snap.duration
-                : 0;
+          : effDur > 0
+            ? effDur
+            : snap && snap.fileId === targetFileId
+              ? snap.duration
+              : 0;
       if (pos < 2 && !flushCloud) return;
       if (pos < 2 && dur <= 0) return;
 
@@ -627,57 +781,473 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       );
       lastSavedRef.current = Date.now();
     },
-    [duration, episode, loc, recordProgress, curRootId]
+    [curRootId, episode, getEffectiveDuration, getEffectiveTime, loc, recordProgress]
   );
 
-  const episodeMetaRef = useRef<{ fileId: string; size: number; duration: number } | null>(null);
+  const episodeMetaRef = useRef<{ fileId: string; fileName: string; size: number; duration: number; subtitleFileId?: string } | null>(null);
   episodeMetaRef.current = episode
-    ? { fileId: episode.fileId, size: episode.size || 0, duration: episode.duration || duration || 0 }
+    ? {
+        fileId: episode.fileId,
+        fileName: episode.fileName,
+        size: episode.size || 0,
+        duration: episode.duration || duration || 0,
+        subtitleFileId: episode.subtitleFileId,
+      }
     : null;
 
-  const fetchStream = useCallback(async (targetFileId: string, resumeAt: number, forceRefresh = false) => {
-    setLoading(true);
-    setFirstFrameReady(false);
-    setBufferedEnd(0);
-    setError('');
-    resumePosRef.current = resumeAt;
-    try {
-      const meta = episodeMetaRef.current;
-      const resumeRatio =
-        meta && meta.fileId === targetFileId
-          ? estimateResumeRatio(resumeAt, meta.duration)
-          : 0;
-      const resumeOffsetBytes =
-        meta && meta.fileId === targetFileId
-          ? estimateResumeByteOffset(meta.size, resumeAt, meta.duration)
-          : 0;
-      const res = await getPlayableUrl(
-        targetFileId,
-        forceRefresh,
-        resumeRatio > 0.002 || resumeOffsetBytes > 1024 * 1024
-          ? { resumeOffsetBytes, resumeRatio }
-          : undefined
-      );
-      setStreamUrl(res.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '获取播放地址失败');
-      setLoading(false);
-    }
+  // 探测当前平台的原生杜比/MKV/HEVC 解码能力（Android Media3+FFmpeg / Windows FFmpeg 代理）
+  useEffect(() => {
+    let alive = true;
+    void getNativePlaybackCaps().then((caps) => {
+      if (!alive) return;
+      nativeCapsRef.current = caps;
+      setNativeCaps(caps);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
+
+  // Android 原生播放器激活时切换根容器透明，露出下层 ExoPlayer SurfaceView
+  useEffect(() => {
+    const active = playbackBackend === 'android-native';
+    if (active) {
+      document.documentElement.classList.add('native-video-active');
+      document.body.classList.add('native-video-active');
+    } else {
+      document.documentElement.classList.remove('native-video-active');
+      document.body.classList.remove('native-video-active');
+    }
+    return () => {
+      document.documentElement.classList.remove('native-video-active');
+      document.body.classList.remove('native-video-active');
+    };
+  }, [playbackBackend]);
+
+  const stopEnhancedBackends = useCallback(() => {
+    if (playbackBackendRef.current === 'android-native' || nativeCapsRef.current.engine === 'media3-ffmpeg') {
+      void NativePlayer.stop().catch(() => {});
+    }
+    if (isDesktop) {
+      void Cloud189.stopTranscode?.({ key: transcodeSessionRef.current }).catch(() => {});
+    }
+    setNativeCueText('');
+  }, [isDesktop]);
+
+  const activateEnhancedPlayback = useCallback(
+    async (
+      proxyUrl: string,
+      targetFileId: string,
+      fileName: string,
+      resumeAt: number,
+      opts?: { audioTrackIdx?: number; reasonToast?: string }
+    ) => {
+      const caps = nativeCapsRef.current.available ? nativeCapsRef.current : await getNativePlaybackCaps();
+      nativeCapsRef.current = caps;
+      setNativeCaps(caps);
+      if (!caps.available) return false;
+
+      const gen = loadGenRef.current;
+      const meta = episodeMetaRef.current;
+      const hasExternalSub = Boolean(meta?.fileId === targetFileId && meta.subtitleFileId);
+      const allowAutoEmbeddedSub = !hasExternalSub && !isLikelyHardsubVideo(fileName);
+      const safeStart = Math.max(0, Number.isFinite(resumeAt) ? resumeAt : 0);
+
+      if (opts?.reasonToast) {
+        showToast(opts.reasonToast);
+      }
+
+      if (caps.engine === 'media3-ffmpeg') {
+        if (videoRef.current) {
+          try {
+            videoRef.current.pause();
+          } catch {
+            // ignore
+          }
+        }
+        setStreamUrl('');
+        playbackBackendRef.current = 'android-native';
+        setPlaybackBackend('android-native');
+        nativeCurrentTimeRef.current = safeStart;
+        nativePausedRef.current = false;
+        setCurrentTime(safeStart);
+        setLoading(true);
+        setFirstFrameReady(false);
+        setError('');
+        try {
+          await NativePlayer.load({
+            url: proxyUrl,
+            startPosition: safeStart,
+            playbackRate: SPEEDS[speedIdx] || 1,
+            volume: 1,
+            muted: false,
+            preferEmbeddedSubtitles: allowAutoEmbeddedSub,
+          });
+          if (safeStart > 5 && !castDeviceRef.current) {
+            flashHint(`已续播 ${formatDuration(safeStart)}`);
+          }
+          return true;
+        } catch (err) {
+          if (gen === loadGenRef.current) {
+            setError(err instanceof Error ? err.message : '原生杜比解码加载失败');
+            setLoading(false);
+          }
+          return false;
+        }
+      }
+
+      if (caps.engine === 'win-ffmpeg-proxy') {
+        const parsed = extractProxyBaseAndKey(proxyUrl);
+        if (!parsed) return false;
+
+        playbackBackendRef.current = 'win-transcode';
+        setPlaybackBackend('win-transcode');
+        const audioIdx = opts?.audioTrackIdx ?? 0;
+        transcodeAudioTrackRef.current = audioIdx;
+        setSelectedAudioIdx(audioIdx);
+        transcodeBaseTimeRef.current = safeStart;
+        setCurrentTime(safeStart);
+        setLoading(true);
+        setFirstFrameReady(false);
+        setError('');
+
+        const probe = await probeWindowsStream(parsed.baseUrl, parsed.key);
+        if (gen !== loadGenRef.current) return true;
+
+        let vmode: 'auto' | 'copy' | 'h264' = 'auto';
+        if (probe) {
+          if (probe.duration > 0) {
+            probedDurationRef.current = probe.duration;
+            setDuration(probe.duration);
+            saveEpisodeDuration(targetFileId, probe.duration);
+          }
+          const mappedAudio: UnifiedAudioTrack[] = probe.audioTracks.map((t, i) => ({
+            key: `win-a-${t.index}`,
+            groupIndex: 0,
+            trackIndex: t.index,
+            language: t.lang || '',
+            label: formatTrackDisplayName(
+              { label: t.title, language: t.lang, codec: t.codec, channels: t.channels },
+              i,
+              '音轨'
+            ),
+            codec: t.codec || '',
+            channels: t.channels || 2,
+            selected: t.index === audioIdx,
+          }));
+          setAudioTracks(mappedAudio);
+
+          const mappedSubs: UnifiedSubtitleTrack[] = probe.subtitleTracks.map((t, i) => ({
+            key: `win-s-${t.index}`,
+            groupIndex: 0,
+            trackIndex: t.index,
+            language: t.lang || '',
+            label: formatTrackDisplayName(
+              { label: t.title, language: t.lang, codec: t.codec },
+              i,
+              '内封字幕'
+            ),
+            codec: t.codec || '',
+            isText: Boolean(t.isText),
+            selected: false,
+          }));
+          setEmbeddedSubTracks(mappedSubs);
+
+          const is10Bit = /10/.test(probe.pixFmt || '');
+          if (probe.videoCodec === 'h264' && !is10Bit) {
+            vmode = 'copy';
+          } else if (probe.videoCodec === 'hevc' && !is10Bit && canBrowserPlayHevc8Bit()) {
+            vmode = 'copy';
+          } else {
+            vmode = 'h264';
+          }
+
+          if (allowAutoEmbeddedSub) {
+            const firstTextSub = mappedSubs.find((s) => s.isText);
+            if (firstTextSub) {
+              void fetchWindowsEmbeddedSub(parsed.baseUrl, parsed.key, firstTextSub.trackIndex)
+                .then((srt) => {
+                  if (gen !== loadGenRef.current || !srt.trim()) return;
+                  const parsedCues = parseSubtitleCues(srt);
+                  if (parsedCues.length > 0) {
+                    setSubCues(parsedCues);
+                    setSubLoadedFileId(`embedded:${targetFileId}:${firstTextSub.trackIndex}`);
+                    setUsingEmbeddedSub(true);
+                    setSelectedEmbeddedSubIdx(firstTextSub.trackIndex);
+                    setSubEnabled(true);
+                    flashHint('已自动加载 MKV 内封字幕');
+                  }
+                })
+                .catch(() => {});
+            }
+          }
+        }
+        transcodeVmodeRef.current = vmode;
+        const transcodeUrl = buildWindowsTranscodeUrl(parsed.baseUrl, parsed.key, {
+          start: safeStart,
+          vmode,
+          audioTrack: audioIdx,
+          session: transcodeSessionRef.current,
+          nonce: Date.now(),
+        });
+        setStreamUrl(transcodeUrl);
+        if (safeStart > 5 && !castDeviceRef.current) {
+          flashHint(`杜比增强解码 · 续播 ${formatDuration(safeStart)}`);
+        }
+        return true;
+      }
+
+      return false;
+    },
+    [flashHint, showToast, speedIdx]
+  );
+
+  const fetchStream = useCallback(
+    async (
+      targetFileId: string,
+      resumeAt: number,
+      forceRefresh = false,
+      overrideDecodeMode?: DecodeMode
+    ) => {
+      const gen = ++loadGenRef.current;
+      stopEnhancedBackends();
+      setLoading(true);
+      setFirstFrameReady(false);
+      setBufferedEnd(0);
+      setError('');
+      setAudioTracks([]);
+      setSelectedAudioIdx(0);
+      setEmbeddedSubTracks([]);
+      setSelectedEmbeddedSubIdx(-1);
+      setUsingEmbeddedSub(false);
+      setNativeCueText('');
+      probedDurationRef.current = 0;
+      transcodeBaseTimeRef.current = 0;
+      transcodeAudioTrackRef.current = 0;
+      html5PlaySinceMsRef.current = 0;
+      enhancedFallbackEpisodeRef.current = '';
+      resumePosRef.current = resumeAt;
+
+      try {
+        const meta = episodeMetaRef.current;
+        const epFileName = meta && meta.fileId === targetFileId ? meta.fileName : '';
+        const resumeRatio =
+          meta && meta.fileId === targetFileId ? estimateResumeRatio(resumeAt, meta.duration) : 0;
+        const resumeOffsetBytes =
+          meta && meta.fileId === targetFileId
+            ? estimateResumeByteOffset(meta.size, resumeAt, meta.duration)
+            : 0;
+        const res = await getPlayableUrl(targetFileId, forceRefresh, {
+          fileName: epFileName,
+          ...(resumeRatio > 0.002 || resumeOffsetBytes > 1024 * 1024
+            ? { resumeOffsetBytes, resumeRatio }
+            : {}),
+        });
+        if (gen !== loadGenRef.current) return;
+
+        rawProxyUrlRef.current = res.url;
+        const caps = nativeCapsRef.current.available ? nativeCapsRef.current : await getNativePlaybackCaps();
+        if (gen !== loadGenRef.current) return;
+        nativeCapsRef.current = caps;
+        setNativeCaps(caps);
+
+        const activeMode = overrideDecodeMode ?? decodeMode;
+        const wantEnhanced =
+          caps.available &&
+          (activeMode === 'enhanced' || shouldAutoUseEnhancedDecode(epFileName));
+
+        if (wantEnhanced) {
+          enhancedFallbackEpisodeRef.current = targetFileId;
+          const ok = await activateEnhancedPlayback(res.url, targetFileId, epFileName, resumeAt);
+          if (ok) return;
+        }
+
+        playbackBackendRef.current = 'html5';
+        setPlaybackBackend('html5');
+        setStreamUrl(res.url);
+      } catch (err) {
+        if (gen !== loadGenRef.current) return;
+        setError(err instanceof Error ? err.message : '获取播放地址失败');
+        setLoading(false);
+      }
+    },
+    [activateEnhancedPlayback, decodeMode, stopEnhancedBackends]
+  );
+
+  // Android NativePlayer 事件桥接：同步元数据、时间进度、音轨/内封字幕轨道、字幕 cue 与播放结束
+  useEffect(() => {
+    if (nativeCaps.engine !== 'media3-ffmpeg') return;
+    let disposed = false;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+
+    void NativePlayer.addListener('nativePlayerEvent', (ev: NativePlayerEventPayload) => {
+      if (disposed || playbackBackendRef.current !== 'android-native') return;
+      const meta = episodeMetaRef.current;
+
+      if (ev.type === 'loadedmetadata') {
+        const dur = Number(ev.duration) || 0;
+        if (dur > 0) {
+          nativeDurationRef.current = dur;
+          setDuration(dur);
+          if (meta?.fileId) saveEpisodeDuration(meta.fileId, dur);
+        }
+        if (ev.videoWidth && ev.videoHeight) {
+          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+        }
+        if (Array.isArray(ev.audioTracks)) {
+          const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
+            key: `and-a-${t.groupIndex}-${t.trackIndex}`,
+            groupIndex: t.groupIndex,
+            trackIndex: t.trackIndex,
+            language: t.language || '',
+            label: formatTrackDisplayName(t, i, '音轨'),
+            codec: t.codec || '',
+            channels: t.channels || 2,
+            selected: Boolean(t.selected),
+          }));
+          setAudioTracks(mapped);
+          const selIdx = mapped.findIndex((x) => x.selected);
+          if (selIdx >= 0) setSelectedAudioIdx(selIdx);
+        }
+        if (Array.isArray(ev.subtitleTracks)) {
+          const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
+            key: `and-s-${t.groupIndex}-${t.trackIndex}`,
+            groupIndex: t.groupIndex,
+            trackIndex: t.trackIndex,
+            language: t.language || '',
+            label: formatTrackDisplayName(t, i, '内封字幕'),
+            codec: t.codec || '',
+            isText: t.isText !== false,
+            selected: Boolean(t.selected),
+          }));
+          setEmbeddedSubTracks(mappedSubs);
+          const selSub = mappedSubs.findIndex((x) => x.selected);
+          if (selSub >= 0 && !meta?.subtitleFileId) {
+            setSelectedEmbeddedSubIdx(selSub);
+            setUsingEmbeddedSub(true);
+            setSubEnabled(true);
+          }
+        }
+      } else if (ev.type === 'tracks') {
+        if (Array.isArray(ev.audioTracks)) {
+          const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
+            key: `and-a-${t.groupIndex}-${t.trackIndex}`,
+            groupIndex: t.groupIndex,
+            trackIndex: t.trackIndex,
+            language: t.language || '',
+            label: formatTrackDisplayName(t, i, '音轨'),
+            codec: t.codec || '',
+            channels: t.channels || 2,
+            selected: Boolean(t.selected),
+          }));
+          setAudioTracks(mapped);
+          const selIdx = mapped.findIndex((x) => x.selected);
+          if (selIdx >= 0) setSelectedAudioIdx(selIdx);
+        }
+        if (Array.isArray(ev.subtitleTracks)) {
+          const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
+            key: `and-s-${t.groupIndex}-${t.trackIndex}`,
+            groupIndex: t.groupIndex,
+            trackIndex: t.trackIndex,
+            language: t.language || '',
+            label: formatTrackDisplayName(t, i, '内封字幕'),
+            codec: t.codec || '',
+            isText: t.isText !== false,
+            selected: Boolean(t.selected),
+          }));
+          setEmbeddedSubTracks(mappedSubs);
+          const selSub = mappedSubs.findIndex((x) => x.selected);
+          if (selSub >= 0 && !meta?.subtitleFileId) {
+            setSelectedEmbeddedSubIdx(selSub);
+            setUsingEmbeddedSub(true);
+            setSubEnabled(true);
+          }
+        }
+      } else if (ev.type === 'timeupdate') {
+        const cur = Number(ev.currentTime) || 0;
+        const dur = Number(ev.duration) || nativeDurationRef.current || 0;
+        nativeCurrentTimeRef.current = cur;
+        if (dur > 0) {
+          nativeDurationRef.current = dur;
+          setDuration(dur);
+        }
+        if (typeof ev.bufferedEnd === 'number' && ev.bufferedEnd > 0) {
+          setBufferedEnd(ev.bufferedEnd);
+        }
+        if (cur > 0 && meta?.fileId && loc) {
+          latestPlaybackRef.current = {
+            fileId: meta.fileId,
+            rootId: curRootId,
+            seasonKey: loc.season.key,
+            position: cur,
+            duration: dur,
+          };
+        }
+        if (scrubTimeRef.current === null) {
+          setCurrentTime(cur);
+        }
+        if (Date.now() - lastSavedRef.current >= 10_000) {
+          persistProgress(false, cur);
+        }
+      } else if (ev.type === 'playing') {
+        nativePausedRef.current = false;
+        setPlaying(true);
+        setFirstFrameReady(true);
+        setLoading(false);
+        retryCountRef.current = 0;
+      } else if (ev.type === 'pause') {
+        nativePausedRef.current = true;
+        setPlaying(false);
+      } else if (ev.type === 'waiting') {
+        setLoading(true);
+      } else if (ev.type === 'canplay') {
+        setFirstFrameReady(true);
+        setLoading(false);
+      } else if (ev.type === 'cue') {
+        setNativeCueText(typeof ev.text === 'string' ? ev.text : '');
+      } else if (ev.type === 'ended') {
+        nativePausedRef.current = true;
+        setPlaying(false);
+        handlePlaybackEndedRef.current();
+      } else if (ev.type === 'error') {
+        if (retryCountRef.current < 1 && meta?.fileId) {
+          retryCountRef.current += 1;
+          flashHint('原生播放器连接波动，正在刷新流重试…');
+          void fetchStream(meta.fileId, nativeCurrentTimeRef.current || resumePosRef.current || 0, true);
+        } else {
+          setLoading(false);
+          setError(`原生杜比播放异常：${ev.message || ev.code || '无法解码当前流'}`);
+        }
+      }
+    }).then((h) => {
+      if (disposed) {
+        void h.remove();
+      } else {
+        listenerHandle = h;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (listenerHandle) void listenerHandle.remove();
+    };
+  }, [curRootId, fetchStream, flashHint, loc, nativeCaps.engine, persistProgress]);
 
   // 当前集首帧稳态播放 6 秒后，后台低优先级将下一集开头 15～20 秒（8 MB）落盘缓存，实现切集秒播且不抢当前带宽
   const nextEpisodeFileId = nextTarget?.episode.fileId || '';
+  const nextEpisodeFileName = nextTarget?.episode.fileName || '';
   useEffect(() => {
     if (!firstFrameReady || !nextEpisodeFileId) return;
     const t = window.setTimeout(() => {
       void prefetchEpisodeStream(nextEpisodeFileId, {
+        fileName: nextEpisodeFileName,
         warmupHeadChunks: 16,
         backgroundPriority: true,
         skipIfDiskCached: true,
       });
     }, 6000);
     return () => window.clearTimeout(t);
-  }, [firstFrameReady, nextEpisodeFileId]);
+  }, [firstFrameReady, nextEpisodeFileId, nextEpisodeFileName]);
 
   const updateBufferedEnd = useCallback((v: HTMLVideoElement) => {
     try {
@@ -717,15 +1287,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     scrubTimeRef.current = null;
     setScrubTime(null);
     setCurrentTime(t);
-    if (videoRef.current && Number.isFinite(t)) {
-      videoRef.current.currentTime = t;
-      if (videoRef.current.paused) {
-        void videoRef.current.play().catch(() => {});
+    if (Number.isFinite(t)) {
+      doSeek(t);
+      if (isEffectivePaused()) {
+        doPlay();
       }
       persistProgress(true, t);
     }
     bumpHud();
-  }, [bumpHud, clearPendingSeek, persistProgress]);
+  }, [bumpHud, clearPendingSeek, doPlay, doSeek, isEffectivePaused, persistProgress]);
 
   const scanCastDevices = useCallback(async () => {
     setCastScanning(true);
@@ -818,8 +1388,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           void Cloud189.registerCastSubtitle?.({ key: targetFileId, content: '' }).catch(() => {});
         }
 
-        if (videoRef.current && !videoRef.current.paused) {
-          videoRef.current.pause();
+        if (!isEffectivePaused()) {
+          doPause();
         }
         if (isDesktop && inPipMode) {
           void Cloud189.setMiniWindow?.({ on: false }).catch(() => {});
@@ -891,12 +1461,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       setCastingDevice(null);
       setCastScrubTime(null);
       castScrubRef.current = null;
-      if (resumeLocal && videoRef.current) {
-        if (handoffPos > 2 && (!videoRef.current.duration || handoffPos < videoRef.current.duration - 4)) {
-          videoRef.current.currentTime = handoffPos;
+      if (resumeLocal) {
+        const effDur = getEffectiveDuration();
+        if (handoffPos > 2 && (!effDur || handoffPos < effDur - 4)) {
+          doSeek(handoffPos);
           setCurrentTime(handoffPos);
         }
-        void videoRef.current.play().catch(() => {});
+        doPlay();
         flashHint('已退出投屏，切回本机续播');
       }
     },
@@ -1053,33 +1624,32 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       }
       clearPendingSeek();
       persistProgress(true);
+      stopEnhancedBackends();
     };
-  }, [clearPendingSeek, persistProgress]);
+  }, [clearPendingSeek, persistProgress, stopEnhancedBackends]);
 
   const togglePlay = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      void v.play().catch(() => {});
+    if (isEffectivePaused()) {
+      doPlay();
       flashHint('继续播放');
       if (isTv && hudFocusActiveRef.current) {
         clearHudFocus();
       }
       bumpHud(false);
     } else {
-      v.pause();
+      doPause();
       persistProgress(true);
       flashHint('已暂停');
       bumpHud(isTv);
     }
-  }, [bumpHud, clearHudFocus, flashHint, isTv, persistProgress]);
+  }, [bumpHud, clearHudFocus, doPause, doPlay, flashHint, isEffectivePaused, isTv, persistProgress]);
 
   const seekBy = useCallback(
     (delta: number) => {
-      const v = videoRef.current;
-      if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
-      const base = pendingSeekTargetRef.current ?? v.currentTime;
-      const next = Math.max(0, Math.min(v.duration - 1, base + delta));
+      const effDur = getEffectiveDuration();
+      if (!Number.isFinite(effDur) || effDur <= 0) return;
+      const base = pendingSeekTargetRef.current ?? getEffectiveTime();
+      const next = Math.max(0, Math.min(effDur - 1, base + delta));
       pendingSeekTargetRef.current = next;
       pendingSeekDeltaRef.current += delta;
       scrubTimeRef.current = next;
@@ -1100,48 +1670,174 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         pendingSeekDeltaRef.current = 0;
         scrubTimeRef.current = null;
         setScrubTime(null);
-        const curV = videoRef.current;
-        if (curV && target !== null && Number.isFinite(target)) {
-          curV.currentTime = target;
-          setCurrentTime(target);
+        if (target !== null && Number.isFinite(target)) {
+          doSeek(target);
           persistProgress(false, target);
         }
       }, 320);
     },
-    [bumpHud, flashHint, persistProgress]
+    [bumpHud, doSeek, flashHint, getEffectiveDuration, getEffectiveTime, persistProgress]
   );
 
-  const toggleSubtitle = useCallback(async () => {
-    const subId = episode?.subtitleFileId;
-    if (!subId) {
-      showToast('本集目录未找到外挂字幕（视频可能已内嵌中文字幕）');
-      return;
-    }
-    if (subEnabled) {
-      setSubEnabled(false);
-      flashHint('外挂字幕：关');
+  const toggleDecodeMode = useCallback(() => {
+    if (!nativeCapsRef.current.available || !episode) return;
+    const nextMode: DecodeMode = decodeMode === 'enhanced' ? 'auto' : 'enhanced';
+    updatePrefs({ decodeMode: nextMode });
+    const curPos = getEffectiveTime();
+    flashHint(nextMode === 'enhanced' ? '已切至杜比/增强解码' : '已切至自动解码模式');
+    void fetchStream(episode.fileId, curPos, false, nextMode);
+    bumpHud();
+  }, [bumpHud, decodeMode, episode, fetchStream, flashHint, getEffectiveTime, updatePrefs]);
+
+  const cycleAudioTrack = useCallback(() => {
+    if (audioTracks.length < 2) return;
+    const nextIdx = (selectedAudioIdx + 1) % audioTracks.length;
+    const chosen = audioTracks[nextIdx];
+    if (!chosen) return;
+
+    setSelectedAudioIdx(nextIdx);
+    setAudioTracks((prev) => prev.map((t, i) => ({ ...t, selected: i === nextIdx })));
+
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.selectAudioTrack({
+        groupIndex: chosen.groupIndex,
+        trackIndex: chosen.trackIndex,
+      }).catch(() => {});
+      flashHint(`音轨：${chosen.label}`);
       bumpHud();
       return;
     }
-    if (subLoadedFileId !== subId || subCues.length === 0) {
-      try {
-        const txt = await getFileText(subId);
-        const parsed = parseSubtitleCues(txt);
-        if (parsed.length === 0) {
-          showToast('外挂字幕文件为空或格式无法识别');
+
+    if (playbackBackendRef.current === 'win-transcode') {
+      const parsed = extractProxyBaseAndKey(rawProxyUrlRef.current);
+      if (parsed) {
+        const curPos = getEffectiveTime();
+        transcodeAudioTrackRef.current = chosen.trackIndex;
+        transcodeBaseTimeRef.current = curPos;
+        setLoading(true);
+        const nextUrl = buildWindowsTranscodeUrl(parsed.baseUrl, parsed.key, {
+          start: curPos,
+          vmode: transcodeVmodeRef.current,
+          audioTrack: chosen.trackIndex,
+          session: transcodeSessionRef.current,
+          nonce: Date.now(),
+        });
+        setStreamUrl(nextUrl);
+      }
+      flashHint(`音轨：${chosen.label}`);
+      bumpHud();
+    }
+  }, [audioTracks, bumpHud, flashHint, getEffectiveTime, selectedAudioIdx]);
+
+  const toggleSubtitle = useCallback(async () => {
+    const subId = episode?.subtitleFileId;
+    const hasEmbedded = embeddedSubTracks.some((s) => s.isText);
+
+    if (!subId && !hasEmbedded && subCues.length === 0) {
+      showToast('本集目录未找到外挂或内封字幕（视频可能已内嵌硬字幕）');
+      return;
+    }
+
+    if (subEnabled) {
+      setSubEnabled(false);
+      if (usingEmbeddedSub && playbackBackendRef.current === 'android-native') {
+        void NativePlayer.selectSubtitleTrack({ groupIndex: -1, trackIndex: -1 }).catch(() => {});
+        setNativeCueText('');
+      }
+      flashHint(usingEmbeddedSub ? '内封字幕：关' : '外挂字幕：关');
+      bumpHud();
+      return;
+    }
+
+    if (subId) {
+      if (subLoadedFileId !== subId || subCues.length === 0) {
+        try {
+          const txt = await getFileText(subId);
+          const parsed = parseSubtitleCues(txt);
+          if (parsed.length === 0) {
+            showToast('外挂字幕文件为空或格式无法识别');
+            return;
+          }
+          setSubCues(parsed);
+          setSubLoadedFileId(subId);
+        } catch {
+          showToast('加载外挂字幕失败');
           return;
         }
-        setSubCues(parsed);
-        setSubLoadedFileId(subId);
-      } catch {
-        showToast('加载外挂字幕失败');
-        return;
       }
+      if (playbackBackendRef.current === 'android-native') {
+        void NativePlayer.selectSubtitleTrack({ groupIndex: -1, trackIndex: -1 }).catch(() => {});
+        setNativeCueText('');
+      }
+      setUsingEmbeddedSub(false);
+      setSubEnabled(true);
+      flashHint(`外挂字幕：开（字号${SUBTITLE_SIZE_LABELS[subtitleSize]}）`);
+      bumpHud();
+      return;
     }
-    setSubEnabled(true);
-    flashHint(`外挂字幕：开（字号${SUBTITLE_SIZE_LABELS[subtitleSize]}）`);
-    bumpHud();
-  }, [bumpHud, episode?.subtitleFileId, flashHint, showToast, subCues.length, subEnabled, subLoadedFileId, subtitleSize]);
+
+    // 无外挂 .srt 时切换内封软字幕（MKV / MP4 轨道）
+    const textTracks = embeddedSubTracks.filter((s) => s.isText);
+    const chosen = textTracks[selectedEmbeddedSubIdx >= 0 ? Math.min(selectedEmbeddedSubIdx, textTracks.length - 1) : 0] || textTracks[0];
+    if (!chosen) {
+      if (subCues.length > 0) {
+        setUsingEmbeddedSub(true);
+        setSubEnabled(true);
+        flashHint(`内封字幕：开（字号${SUBTITLE_SIZE_LABELS[subtitleSize]}）`);
+        bumpHud();
+      } else {
+        showToast('本集内封字幕为图形格式，暂不支持软渲染');
+      }
+      return;
+    }
+
+    if (playbackBackendRef.current === 'android-native') {
+      void NativePlayer.selectSubtitleTrack({
+        groupIndex: chosen.groupIndex,
+        trackIndex: chosen.trackIndex,
+      }).catch(() => {});
+      setSelectedEmbeddedSubIdx(chosen.trackIndex);
+      setUsingEmbeddedSub(true);
+      setSubEnabled(true);
+      flashHint(`内封字幕：${chosen.label}`);
+      bumpHud();
+      return;
+    }
+
+    if (playbackBackendRef.current === 'win-transcode' && episode) {
+      const cacheTag = `embedded:${episode.fileId}:${chosen.trackIndex}`;
+      if (subLoadedFileId !== cacheTag || subCues.length === 0) {
+        const parsedProxy = extractProxyBaseAndKey(rawProxyUrlRef.current);
+        if (!parsedProxy) return;
+        flashHint('正在提取内封字幕…');
+        const srt = await fetchWindowsEmbeddedSub(parsedProxy.baseUrl, parsedProxy.key, chosen.trackIndex);
+        const cues = parseSubtitleCues(srt);
+        if (cues.length === 0) {
+          showToast('提取内封字幕失败或轨道为空');
+          return;
+        }
+        setSubCues(cues);
+        setSubLoadedFileId(cacheTag);
+      }
+      setSelectedEmbeddedSubIdx(chosen.trackIndex);
+      setUsingEmbeddedSub(true);
+      setSubEnabled(true);
+      flashHint(`内封字幕：${chosen.label}`);
+      bumpHud();
+    }
+  }, [
+    bumpHud,
+    embeddedSubTracks,
+    episode,
+    flashHint,
+    selectedEmbeddedSubIdx,
+    showToast,
+    subCues.length,
+    subEnabled,
+    subLoadedFileId,
+    subtitleSize,
+    usingEmbeddedSub,
+  ]);
 
   const setSubtitleSize = useCallback(
     (next: SubtitleSize) => {
@@ -1159,9 +1855,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   }, [setSubtitleSize, subtitleSize]);
 
   const activeSubtitleText = useMemo(() => {
-    if (!subEnabled || subCues.length === 0) return '';
-    return findActiveSubtitleText(subCues, scrubTime !== null ? scrubTime : currentTime);
-  }, [currentTime, scrubTime, subCues, subEnabled]);
+    if (!subEnabled) return '';
+    if (subCues.length > 0) {
+      return findActiveSubtitleText(subCues, scrubTime !== null ? scrubTime : currentTime);
+    }
+    if (usingEmbeddedSub && playbackBackend === 'android-native') {
+      return nativeCueText;
+    }
+    return '';
+  }, [currentTime, nativeCueText, playbackBackend, scrubTime, subCues, subEnabled, usingEmbeddedSub]);
 
   const castActiveSubtitleText = useMemo(() => {
     if (!castingDevice || !castSubEnabled || subCues.length === 0) return '';
@@ -1189,8 +1891,14 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   useEffect(() => {
     if (isTv || isDesktop || !isNativeCloud()) return;
     const v = videoRef.current;
-    const w = v?.videoWidth || 16;
-    const h = v?.videoHeight || 9;
+    const w =
+      playbackBackend === 'android-native'
+        ? nativeVideoDimsRef.current.w || 16
+        : v?.videoWidth || 16;
+    const h =
+      playbackBackend === 'android-native'
+        ? nativeVideoDimsRef.current.h || 9
+        : v?.videoHeight || 9;
     const activeLocalPlay = playing && !error && !castingDevice;
     void Cloud189.setPipState?.({
       enabled: activeLocalPlay,
@@ -1198,7 +1906,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       width: w,
       height: h,
     }).catch(() => {});
-  }, [isTv, isDesktop, playing, error, firstFrameReady, castingDevice]);
+  }, [isTv, isDesktop, playing, error, firstFrameReady, castingDevice, playbackBackend]);
 
   // 监听原生 Android 画中画与 Windows 桌面小窗状态切换事件，以及 Android PiP 悬浮暂停/播放控制
   useEffect(() => {
@@ -1216,8 +1924,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         setHudVisible(false);
         setDesktopFullscreen(false);
       } else if (closed) {
-        const v = videoRef.current;
-        if (v && !v.paused) v.pause();
+        if (!isEffectivePaused()) doPause();
         persistProgress(true);
       } else if (!isDesktop && !isTv && isNativeCloud()) {
         void Cloud189.setImmersive({ on: true }).catch(() => {});
@@ -1225,12 +1932,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     };
 
     const onPipTogglePlay = () => {
-      const v = videoRef.current;
-      if (!v) return;
-      if (v.paused) {
-        void v.play().catch(() => {});
+      if (isEffectivePaused()) {
+        doPlay();
       } else {
-        v.pause();
+        doPause();
         persistProgress(true);
       }
     };
@@ -1241,12 +1946,18 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       window.removeEventListener('jyc-pip-change', onPipChange);
       window.removeEventListener('jyc-pip-toggle-play', onPipTogglePlay);
     };
-  }, [isDesktop, isTv, persistProgress]);
+  }, [doPause, doPlay, isDesktop, isEffectivePaused, isTv, persistProgress]);
 
   const togglePipMode = useCallback(async () => {
     const v = videoRef.current;
-    const w = v?.videoWidth || 16;
-    const h = v?.videoHeight || 9;
+    const w =
+      playbackBackendRef.current === 'android-native'
+        ? nativeVideoDimsRef.current.w || 16
+        : v?.videoWidth || 16;
+    const h =
+      playbackBackendRef.current === 'android-native'
+        ? nativeVideoDimsRef.current.h || 9
+        : v?.videoHeight || 9;
     if (isDesktop) {
       const next = !inPipMode;
       setDrawerOpen(false);
@@ -1300,10 +2011,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     const nextIdx = (speedIdx + 1) % SPEEDS.length;
     setSpeedIdx(nextIdx);
     const rate = SPEEDS[nextIdx];
-    if (videoRef.current) videoRef.current.playbackRate = rate;
+    doSetRate(rate);
     flashHint(`倍速 ${rate}x`);
     bumpHud();
-  }, [bumpHud, flashHint, speedIdx]);
+  }, [bumpHud, doSetRate, flashHint, speedIdx]);
 
   const toggleOrientation = useCallback(() => {
     if (!isNativeCloud()) return;
@@ -1333,10 +2044,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
   const end2xBoost = useCallback(() => {
     setBoost2x(false);
-    if (videoRef.current) {
-      videoRef.current.playbackRate = SPEEDS[speedIdx];
-    }
-  }, [speedIdx]);
+    doSetRate(SPEEDS[speedIdx]);
+  }, [doSetRate, speedIdx]);
 
   // 当前集高能名场面、神回评分与播放中实时飘过的私人弹幕
   const episodeMoments = useMemo(
@@ -1418,16 +2127,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   useEffect(() => {
     if (!isTv || !isNativeCloud()) return;
     const syncNow = () => {
-      const v = videoRef.current;
       void Cloud189.updateRemoteState?.({
         stateJson: JSON.stringify({
           route: 'player',
-          playing: Boolean(v && !v.paused),
+          playing: !isEffectivePaused(),
           title: episode?.title || '',
           showTitle: showDisplayTitle || show?.root.name || '',
           seasonLabel: loc?.season.label || '',
-          position: Math.floor(v?.currentTime || currentTime || 0),
-          duration: Math.floor(v?.duration || duration || 0),
+          position: Math.floor(getEffectiveTime() || currentTime || 0),
+          duration: Math.floor(getEffectiveDuration() || duration || 0),
           speed: SPEEDS[speedIdx] || 1,
           rootId: curRootId,
           seasonKey: curSeasonKey,
@@ -1463,20 +2171,20 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     const onPlayerRemote = (ev: Event) => {
       const cmd = (ev as CustomEvent<RemoteCommandPayload>).detail;
       if (!cmd || !cmd.action) return;
-      const v = videoRef.current;
       if (cmd.action === 'toggle_play') {
         togglePlay();
       } else if (cmd.action === 'play') {
-        if (v && v.paused) void v.play().catch(() => {});
+        if (isEffectivePaused()) doPlay();
       } else if (cmd.action === 'pause') {
-        if (v && !v.paused) {
-          v.pause();
+        if (!isEffectivePaused()) {
+          doPause();
           persistProgress(true);
         }
-      } else if (cmd.action === 'seek' && v && Number.isFinite(cmd.position)) {
-        v.currentTime = Math.max(0, Math.min(v.duration || cmd.position, cmd.position));
-        setCurrentTime(v.currentTime);
-        flashHint(`📱 手机跳转至 ${formatDuration(v.currentTime)}`);
+      } else if (cmd.action === 'seek' && Number.isFinite(cmd.position)) {
+        const effDur = getEffectiveDuration();
+        const target = Math.max(0, Math.min(effDur || cmd.position, cmd.position));
+        doSeek(target);
+        flashHint(`📱 手机跳转至 ${formatDuration(target)}`);
       } else if (cmd.action === 'seek_by' && Number.isFinite(cmd.delta)) {
         seekBy(cmd.delta);
       } else if (cmd.action === 'cycle_speed') {
@@ -1492,7 +2200,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           fileId: episode.fileId,
           rootId: curRootId,
           seasonKey: loc.season.key,
-          timeSec: Math.floor(v?.currentTime || currentTime || 0),
+          timeSec: Math.floor(getEffectiveTime() || currentTime || 0),
           text: clean,
           tag: '手机弹幕',
         });
@@ -1562,29 +2270,24 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
   const openMomentsModal = useCallback(() => {
     clearHudFocus();
-    const v = videoRef.current;
-    const isPlayingNow = Boolean(v && !v.paused);
+    const isPlayingNow = !isEffectivePaused();
     momentsWasPlayingRef.current = isPlayingNow;
-    const nowPos = castDeviceRef.current
-      ? castPosRef.current
-      : v && Number.isFinite(v.currentTime)
-        ? v.currentTime
-        : currentTime;
+    const nowPos = castDeviceRef.current ? castPosRef.current : getEffectiveTime();
     setMomentDraftTime(Math.max(0, Math.floor(nowPos)));
     setMomentDraftText('');
-    if (v && isPlayingNow) v.pause();
+    if (isPlayingNow) doPause();
     setMomentsModalOpen(true);
-  }, [clearHudFocus, currentTime]);
+  }, [clearHudFocus, doPause, getEffectiveTime, isEffectivePaused]);
 
   const closeMomentsModal = useCallback(
     (resumeIfWasPlaying = true) => {
       setMomentsModalOpen(false);
-      if (resumeIfWasPlaying && momentsWasPlayingRef.current && videoRef.current && videoRef.current.paused) {
-        void videoRef.current.play().catch(() => {});
+      if (resumeIfWasPlaying && momentsWasPlayingRef.current && isEffectivePaused()) {
+        doPlay();
       }
       momentsWasPlayingRef.current = false;
     },
-    []
+    [doPlay, isEffectivePaused]
   );
 
   const submitMoment = useCallback(
@@ -1624,10 +2327,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       }
       if (castDeviceRef.current) {
         void sendCastControl('seek', timeSec);
-      } else if (videoRef.current) {
-        videoRef.current.currentTime = timeSec;
-        setCurrentTime(timeSec);
-        void videoRef.current.play().catch(() => {});
+      } else {
+        doSeek(timeSec);
+        doPlay();
         persistProgress(true, timeSec);
       }
       flashHint(`▶ 空降 ${formatDuration(timeSec)} · ${text.slice(0, 12)}`);
@@ -1648,8 +2350,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       if (rem <= 0) {
         if (castDeviceRef.current) {
           void sendCastControl('pause');
-        } else if (videoRef.current && !videoRef.current.paused) {
-          videoRef.current.pause();
+        } else if (!isEffectivePaused()) {
+          doPause();
         }
         persistProgress(true);
         if (isNativeCloud()) {
@@ -1719,7 +2421,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     g.mode = 'none';
     g.startX = e.clientX;
     g.startY = e.clientY;
-    g.startTime = v ? v.currentTime : currentTime;
+    g.startTime = getEffectiveTime();
     g.startVolume = hasNativeVolumeRef.current && !isDesktop ? systemVolumeRef.current : (v ? v.volume : 1);
     g.startBrightness = brightnessRef.current;
     g.targetTime = g.startTime;
@@ -1751,10 +2453,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     longPressTimerRef.current = window.setTimeout(() => {
       if (!gestureRef.current.active || gestureRef.current.moved) return;
       gestureRef.current.mode = 'longpress';
-      if (videoRef.current) {
-        if (videoRef.current.paused) void videoRef.current.play().catch(() => {});
-        videoRef.current.playbackRate = 2.0;
-      }
+      if (isEffectivePaused()) doPlay();
+      doSetRate(2.0);
       setBoost2x(true);
     }, 650);
   };
@@ -1796,7 +2496,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
     if (g.mode === 'seek') {
       const vw = Math.max(320, window.innerWidth || 800);
-      const dur = videoRef.current?.duration || duration || 0;
+      const dur = getEffectiveDuration();
       if (dur <= 0) return;
       // 滑满一整屏约对应 3 分钟（短片按总时长比例），微调丝滑不漂移
       const span = Math.min(240, Math.max(90, dur * 0.12));
@@ -1819,7 +2519,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         }
         setMeterHud({ kind: 'volume', pct: alignedPct });
       } else {
-        if (videoRef.current) videoRef.current.volume = nextVol;
+        doSetVolume(nextVol);
         setMeterHud({ kind: 'volume', pct: Math.round(nextVol * 100) });
       }
     } else if (g.mode === 'brightness') {
@@ -1872,9 +2572,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     }
 
     if (g.mode === 'seek') {
-      if (videoRef.current && Number.isFinite(g.targetTime)) {
-        videoRef.current.currentTime = g.targetTime;
-        setCurrentTime(g.targetTime);
+      if (Number.isFinite(g.targetTime)) {
+        doSeek(g.targetTime);
         persistProgress(true, g.targetTime);
       }
       setSeekPreview(null);
@@ -1966,9 +2665,10 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       void Cloud189.setPipState?.({ enabled: false, playing: false }).catch(() => {});
     }
     persistProgress(true);
+    stopEnhancedBackends();
     setExitConfirmOpen(false);
     goBack();
-  }, [goBack, inPipMode, isDesktop, isTv, persistProgress]);
+  }, [goBack, inPipMode, isDesktop, isTv, persistProgress, stopEnhancedBackends]);
 
   // 统一接管系统返回键与遥控器返回键：
   // 1. 退出确认框 / 投屏设备选择框已打开 -> 关闭弹窗继续播放
@@ -2123,9 +2823,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (e.repeat) {
-          if (!keyRightHoldRef.current && videoRef.current) {
+          if (!keyRightHoldRef.current) {
             keyRightHoldRef.current = true;
-            videoRef.current.playbackRate = 2.0;
+            doSetRate(2.0);
             setBoost2x(true);
           }
         } else {
@@ -2194,6 +2894,33 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     };
   }, [bumpHud, castModalOpen, castState, desktopFullscreen, drawerOpen, duration, end2xBoost, endedOverlayOpen, exitConfirmOpen, flashHint, focusHudBar, forceExitPlayer, inPipMode, isDesktop, isTv, momentsModalOpen, moveHudFocus, reviewModalOpen, seekBy, sendCastControl, sleepModalOpen, sleepTriggeredMsg, stopCasting, toggleOrientation, togglePipMode, togglePlay]);
 
+  const handlePlaybackEnded = useCallback(() => {
+    persistProgress(true);
+    if (sleepMode === 'episode_end') {
+      setSleepMode('off');
+      if (isNativeCloud()) {
+        void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
+      }
+      setSleepTriggeredMsg('本集已播完，已为你自动停止播放 · 晚安 🌙');
+      return;
+    }
+    if ((prefs.autoNext || Boolean(activeTvChannelId)) && nextTarget) {
+      showToast(
+        activeChannelMeta
+          ? `${activeChannelMeta.badge} 连播下一期：${nextTarget.episode.title}`
+          : `即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`
+      );
+      setCurRootId(nextTarget.rootId);
+      setCurSeasonKey(nextTarget.seasonKey);
+      setCurFileId(nextTarget.episode.fileId);
+    } else {
+      setEndedOverlayOpen(true);
+      setHudVisible(true);
+    }
+  }, [activeChannelMeta, activeTvChannelId, nextTarget, persistProgress, prefs.autoNext, showToast, sleepMode]);
+
+  handlePlaybackEndedRef.current = handlePlaybackEnded;
+
   if (!show || !loc || !episode) {
     return (
       <div className="fixed inset-0 z-50 bg-black text-white flex flex-col items-center justify-center gap-3">
@@ -2211,7 +2938,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 bg-black select-none overflow-hidden touch-none ${
+      className={`player-root-container fixed inset-0 z-50 ${
+        playbackBackend === 'android-native' ? 'bg-transparent' : 'bg-black'
+      } select-none overflow-hidden touch-none ${
         inPipMode && isDesktop ? 'ring-1 ring-inset ring-white/25' : ''
       }`}
       onPointerDown={handleSurfacePointerDown}
@@ -2225,20 +2954,29 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     >
       <video
         ref={videoRef}
-        src={streamUrl || undefined}
+        src={playbackBackend === 'android-native' ? undefined : streamUrl || undefined}
         poster={TRANSPARENT_POSTER}
         preload="auto"
         playsInline
         autoPlay
-        className="h-full w-full bg-black object-contain"
+        className={`h-full w-full bg-black object-contain ${
+          playbackBackend === 'android-native' ? 'hidden' : ''
+        }`}
         onLoadedMetadata={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
           const v = e.currentTarget;
-          setDuration(v.duration || 0);
-          if (Number.isFinite(v.duration) && v.duration > 0) {
-            saveEpisodeDuration(episode.fileId, v.duration);
+          const isWinTranscode = playbackBackendRef.current === 'win-transcode';
+          if (isWinTranscode) {
+            const effDur = probedDurationRef.current || episode.duration || (Number.isFinite(v.duration) ? v.duration : 0);
+            if (effDur > 0) setDuration(effDur);
+          } else {
+            setDuration(v.duration || 0);
+            if (Number.isFinite(v.duration) && v.duration > 0) {
+              saveEpisodeDuration(episode.fileId, v.duration);
+            }
           }
           v.playbackRate = SPEEDS[speedIdx];
-          if (resumePosRef.current > 0 && resumePosRef.current < (v.duration || 0) - 5) {
+          if (!isWinTranscode && resumePosRef.current > 0 && resumePosRef.current < (v.duration || 0) - 5) {
             v.currentTime = resumePosRef.current;
             if (!castDeviceRef.current) {
               flashHint(`已续播 ${formatDuration(resumePosRef.current)}`);
@@ -2252,6 +2990,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           }
         }}
         onLoadedData={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
           const v = e.currentTarget;
           if (v.readyState >= 2) {
             setFirstFrameReady(true);
@@ -2260,6 +2999,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           updateBufferedEnd(v);
         }}
         onCanPlay={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
           const v = e.currentTarget;
           if (v.readyState >= 2) {
             setFirstFrameReady(true);
@@ -2267,20 +3007,38 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           }
           updateBufferedEnd(v);
         }}
-        onProgress={(e) => updateBufferedEnd(e.currentTarget)}
+        onProgress={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
+          updateBufferedEnd(e.currentTarget);
+        }}
         onPlaying={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
           setPlaying(true);
           setFirstFrameReady(true);
           setLoading(false);
           retryCountRef.current = 0;
           updateBufferedEnd(e.currentTarget);
         }}
-        onPause={() => setPlaying(false)}
-        onWaiting={() => setLoading(true)}
+        onPause={() => {
+          if (playbackBackendRef.current === 'android-native') return;
+          setPlaying(false);
+          html5PlaySinceMsRef.current = 0;
+        }}
+        onWaiting={() => {
+          if (playbackBackendRef.current === 'android-native') return;
+          setLoading(true);
+        }}
         onTimeUpdate={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
           const v = e.currentTarget;
-          const cur = v.currentTime || 0;
-          const dur = Number.isFinite(v.duration) ? v.duration : duration;
+          const isWinTranscode = playbackBackendRef.current === 'win-transcode';
+          const rawCur = v.currentTime || 0;
+          const cur = isWinTranscode ? transcodeBaseTimeRef.current + rawCur : rawCur;
+          const dur = isWinTranscode
+            ? probedDurationRef.current || episode.duration || duration
+            : Number.isFinite(v.duration)
+              ? v.duration
+              : duration;
           if (cur > 0 && episode && loc) {
             latestPlaybackRef.current = {
               fileId: episode.fileId,
@@ -2293,44 +3051,87 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           if (scrubTimeRef.current === null) {
             setCurrentTime(cur);
           }
-          if (!firstFrameReady && cur > 0 && v.readyState >= 2) {
+          if (!firstFrameReady && rawCur > 0 && v.readyState >= 2) {
             setFirstFrameReady(true);
             setLoading(false);
           }
           updateBufferedEnd(v);
+
+          // 杜比 AC-3 / E-AC-3 静音自动侦测：HTML5 正常播画但无音频解码字节 -> 无缝切至增强解码
+          if (
+            playbackBackendRef.current === 'html5' &&
+            nativeCapsRef.current.available &&
+            episode &&
+            enhancedFallbackEpisodeRef.current !== episode.fileId &&
+            rawProxyUrlRef.current
+          ) {
+            if (!v.paused && !v.muted && v.volume > 0) {
+              if (html5PlaySinceMsRef.current === 0) {
+                html5PlaySinceMsRef.current = Date.now();
+              } else if (rawCur > 1.8 && Date.now() - html5PlaySinceMsRef.current >= 2000) {
+                const anyV = v as unknown as {
+                  webkitAudioDecodedByteCount?: number;
+                  audioTracks?: { length?: number };
+                };
+                const decodedZero =
+                  typeof anyV.webkitAudioDecodedByteCount === 'number' &&
+                  anyV.webkitAudioDecodedByteCount === 0;
+                const noAudioTracks =
+                  anyV.audioTracks !== undefined &&
+                  typeof anyV.audioTracks.length === 'number' &&
+                  anyV.audioTracks.length === 0;
+                if (decodedZero || noAudioTracks) {
+                  enhancedFallbackEpisodeRef.current = episode.fileId;
+                  void activateEnhancedPlayback(
+                    rawProxyUrlRef.current,
+                    episode.fileId,
+                    episode.fileName,
+                    rawCur,
+                    { reasonToast: '检测到杜比/特殊音轨，已自动切换增强解码' }
+                  );
+                  return;
+                }
+              }
+            } else {
+              html5PlaySinceMsRef.current = 0;
+            }
+          }
+
           if (Date.now() - lastSavedRef.current >= 10_000) {
-            persistProgress(false);
+            persistProgress(false, cur);
           }
         }}
         onEnded={() => {
-          persistProgress(true);
-          if (sleepMode === 'episode_end') {
-            setSleepMode('off');
-            if (isNativeCloud()) {
-              void Cloud189.setKeepScreenOn({ on: false }).catch(() => {});
-            }
-            setSleepTriggeredMsg('本集已播完，已为你自动停止播放 · 晚安 🌙');
+          if (playbackBackendRef.current === 'android-native') return;
+          handlePlaybackEnded();
+        }}
+        onError={(e) => {
+          if (playbackBackendRef.current === 'android-native') return;
+          const mediaErrCode = e.currentTarget.error?.code;
+          // 遇到 MEDIA_ERR_DECODE(3) 或 MEDIA_ERR_SRC_NOT_SUPPORTED(4)：优先无缝切增强解码而非网络报错
+          if (
+            playbackBackendRef.current === 'html5' &&
+            (mediaErrCode === 3 || mediaErrCode === 4) &&
+            nativeCapsRef.current.available &&
+            episode &&
+            enhancedFallbackEpisodeRef.current !== episode.fileId &&
+            rawProxyUrlRef.current
+          ) {
+            enhancedFallbackEpisodeRef.current = episode.fileId;
+            const at = getEffectiveTime() || resumePosRef.current || 0;
+            void activateEnhancedPlayback(
+              rawProxyUrlRef.current,
+              episode.fileId,
+              episode.fileName,
+              at,
+              { reasonToast: '检测到杜比/MKV/HEVC 编码，已自动切换增强解码' }
+            );
             return;
           }
-          if ((prefs.autoNext || Boolean(activeTvChannelId)) && nextTarget) {
-            showToast(
-              activeChannelMeta
-                ? `${activeChannelMeta.badge} 连播下一期：${nextTarget.episode.title}`
-                : `即将连播下一集：${nextTarget.index + 1}、${nextTarget.episode.title}`
-            );
-            setCurRootId(nextTarget.rootId);
-            setCurSeasonKey(nextTarget.seasonKey);
-            setCurFileId(nextTarget.episode.fileId);
-          } else {
-            setEndedOverlayOpen(true);
-            setHudVisible(true);
-          }
-        }}
-        onError={() => {
           if (retryCountRef.current < 2 && episode) {
             retryCountRef.current += 1;
             const attempt = retryCountRef.current;
-            const at = videoRef.current?.currentTime || resumePosRef.current || 0;
+            const at = getEffectiveTime() || resumePosRef.current || 0;
             const targetId = episode.fileId;
             if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
             if (attempt === 1) {
@@ -2637,15 +3438,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                   value={scrubTime !== null ? scrubTime : currentTime}
                   onChange={(e) => {
                     const next = parseFloat(e.target.value);
+                    scrubTimeRef.current = next;
                     setScrubTime(next);
-                    if (videoRef.current && Number.isFinite(next)) {
+                    if (playbackBackendRef.current === 'html5' && videoRef.current && Number.isFinite(next)) {
                       videoRef.current.currentTime = next;
                       setCurrentTime(next);
                     }
                   }}
                   onMouseUp={() => {
-                    setScrubTime(null);
-                    persistProgress(true);
+                    commitScrub();
                   }}
                   className="flex-1 h-1 accent-white cursor-pointer"
                   aria-label="小窗播放进度"
@@ -2653,7 +3454,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                 <span className="text-[10px] font-bold tabular-nums text-white/85 shrink-0">
                   {formatDuration(scrubTime !== null ? scrubTime : currentTime)}
                 </span>
-                {episode.subtitleFileId && (
+                {(episode.subtitleFileId || embeddedSubTracks.some((s) => s.isText) || subCues.length > 0) && (
                   <button
                     type="button"
                     onClick={() => void toggleSubtitle()}
@@ -3006,7 +3807,41 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                 >
                   {SPEEDS[speedIdx]}x
                 </button>
-                {episode.subtitleFileId && (
+                {nativeCaps.available && (
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    data-tv-hud-btn="true"
+                    data-tv-hud-role="decode-mode"
+                    onClick={toggleDecodeMode}
+                    className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border whitespace-nowrap shrink-0 ${
+                      playbackBackend !== 'html5' || decodeMode === 'enhanced'
+                        ? 'bg-sky-400/30 border-sky-300/75 text-sky-100 hover:bg-sky-400/40'
+                        : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
+                    }`}
+                    aria-label="切换解码模式"
+                    title="在自动模式与杜比/MKV/HEVC 增强解码间切换"
+                  >
+                    <Cpu className="h-3.5 w-3.5 shrink-0" />
+                    <span>{playbackBackend !== 'html5' || decodeMode === 'enhanced' ? '杜比增强' : '自动解码'}</span>
+                  </button>
+                )}
+                {audioTracks.length > 1 && (
+                  <button
+                    type="button"
+                    data-tv-focusable="true"
+                    data-tv-hud-btn="true"
+                    data-tv-hud-role="audio-track"
+                    onClick={cycleAudioTrack}
+                    className="flex h-7 items-center gap-1 rounded-lg bg-amber-400/25 border border-amber-300/60 hover:bg-amber-400/35 px-2 text-[11px] font-extrabold text-amber-100 cursor-pointer whitespace-nowrap shrink-0"
+                    aria-label="切换音轨"
+                    title={audioTracks[selectedAudioIdx]?.label || '切换音轨'}
+                  >
+                    <AudioLines className="h-3.5 w-3.5 shrink-0" />
+                    <span>音轨 {selectedAudioIdx + 1}/{audioTracks.length}</span>
+                  </button>
+                )}
+                {(episode.subtitleFileId || embeddedSubTracks.some((s) => s.isText) || subCues.length > 0) && (
                   <>
                     <button
                       type="button"
@@ -3463,7 +4298,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                       type="button"
                       disabled={castBusy}
                       onClick={() => {
-                        const startAt = castingDevice ? castPosRef.current : videoRef.current?.currentTime || currentTime;
+                        const startAt = castingDevice ? castPosRef.current : getEffectiveTime() || currentTime;
                         void startCastToDevice(
                           dev,
                           episode.fileId,
@@ -3948,7 +4783,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                   if (isNativeCloud()) {
                     void Cloud189.setKeepScreenOn({ on: true }).catch(() => {});
                   }
-                  if (videoRef.current) void videoRef.current.play().catch(() => {});
+                  doPlay();
                 }}
                 className="bistro-btn-primary py-2.5 text-xs font-extrabold"
               >
@@ -4019,10 +4854,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                   data-tv-focusable="true"
                   onClick={() => {
                     setEndedOverlayOpen(false);
-                    if (videoRef.current) {
-                      videoRef.current.currentTime = 0;
-                      void videoRef.current.play().catch(() => {});
-                    }
+                    doSeek(0);
+                    doPlay();
                   }}
                   className="bistro-btn-primary py-2.5 text-xs font-extrabold"
                 >

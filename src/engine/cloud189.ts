@@ -44,6 +44,7 @@ interface Cloud189Native {
   prepareStream?(options: {
     key: string;
     url: string;
+    fileName?: string;
     totalSize?: number;
     warmup?: boolean;
     warmupHeadChunks?: number;
@@ -52,6 +53,16 @@ interface Cloud189Native {
     warmupResumeRatio?: number;
     backgroundPriority?: boolean;
   }): Promise<{ proxyUrl: string; totalSize: number; contentType?: string; cachedHeadChunks?: number }>;
+  getNativePlaybackCaps?(): Promise<{
+    available: boolean;
+    engine: string;
+    hasFfmpeg?: boolean;
+    hasFfprobe?: boolean;
+    hwEncoder?: string;
+    proxyPort?: number;
+    codecs?: string[];
+  }>;
+  stopTranscode?(options?: { key?: string }): Promise<{ ok: boolean }>;
   hasStreamChunks?(options: {
     key: string;
     chunks: number[];
@@ -134,6 +145,26 @@ export const Cloud189: Cloud189Native = {
       return { proxyUrl: opts.url, totalSize: opts.totalSize || 0, contentType: 'video/mp4', cachedHeadChunks: 0 };
     }
     return impl.prepareStream(opts);
+  },
+  getNativePlaybackCaps: async () => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.getNativePlaybackCaps !== 'function') {
+      return { available: false, engine: 'none', hasFfmpeg: false, codecs: [] };
+    }
+    try {
+      return await impl.getNativePlaybackCaps();
+    } catch {
+      return { available: false, engine: 'none', hasFfmpeg: false, codecs: [] };
+    }
+  },
+  stopTranscode: async (opts) => {
+    const impl = getDesktopBridge() || CapacitorCloud189;
+    if (typeof impl.stopTranscode !== 'function') return { ok: false };
+    try {
+      return await impl.stopTranscode(opts || {});
+    } catch {
+      return { ok: false };
+    }
   },
   hasStreamChunks: async (opts) => {
     const impl = getDesktopBridge() || CapacitorCloud189;
@@ -676,6 +707,7 @@ async function resolvePlayEntry(fileId: string, forceRefresh = false): Promise<R
 export const STREAM_CHUNK_SIZE = 512 * 1024;
 
 export interface PrefetchStreamOptions {
+  fileName?: string;
   warmupBytes?: boolean;
   /** 落盘预热的片头分片数（每片 512 KB，16 片 = 8 MB ≈ 15～20 秒） */
   warmupHeadChunks?: number;
@@ -745,6 +777,7 @@ export async function prefetchEpisodeStream(
       const prepared = await Cloud189.prepareStream?.({
         key: fileId,
         url: entry.directUrl,
+        fileName: opts.fileName,
         totalSize: entry.totalSize,
         warmup: Boolean(opts.warmupBytes || !opts.warmupHeadChunks),
         warmupHeadChunks: opts.warmupHeadChunks || 0,
@@ -771,8 +804,8 @@ export async function prefetchEpisodeStream(
 export async function getPlayableUrl(
   fileId: string,
   forceRefresh = false,
-  opts?: { resumeOffsetBytes?: number; resumeRatio?: number }
-): Promise<{ url: string; directUrl: string; kbps?: number }> {
+  opts?: { resumeOffsetBytes?: number; resumeRatio?: number; fileName?: string }
+): Promise<{ url: string; directUrl: string; kbps?: number; contentType?: string }> {
   const entry = await resolvePlayEntry(fileId, forceRefresh);
   try {
     const resumeOff = opts?.resumeOffsetBytes && opts.resumeOffsetBytes > 0 ? Math.floor(opts.resumeOffsetBytes) : 0;
@@ -780,6 +813,7 @@ export async function getPlayableUrl(
     const prepared = await Cloud189.prepareStream?.({
       key: fileId,
       url: entry.directUrl,
+      fileName: opts?.fileName,
       totalSize: entry.totalSize,
       warmup: true,
       warmupOffsetBytes: resumeOff,
@@ -790,7 +824,12 @@ export async function getPlayableUrl(
     if (prepared?.proxyUrl) {
       entry.proxyUrl = prepared.proxyUrl;
       if (prepared.totalSize > 0) entry.totalSize = prepared.totalSize;
-      return { url: prepared.proxyUrl, directUrl: entry.directUrl, kbps: entry.kbps };
+      return {
+        url: prepared.proxyUrl,
+        directUrl: entry.directUrl,
+        kbps: entry.kbps,
+        contentType: prepared.contentType,
+      };
     }
   } catch {
     // 降级直连 CDN

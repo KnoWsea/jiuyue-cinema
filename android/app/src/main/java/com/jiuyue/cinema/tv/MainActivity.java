@@ -10,13 +10,22 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebView;
+import androidx.annotation.OptIn;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
 import com.getcapacitor.BridgeActivity;
 import java.util.Collections;
 
@@ -29,6 +38,8 @@ public class MainActivity extends BridgeActivity {
     private volatile int pipAspectW = 16;
     private volatile int pipAspectH = 9;
     private boolean pipReceiverRegistered = false;
+    private PlayerView nativePlayerView = null;
+    private volatile boolean nativeVideoVisible = false;
 
     private final BroadcastReceiver pipActionReceiver = new BroadcastReceiver() {
         @Override
@@ -44,13 +55,93 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(Cloud189Plugin.class);
+        registerPlugin(NativePlayerPlugin.class);
         super.onCreate(savedInstanceState);
+
+        setupNativePlayerView();
 
         try {
             IntentFilter filter = new IntentFilter(ACTION_PIP_TOGGLE_PLAY);
             ContextCompat.registerReceiver(this, pipActionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
             pipReceiverRegistered = true;
         } catch (Exception ignored) {}
+    }
+
+    @OptIn(markerClass = UnstableApi.class)
+    private void setupNativePlayerView() {
+        try {
+            if (getBridge() == null) return;
+            WebView webView = getBridge().getWebView();
+            if (webView == null || !(webView.getParent() instanceof ViewGroup)) return;
+            ViewGroup parent = (ViewGroup) webView.getParent();
+
+            PlayerView pv = new PlayerView(this);
+            pv.setUseController(false);
+            pv.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+            pv.setShutterBackgroundColor(Color.BLACK);
+            pv.setBackgroundColor(Color.BLACK);
+            pv.setKeepScreenOn(false);
+            if (pv.getSubtitleView() != null) {
+                pv.getSubtitleView().setVisibility(View.GONE);
+            }
+            pv.setVisibility(View.GONE);
+
+            ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            );
+            parent.addView(pv, 0, lp);
+            nativePlayerView = pv;
+        } catch (Exception ignored) {}
+    }
+
+    public PlayerView getNativePlayerView() {
+        if (nativePlayerView == null) {
+            setupNativePlayerView();
+        }
+        return nativePlayerView;
+    }
+
+    public void setNativeVideoVisible(boolean visible) {
+        nativeVideoVisible = visible;
+        runOnUiThread(() -> {
+            try {
+                PlayerView pv = getNativePlayerView();
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                ViewGroup parent = (webView != null && webView.getParent() instanceof ViewGroup)
+                    ? (ViewGroup) webView.getParent()
+                    : null;
+
+                if (visible) {
+                    if (pv != null) {
+                        pv.setVisibility(View.VISIBLE);
+                    }
+                    if (parent != null) {
+                        parent.setBackgroundColor(Color.TRANSPARENT);
+                    }
+                    if (webView != null) {
+                        webView.setBackgroundColor(Color.TRANSPARENT);
+                    }
+                    getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+                } else {
+                    if (pv != null) {
+                        pv.setPlayer(null);
+                        pv.setVisibility(View.GONE);
+                    }
+                    int appBg = Color.parseColor("#101A26");
+                    if (webView != null) {
+                        webView.setBackgroundColor(appBg);
+                    }
+                    if (parent != null) {
+                        parent.setBackgroundColor(appBg);
+                    }
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
+    public boolean isNativeVideoVisible() {
+        return nativeVideoVisible;
     }
 
     @Override

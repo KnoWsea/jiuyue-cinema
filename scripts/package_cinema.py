@@ -159,10 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复搜台词及弹窗内按系统返回直接退出 App 的问题（v2.3.3）"
+        title = "全端新增杜比音效（AC-3/E-AC-3/DTS/TrueHD）+ MKV + HEVC 10-bit + 内封字幕支持（v2.4.0）"
         notes = [
-            "新增全局弹窗返回键 LIFO 栈：在「搜台词」、主题系列详情、电视台选台、目录选择等任意弹窗内触发手机系统返回手势/返回键，精准关闭当前弹窗而不再误退 App",
-            "手机主页同步接入系统返回逻辑：有搜索词时先清空搜索，在「系列 / 电视台」子页时先回到「片库」，避免一键误触直接退出",
+            "Android 端（手机 + 投影仪 TV）内置 Media3 ExoPlayer + FFmpeg 音频扩展内核，原生硬解视频 + 软解杜比 AC-3 / E-AC-3 / DTS / TrueHD 多声道混音出声，彻底告别杜比片源静音或无法播放",
+            "Windows 端本机流媒体代理新增 /probe、/transcode（自动探测 GPU 硬编 NVENC/AMF/QSV + libx264 兜底）与 /embedded-sub 接口，流畅解码 MKV / HEVC 10-bit 与杜比音轨并自动提取内封中文字幕",
+            "智能无缝切换：普通 H.264+AAC MP4 零回归直播；遇到 MKV/杜比/HEVC 或运行期检测到静音/解码错误自动切至增强解码，播放栏新增「解码模式」与「多音轨切换」按钮",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -170,9 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "全弹窗统一接入返回栈，修复弹窗内按返回偶发穿透问题（v2.3.3）"
+        title = "投影仪 TV 版内置 Media3 + FFmpeg 杜比解码引擎，全面支持 MKV / HEVC 10-bit 与内封字幕（v2.4.0）"
         notes = [
-            "全弹窗统一接入 LIFO 返回键管理栈，搜台词、主题系列、电视台等任意弹窗内按返回键精准逐层关闭",
+            "内置 Media3 ExoPlayer + Jellyfin FFmpeg 音频扩展，全面支持 Dolby AC-3 / E-AC-3 / DTS / TrueHD 解码并强制 PCM 立体声下混，解决投影仪扬声器放杜比片源静音问题",
+            "完整支持 MKV 容器、HEVC 10-bit 硬解/软解兜底与内封 SRT/ASS 字幕直渲染，遥控器支持切换「杜比增强」解码模式与多音轨",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)
