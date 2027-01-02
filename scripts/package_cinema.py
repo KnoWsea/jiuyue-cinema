@@ -159,11 +159,11 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "phone", "debug", "app-phone-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "version.json")
-        title = "修复安卓杜比/MKV 增强解码有声无画（背景层遮挡原生画面）问题（v2.4.1）"
+        title = "修复安卓打开 MKV/杜比影片卡在暂停态、必须手点「杜比增强」才开播的问题（v2.4.2）"
         notes = [
-            "彻底修复安卓端开启「杜比增强」播放 MKV/HEVC 10-bit 影片时只见深蓝渐变背景、看不到视频画面的问题：播放页移除外层 .bg-cinema-paper 渐变壳层，并覆盖深浅双主题全链路透明透传",
-            "Android Media3 PlayerView 改为 XML TextureView（app:surface_type=\"texture_view\"）并强制置于 WebView 下层 Z 序，彻底规避小米/华为/OPPO/投影仪 ROM 上 SurfaceView 挖洞被遮挡问题，同时支持截屏与画中画",
-            "新增首帧渲染回调与无画面诊断提示，首帧出画后自动卸载封面遮罩层并确保外挂 .srt 字幕与蓝边渲染完全正常",
+            "根治首播卡暂停：修复 PlayerPage 卸载清理副作用误依赖 persistProgress，导致首次收到 loadedmetadata（更新总时长）时误调 NativePlayer.stop() 清空播放列表并卡在暂停态的问题",
+            "一次性稳定挂载 NativePlayer 事件监听并在 load() 前等待就绪，彻底杜绝首帧/播放状态事件丢包；播放键兜底检查并在未加载时自动续载开播",
+            "优化「杜比增强 / 自动解码」按钮状态显示与切换逻辑，现打开 MKV/杜比影片零点击自动秒播（v2.4.1 安装包免重装热更直达）",
         ]
     else:
         ota_name = f"bundle-tv-v{version}.zip"
@@ -171,10 +171,10 @@ def package_variant(variant: str, version: str, apk_ver: str | None = None):
         apk_name = f"jiuyue-cinema-tv-v{apk_ver}.apk"
         apk_src = os.path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "tv", "debug", "app-tv-debug.apk")
         manifest_path = os.path.join(DOCS_DIR, "tv-version.json")
-        title = "修复投影仪 TV 版杜比/MKV 增强解码背景遮挡视频画面问题（v2.4.1）"
+        title = "修复投影仪 TV 版打开 MKV/杜比影片首次卡暂停、需手动点「杜比增强」才开播的问题（v2.4.2）"
         notes = [
-            "修复开启杜比增强播放 MKV/HEVC 影片时壳层渐变背景遮挡原生画面的问题，并将 ExoPlayer 切换为 TextureView 渲染层以兼容各类安卓投影仪/电视 ROM",
-            "新增首帧渲染与视频尺寸事件，确保外挂字幕与遥控器 HUD 流畅叠加在视频画面之上",
+            "修复首次加载元数据触发副作用误停原生播放器的问题，打开 MKV/杜比影片自动直接起播，无需再手动点击「杜比增强」",
+            "一次性稳定挂载原生播放器事件监听器并优化解码模式切换，v2.4.1 安装包支持免重装热更新",
         ]
 
     ota_path = os.path.join(DOCS_OTA_DIR, ota_name)

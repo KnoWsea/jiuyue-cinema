@@ -1,23 +1,23 @@
 {
-  "appVersion": "2.4.1",
-  "versionCode": 241,
+  "appVersion": "2.4.2",
+  "versionCode": 242,
   "apkVersionCode": 241,
-  "bundleVersion": "2.4.1",
-  "bundleUrl": "ota/bundle-tv-v2.4.1.zip",
+  "bundleVersion": "2.4.2",
+  "bundleUrl": "ota/bundle-tv-v2.4.2.zip",
   "bundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.1.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.1.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.1.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v2.4.1.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.1.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.2.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.2.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.2.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/bundle-tv-v2.4.2.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/bundle-tv-v2.4.2.zip"
   ],
-  "deltaBundleUrl": "ota/delta-tv-v2.4.1.zip",
+  "deltaBundleUrl": "ota/delta-tv-v2.4.2.zip",
   "deltaBundleUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.1.zip",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.1.zip",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.1.zip",
-    "https://knowsea.github.io/jiuyue-cinema/ota/delta-tv-v2.4.1.zip",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.1.zip"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.2.zip",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.2.zip",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.2.zip",
+    "https://knowsea.github.io/jiuyue-cinema/ota/delta-tv-v2.4.2.zip",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/ota/delta-tv-v2.4.2.zip"
   ],
   "deltaBaseVersionCode": 241,
   "androidDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-tv-v2.4.1.apk",
@@ -30,20 +30,20 @@
     "https://gh-proxy.com/https://github.com/KnoWsea/jiuyue-cinema/releases/download/v2.4.1/jiuyue-cinema-tv-v2.4.1.apk"
   ],
   "appUrl": "https://knowsea.github.io/jiuyue-cinema/app/",
-  "releaseTitle": "修复投影仪 TV 版杜比/MKV 增强解码背景遮挡视频画面问题（v2.4.1）",
+  "releaseTitle": "修复投影仪 TV 版打开 MKV/杜比影片首次卡暂停、需手动点「杜比增强」才开播的问题（v2.4.2）",
   "releaseNotes": [
-    "修复开启杜比增强播放 MKV/HEVC 影片时壳层渐变背景遮挡原生画面的问题，并将 ExoPlayer 切换为 TextureView 渲染层以兼容各类安卓投影仪/电视 ROM",
-    "新增首帧渲染与视频尺寸事件，确保外挂字幕与遥控器 HUD 流畅叠加在视频画面之上"
+    "修复首次加载元数据触发副作用误停原生播放器的问题，打开 MKV/杜比影片自动直接起播，无需再手动点击「杜比增强」",
+    "一次性稳定挂载原生播放器事件监听器并优化解码模式切换，v2.4.1 安装包支持免重装热更新"
   ],
-  "updatedAt": "2027-01-02T16:29:16+08:00",
-  "windowsVersion": "2.4.1",
-  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
+  "updatedAt": "2027-01-02T16:44:08+08:00",
+  "windowsVersion": "2.4.2",
+  "windowsDownloadUrl": "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
   "windowsDownloadUrls": [
-    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
-    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
-    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
-    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
-    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.1.exe",
-    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v2.4.1.exe"
+    "https://gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
+    "https://hk.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
+    "https://edgeone.gh-proxy.com/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
+    "https://gh-proxy.org/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
+    "https://ghfast.top/https://raw.githubusercontent.com/KnoWsea/jiuyue-cinema/main/docs/releases/jiuyue-cinema-win-v2.4.2.exe",
+    "https://knowsea.github.io/jiuyue-cinema/releases/jiuyue-cinema-win-v2.4.2.exe"
   ]
 }

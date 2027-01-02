@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
   AudioLines,
@@ -373,6 +374,19 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   const nativeFirstFrameRenderedRef = useRef<boolean>(false);
   const nativePlayStartMsRef = useRef<number>(0);
   const nativeNoVideoWarnedRef = useRef<boolean>(false);
+  const nativeLoadedFileIdRef = useRef<string>('');
+  const nativeListenerReadyRef = useRef<Promise<void>>(Promise.resolve());
+  const nativeEventHandlerRef = useRef<(ev: NativePlayerEventPayload) => void>(() => {});
+  const fetchStreamRef = useRef<
+    (
+      targetFileId: string,
+      resumeAt: number,
+      forceRefresh?: boolean,
+      overrideBackend?: 'auto' | 'enhanced' | 'html5'
+    ) => Promise<void>
+  >(async () => {});
+  const persistProgressRef = useRef<(flushCloud?: boolean, overridePos?: number) => void>(() => {});
+  const stopEnhancedBackendsRef = useRef<() => void>(() => {});
   const enhancedFallbackEpisodeRef = useRef<string>('');
   const html5PlaySinceMsRef = useRef<number>(0);
   const loadGenRef = useRef<number>(0);
@@ -675,11 +689,16 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
   const doPlay = useCallback(() => {
     if (playbackBackendRef.current === 'android-native') {
+      const meta = episodeMetaRef.current;
+      if (meta && nativeLoadedFileIdRef.current !== meta.fileId) {
+        void fetchStreamRef.current(meta.fileId, getEffectiveTime(), false, 'enhanced');
+        return;
+      }
       void NativePlayer.play().catch(() => {});
     } else if (videoRef.current) {
       void videoRef.current.play().catch(() => {});
     }
-  }, []);
+  }, [getEffectiveTime]);
 
   const doPause = useCallback(() => {
     if (playbackBackendRef.current === 'android-native') {
@@ -828,7 +847,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
   }, [playbackBackend]);
 
   const stopEnhancedBackends = useCallback(() => {
-    if (playbackBackendRef.current === 'android-native' || nativeCapsRef.current.engine === 'media3-ffmpeg') {
+    if (playbackBackendRef.current === 'android-native' || nativeLoadedFileIdRef.current) {
+      nativeLoadedFileIdRef.current = '';
       void NativePlayer.stop().catch(() => {});
     }
     if (isDesktop) {
@@ -836,6 +856,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     }
     setNativeCueText('');
   }, [isDesktop]);
+
+  persistProgressRef.current = persistProgress;
+  stopEnhancedBackendsRef.current = stopEnhancedBackends;
 
   const activateEnhancedPlayback = useCallback(
     async (
@@ -882,6 +905,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         setFirstFrameReady(false);
         setError('');
         try {
+          // 确保 NativePlayer 事件监听器已挂载后再调用 load()，彻底杜绝首帧/元数据事件丢包
+          await nativeListenerReadyRef.current;
+          if (gen !== loadGenRef.current) return true;
           await NativePlayer.load({
             url: proxyUrl,
             startPosition: safeStart,
@@ -890,6 +916,8 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
             muted: false,
             preferEmbeddedSubtitles: allowAutoEmbeddedSub,
           });
+          if (gen !== loadGenRef.current) return true;
+          nativeLoadedFileIdRef.current = targetFileId;
           if (safeStart > 5 && !castDeviceRef.current) {
             flashHint(`已续播 ${formatDuration(safeStart)}`);
           }
@@ -1014,7 +1042,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
       targetFileId: string,
       resumeAt: number,
       forceRefresh = false,
-      overrideDecodeMode?: DecodeMode
+      overrideBackend?: 'auto' | 'enhanced' | 'html5'
     ) => {
       const gen = ++loadGenRef.current;
       stopEnhancedBackends();
@@ -1058,10 +1086,13 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         nativeCapsRef.current = caps;
         setNativeCaps(caps);
 
-        const activeMode = overrideDecodeMode ?? decodeMode;
         const wantEnhanced =
-          caps.available &&
-          (activeMode === 'enhanced' || shouldAutoUseEnhancedDecode(epFileName));
+          overrideBackend === 'html5'
+            ? false
+            : caps.available &&
+              (overrideBackend === 'enhanced' ||
+                (overrideBackend !== 'auto' && decodeMode === 'enhanced') ||
+                shouldAutoUseEnhancedDecode(epFileName));
 
         if (wantEnhanced) {
           enhancedFallbackEpisodeRef.current = targetFileId;
@@ -1069,6 +1100,9 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
           if (ok) return;
         }
 
+        if (overrideBackend === 'html5') {
+          enhancedFallbackEpisodeRef.current = targetFileId;
+        }
         playbackBackendRef.current = 'html5';
         setPlaybackBackend('html5');
         setStreamUrl(res.url);
@@ -1081,187 +1115,198 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     [activateEnhancedPlayback, decodeMode, stopEnhancedBackends]
   );
 
-  // Android NativePlayer 事件桥接：同步元数据、时间进度、音轨/内封字幕轨道、字幕 cue 与播放结束
+  fetchStreamRef.current = fetchStream;
+
+  // Android NativePlayer 事件处理函数：每次渲染同步更新 ref，避免拆装原生监听器导致事件丢失
+  nativeEventHandlerRef.current = (ev: NativePlayerEventPayload) => {
+    if (playbackBackendRef.current !== 'android-native') return;
+    const meta = episodeMetaRef.current;
+
+    if (ev.type === 'loadedmetadata') {
+      const dur = Number(ev.duration) || 0;
+      if (dur > 0) {
+        nativeDurationRef.current = dur;
+        setDuration(dur);
+        if (meta?.fileId) saveEpisodeDuration(meta.fileId, dur);
+      }
+      if (ev.videoWidth && ev.videoHeight) {
+        nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+      }
+      if (Array.isArray(ev.audioTracks)) {
+        const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
+          key: `and-a-${t.groupIndex}-${t.trackIndex}`,
+          groupIndex: t.groupIndex,
+          trackIndex: t.trackIndex,
+          language: t.language || '',
+          label: formatTrackDisplayName(t, i, '音轨'),
+          codec: t.codec || '',
+          channels: t.channels || 2,
+          selected: Boolean(t.selected),
+        }));
+        setAudioTracks(mapped);
+        const selIdx = mapped.findIndex((x) => x.selected);
+        if (selIdx >= 0) setSelectedAudioIdx(selIdx);
+      }
+      if (Array.isArray(ev.subtitleTracks)) {
+        const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
+          key: `and-s-${t.groupIndex}-${t.trackIndex}`,
+          groupIndex: t.groupIndex,
+          trackIndex: t.trackIndex,
+          language: t.language || '',
+          label: formatTrackDisplayName(t, i, '内封字幕'),
+          codec: t.codec || '',
+          isText: t.isText !== false,
+          selected: Boolean(t.selected),
+        }));
+        setEmbeddedSubTracks(mappedSubs);
+        const selSub = mappedSubs.findIndex((x) => x.selected);
+        if (selSub >= 0 && !meta?.subtitleFileId) {
+          setSelectedEmbeddedSubIdx(selSub);
+          setUsingEmbeddedSub(true);
+          setSubEnabled(true);
+        }
+      }
+    } else if (ev.type === 'tracks') {
+      if (Array.isArray(ev.audioTracks)) {
+        const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
+          key: `and-a-${t.groupIndex}-${t.trackIndex}`,
+          groupIndex: t.groupIndex,
+          trackIndex: t.trackIndex,
+          language: t.language || '',
+          label: formatTrackDisplayName(t, i, '音轨'),
+          codec: t.codec || '',
+          channels: t.channels || 2,
+          selected: Boolean(t.selected),
+        }));
+        setAudioTracks(mapped);
+        const selIdx = mapped.findIndex((x) => x.selected);
+        if (selIdx >= 0) setSelectedAudioIdx(selIdx);
+      }
+      if (Array.isArray(ev.subtitleTracks)) {
+        const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
+          key: `and-s-${t.groupIndex}-${t.trackIndex}`,
+          groupIndex: t.groupIndex,
+          trackIndex: t.trackIndex,
+          language: t.language || '',
+          label: formatTrackDisplayName(t, i, '内封字幕'),
+          codec: t.codec || '',
+          isText: t.isText !== false,
+          selected: Boolean(t.selected),
+        }));
+        setEmbeddedSubTracks(mappedSubs);
+        const selSub = mappedSubs.findIndex((x) => x.selected);
+        if (selSub >= 0 && !meta?.subtitleFileId) {
+          setSelectedEmbeddedSubIdx(selSub);
+          setUsingEmbeddedSub(true);
+          setSubEnabled(true);
+        }
+      }
+    } else if (ev.type === 'videosize') {
+      if (ev.videoWidth && ev.videoHeight) {
+        nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+      }
+    } else if (ev.type === 'renderedFirstFrame') {
+      nativeFirstFrameRenderedRef.current = true;
+      if (ev.videoWidth && ev.videoHeight) {
+        nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
+      }
+      setFirstFrameReady(true);
+      setLoading(false);
+    } else if (ev.type === 'timeupdate') {
+      const cur = Number(ev.currentTime) || 0;
+      const dur = Number(ev.duration) || nativeDurationRef.current || 0;
+      nativeCurrentTimeRef.current = cur;
+      if (!nativePausedRef.current) {
+        if (nativePlayStartMsRef.current === 0) nativePlayStartMsRef.current = Date.now();
+        if (
+          !nativeNoVideoWarnedRef.current &&
+          !nativeFirstFrameRenderedRef.current &&
+          nativeVideoDimsRef.current.w === 0 &&
+          Date.now() - nativePlayStartMsRef.current >= 4500
+        ) {
+          nativeNoVideoWarnedRef.current = true;
+          showToast('视频画面未输出（当前设备解码器可能暂不支持此超高分辨率/10-bit 轨道）');
+        }
+      }
+      if (dur > 0) {
+        nativeDurationRef.current = dur;
+        setDuration(dur);
+      }
+      if (typeof ev.bufferedEnd === 'number' && ev.bufferedEnd > 0) {
+        setBufferedEnd(ev.bufferedEnd);
+      }
+      if (cur > 0 && meta?.fileId && loc) {
+        latestPlaybackRef.current = {
+          fileId: meta.fileId,
+          rootId: curRootId,
+          seasonKey: loc.season.key,
+          position: cur,
+          duration: dur,
+        };
+      }
+      if (scrubTimeRef.current === null) {
+        setCurrentTime(cur);
+      }
+      if (Date.now() - lastSavedRef.current >= 10_000) {
+        persistProgressRef.current(false, cur);
+      }
+    } else if (ev.type === 'playing') {
+      nativePausedRef.current = false;
+      setPlaying(true);
+      setFirstFrameReady(true);
+      setLoading(false);
+      retryCountRef.current = 0;
+    } else if (ev.type === 'pause') {
+      nativePausedRef.current = true;
+      setPlaying(false);
+    } else if (ev.type === 'waiting') {
+      setLoading(true);
+    } else if (ev.type === 'canplay') {
+      setFirstFrameReady(true);
+      setLoading(false);
+    } else if (ev.type === 'cue') {
+      setNativeCueText(typeof ev.text === 'string' ? ev.text : '');
+    } else if (ev.type === 'ended') {
+      nativePausedRef.current = true;
+      setPlaying(false);
+      handlePlaybackEndedRef.current();
+    } else if (ev.type === 'error') {
+      if (retryCountRef.current < 1 && meta?.fileId) {
+        retryCountRef.current += 1;
+        flashHint('原生播放器连接波动，正在刷新流重试…');
+        void fetchStreamRef.current(meta.fileId, nativeCurrentTimeRef.current || resumePosRef.current || 0, true);
+      } else {
+        setLoading(false);
+        setError(`原生杜比播放异常：${ev.message || ev.code || '无法解码当前流'}`);
+      }
+    }
+  };
+
+  // 仅在 PlayerPage 挂载时一次性注册 NativePlayer 事件监听（卸载时移除），杜绝因 duration/decodeMode 变化反复拆装丢事件
   useEffect(() => {
-    if (nativeCaps.engine !== 'media3-ffmpeg') return;
+    if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('NativePlayer')) return;
     let disposed = false;
     let listenerHandle: { remove: () => Promise<void> } | null = null;
 
-    void NativePlayer.addListener('nativePlayerEvent', (ev: NativePlayerEventPayload) => {
-      if (disposed || playbackBackendRef.current !== 'android-native') return;
-      const meta = episodeMetaRef.current;
-
-      if (ev.type === 'loadedmetadata') {
-        const dur = Number(ev.duration) || 0;
-        if (dur > 0) {
-          nativeDurationRef.current = dur;
-          setDuration(dur);
-          if (meta?.fileId) saveEpisodeDuration(meta.fileId, dur);
-        }
-        if (ev.videoWidth && ev.videoHeight) {
-          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
-        }
-        if (Array.isArray(ev.audioTracks)) {
-          const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
-            key: `and-a-${t.groupIndex}-${t.trackIndex}`,
-            groupIndex: t.groupIndex,
-            trackIndex: t.trackIndex,
-            language: t.language || '',
-            label: formatTrackDisplayName(t, i, '音轨'),
-            codec: t.codec || '',
-            channels: t.channels || 2,
-            selected: Boolean(t.selected),
-          }));
-          setAudioTracks(mapped);
-          const selIdx = mapped.findIndex((x) => x.selected);
-          if (selIdx >= 0) setSelectedAudioIdx(selIdx);
-        }
-        if (Array.isArray(ev.subtitleTracks)) {
-          const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
-            key: `and-s-${t.groupIndex}-${t.trackIndex}`,
-            groupIndex: t.groupIndex,
-            trackIndex: t.trackIndex,
-            language: t.language || '',
-            label: formatTrackDisplayName(t, i, '内封字幕'),
-            codec: t.codec || '',
-            isText: t.isText !== false,
-            selected: Boolean(t.selected),
-          }));
-          setEmbeddedSubTracks(mappedSubs);
-          const selSub = mappedSubs.findIndex((x) => x.selected);
-          if (selSub >= 0 && !meta?.subtitleFileId) {
-            setSelectedEmbeddedSubIdx(selSub);
-            setUsingEmbeddedSub(true);
-            setSubEnabled(true);
-          }
-        }
-      } else if (ev.type === 'tracks') {
-        if (Array.isArray(ev.audioTracks)) {
-          const mapped: UnifiedAudioTrack[] = ev.audioTracks.map((t, i) => ({
-            key: `and-a-${t.groupIndex}-${t.trackIndex}`,
-            groupIndex: t.groupIndex,
-            trackIndex: t.trackIndex,
-            language: t.language || '',
-            label: formatTrackDisplayName(t, i, '音轨'),
-            codec: t.codec || '',
-            channels: t.channels || 2,
-            selected: Boolean(t.selected),
-          }));
-          setAudioTracks(mapped);
-          const selIdx = mapped.findIndex((x) => x.selected);
-          if (selIdx >= 0) setSelectedAudioIdx(selIdx);
-        }
-        if (Array.isArray(ev.subtitleTracks)) {
-          const mappedSubs: UnifiedSubtitleTrack[] = ev.subtitleTracks.map((t, i) => ({
-            key: `and-s-${t.groupIndex}-${t.trackIndex}`,
-            groupIndex: t.groupIndex,
-            trackIndex: t.trackIndex,
-            language: t.language || '',
-            label: formatTrackDisplayName(t, i, '内封字幕'),
-            codec: t.codec || '',
-            isText: t.isText !== false,
-            selected: Boolean(t.selected),
-          }));
-          setEmbeddedSubTracks(mappedSubs);
-          const selSub = mappedSubs.findIndex((x) => x.selected);
-          if (selSub >= 0 && !meta?.subtitleFileId) {
-            setSelectedEmbeddedSubIdx(selSub);
-            setUsingEmbeddedSub(true);
-            setSubEnabled(true);
-          }
-        }
-      } else if (ev.type === 'videosize') {
-        if (ev.videoWidth && ev.videoHeight) {
-          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
-        }
-      } else if (ev.type === 'renderedFirstFrame') {
-        nativeFirstFrameRenderedRef.current = true;
-        if (ev.videoWidth && ev.videoHeight) {
-          nativeVideoDimsRef.current = { w: ev.videoWidth, h: ev.videoHeight };
-        }
-        setFirstFrameReady(true);
-        setLoading(false);
-      } else if (ev.type === 'timeupdate') {
-        const cur = Number(ev.currentTime) || 0;
-        const dur = Number(ev.duration) || nativeDurationRef.current || 0;
-        nativeCurrentTimeRef.current = cur;
-        if (!nativePausedRef.current) {
-          if (nativePlayStartMsRef.current === 0) nativePlayStartMsRef.current = Date.now();
-          if (
-            !nativeNoVideoWarnedRef.current &&
-            !nativeFirstFrameRenderedRef.current &&
-            nativeVideoDimsRef.current.w === 0 &&
-            Date.now() - nativePlayStartMsRef.current >= 4500
-          ) {
-            nativeNoVideoWarnedRef.current = true;
-            showToast('视频画面未输出（当前设备解码器可能暂不支持此超高分辨率/10-bit 轨道）');
-          }
-        }
-        if (dur > 0) {
-          nativeDurationRef.current = dur;
-          setDuration(dur);
-        }
-        if (typeof ev.bufferedEnd === 'number' && ev.bufferedEnd > 0) {
-          setBufferedEnd(ev.bufferedEnd);
-        }
-        if (cur > 0 && meta?.fileId && loc) {
-          latestPlaybackRef.current = {
-            fileId: meta.fileId,
-            rootId: curRootId,
-            seasonKey: loc.season.key,
-            position: cur,
-            duration: dur,
-          };
-        }
-        if (scrubTimeRef.current === null) {
-          setCurrentTime(cur);
-        }
-        if (Date.now() - lastSavedRef.current >= 10_000) {
-          persistProgress(false, cur);
-        }
-      } else if (ev.type === 'playing') {
-        nativePausedRef.current = false;
-        setPlaying(true);
-        setFirstFrameReady(true);
-        setLoading(false);
-        retryCountRef.current = 0;
-      } else if (ev.type === 'pause') {
-        nativePausedRef.current = true;
-        setPlaying(false);
-      } else if (ev.type === 'waiting') {
-        setLoading(true);
-      } else if (ev.type === 'canplay') {
-        setFirstFrameReady(true);
-        setLoading(false);
-      } else if (ev.type === 'cue') {
-        setNativeCueText(typeof ev.text === 'string' ? ev.text : '');
-      } else if (ev.type === 'ended') {
-        nativePausedRef.current = true;
-        setPlaying(false);
-        handlePlaybackEndedRef.current();
-      } else if (ev.type === 'error') {
-        if (retryCountRef.current < 1 && meta?.fileId) {
-          retryCountRef.current += 1;
-          flashHint('原生播放器连接波动，正在刷新流重试…');
-          void fetchStream(meta.fileId, nativeCurrentTimeRef.current || resumePosRef.current || 0, true);
+    const regPromise = NativePlayer.addListener('nativePlayerEvent', (ev: NativePlayerEventPayload) => {
+      if (!disposed) nativeEventHandlerRef.current(ev);
+    })
+      .then((h) => {
+        if (disposed) {
+          void h.remove();
         } else {
-          setLoading(false);
-          setError(`原生杜比播放异常：${ev.message || ev.code || '无法解码当前流'}`);
+          listenerHandle = h;
         }
-      }
-    }).then((h) => {
-      if (disposed) {
-        void h.remove();
-      } else {
-        listenerHandle = h;
-      }
-    });
+      })
+      .catch(() => {});
+
+    nativeListenerReadyRef.current = regPromise;
 
     return () => {
       disposed = true;
       if (listenerHandle) void listenerHandle.remove();
     };
-  }, [curRootId, fetchStream, flashHint, loc, nativeCaps.engine, persistProgress]);
+  }, []);
 
   // 当前集首帧稳态播放 6 秒后，后台低优先级将下一集开头 15～20 秒（8 MB）落盘缓存，实现切集秒播且不抢当前带宽
   const nextEpisodeFileId = nextTarget?.episode.fileId || '';
@@ -1634,13 +1679,14 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [episode?.fileId]);
 
+  // 严格仅在 PlayerPage 真正卸载时清理定时器、保存最终进度并停止原生/转码后端（绝不随 duration 变化误触发 stop()！）
   useEffect(() => {
     const flushOnHide = () => {
       if (document.visibilityState === 'hidden') {
-        persistProgress(true);
+        persistProgressRef.current(true);
       }
     };
-    const flushOnPageHide = () => persistProgress(true);
+    const flushOnPageHide = () => persistProgressRef.current(true);
     document.addEventListener('visibilitychange', flushOnHide);
     window.addEventListener('pagehide', flushOnPageHide);
     return () => {
@@ -1653,10 +1699,11 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
         retryTimerRef.current = null;
       }
       clearPendingSeek();
-      persistProgress(true);
-      stopEnhancedBackends();
+      persistProgressRef.current(true);
+      stopEnhancedBackendsRef.current();
     };
-  }, [clearPendingSeek, persistProgress, stopEnhancedBackends]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const togglePlay = useCallback(() => {
     if (isEffectivePaused()) {
@@ -1711,13 +1758,15 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
 
   const toggleDecodeMode = useCallback(() => {
     if (!nativeCapsRef.current.available || !episode) return;
-    const nextMode: DecodeMode = decodeMode === 'enhanced' ? 'auto' : 'enhanced';
+    const currentlyEnhanced = playbackBackendRef.current !== 'html5';
+    const nextMode: DecodeMode = currentlyEnhanced ? 'auto' : 'enhanced';
+    const overrideBackend: 'html5' | 'enhanced' = currentlyEnhanced ? 'html5' : 'enhanced';
     updatePrefs({ decodeMode: nextMode });
     const curPos = getEffectiveTime();
-    flashHint(nextMode === 'enhanced' ? '已切至杜比/增强解码' : '已切至自动解码模式');
-    void fetchStream(episode.fileId, curPos, false, nextMode);
+    flashHint(currentlyEnhanced ? '已切至标准解码模式' : '已切至杜比/增强解码');
+    void fetchStream(episode.fileId, curPos, false, overrideBackend);
     bumpHud();
-  }, [bumpHud, decodeMode, episode, fetchStream, flashHint, getEffectiveTime, updatePrefs]);
+  }, [bumpHud, episode, fetchStream, flashHint, getEffectiveTime, updatePrefs]);
 
   const cycleAudioTrack = useCallback(() => {
     if (audioTracks.length < 2) return;
@@ -3844,7 +3893,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                     data-tv-hud-role="decode-mode"
                     onClick={toggleDecodeMode}
                     className={`flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold cursor-pointer border whitespace-nowrap shrink-0 ${
-                      playbackBackend !== 'html5' || decodeMode === 'enhanced'
+                      playbackBackend !== 'html5'
                         ? 'bg-sky-400/30 border-sky-300/75 text-sky-100 hover:bg-sky-400/40'
                         : 'bg-white/15 border-transparent hover:bg-white/25 text-white'
                     }`}
@@ -3852,7 +3901,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({
                     title="在自动模式与杜比/MKV/HEVC 增强解码间切换"
                   >
                     <Cpu className="h-3.5 w-3.5 shrink-0" />
-                    <span>{playbackBackend !== 'html5' || decodeMode === 'enhanced' ? '杜比增强' : '自动解码'}</span>
+                    <span>{playbackBackend !== 'html5' ? '杜比增强' : '自动解码'}</span>
                   </button>
                 )}
                 {audioTracks.length > 1 && (
